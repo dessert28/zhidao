@@ -18,6 +18,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify:llm": "tsx scripts/verify-llm.ts",
+    "rag:ab": "tsx scripts/rag-ab.ts",
     "e2e:multiturn": "tsx scripts/e2e-multiturn.ts",
     "e2e:regressions": "tsx scripts/e2e-regressions.ts",
     "e2e:prod": "tsx scripts/e2e-prod.ts",

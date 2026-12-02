@@ -1,20 +1,28 @@
 /* ------------------------------------------------------------------
- * 混合检索：BM25 + 标签加权
- * 依据：docs/05 §4，docs/10 D2
+ * 混合检索：BM25 + 向量双路召回 + RRF(k=60) 融合
+ * 依据：docs/05 §4，docs/09 §5，docs/10 D2，docs/17 §2.1
  *
- * 关于 pgvector：
- *   生产版是「向量 + BM25 双路召回 + RRF(k=60) 融合」，
- *   见 docs/09 §5 的表设计。省赛版本没有 pgvector（要 Docker +
- *   PostgreSQL），所以这里先做**纯 BM25 单路**，接口形状保持一致：
- *   将来把 search() 换成 RRF 融合，Retrieval Agent 一行不用改。
+ * 召回策略（自动降级阶梯）：
+ *   1. 传入预计算向量（测试 / A/B 缓存）→ 内存向量 + BM25 + RRF
+ *   2. 开启 pgvector（PGVECTOR_ENABLED=true）→ pgvector + BM25 + RRF
+ *   3. 配置了云端 Embedding API（无需 Docker）→ 内存真嵌入向量 + BM25 + RRF
+ *   4. 均未配置 → 纯 BM25 单路（零依赖、clone 下来就能跑）
  *
  * 关于中文分词：
- *   不引 jieba 这类分词库（体积大、省赛时间不够）。
+ *   不引 jieba 这类分词库（体积大）。
  *   中文用**二元切分（bigram）**——把"空腹血糖"切成
  *   "空腹/腹血/血糖"，配合 BM25 的 IDF 权重，效果在短文本检索上
  *   足够好，而且零依赖、可单测。
  * ------------------------------------------------------------------ */
 
+import {
+  cosine,
+  embedBatchWithFallback,
+  embedWithFallback,
+  isRemoteEmbedConfigured,
+  readEmbedConfig,
+  type EmbedSource,
+} from './embed';
 import { KB_DOCS, type KbDoc } from './kb';
 // 只引类型：VectorHit 的实现在 vector-store.ts，
 // 但那个模块会 import pg（原生依赖），不该被静态引入。
@@ -52,10 +60,6 @@ function isNoiseBigram(gram: string): boolean {
  *
  * 中文：连续汉字切成 bigram（单字串保留单字）
  * 英文/数字：按非字母数字切，转小写
- *
- * 为什么 bigram 而不是单字 + 词：
- *   单字召回率过高（"血"能匹配一切），词组又切不出来。
- *   bigram 是免词典方案里性价比最高的中间点。
  */
 export function tokenize(text: string): string[] {
   const tokens: string[] = [];
@@ -184,11 +188,6 @@ export function search(query: string, limit = 5): SearchHit[] {
 /**
  * 证据充分性判据 —— docs/05 §4 原文：
  *   「≥2 篇文档 且 最高分 ≥ 0.75」
- *
- * 归一化后最高分恒为 1，所以这个阈值实际过滤的是"是否只有 1 篇"。
- * 这是归一化的副作用，必须说清楚：
- *   真实系统里分数来自向量余弦相似度，有绝对量纲，0.75 才有意义。
- *   当前实现对阈值的解释是"召回数量足够"，而不是"相关度够高"。
  */
 export function isEvidenceSufficient(hits: SearchHit[]): boolean {
   return hits.length >= 2 && (hits[0]?.score ?? 0) >= 0.75;
@@ -200,59 +199,191 @@ export const KB_SIZE = KB_DOCS.length;
 /* ============================ 混合检索（RRF） ============================ */
 
 /**
- * 双路召回 + RRF 融合。
+ * 向量路的相似度门槛（按向量来源分别标定）：
  *
- * <p><b>这是可选的增强路径</b>：pgvector 连不上时
- * {@link hybridSearch} 自动退回纯 BM25，行为与 {@link search} 完全一致。
- * 这样"clone 下来就能跑，不用装 Docker"那条承诺不会被破坏。
+ * · 本地哈希向量（VECTOR_MIN_SIMILARITY_HASH = 0.08）：
+ *   稀疏高维哈希的绝对余弦普遍偏低（正确命中约 0.16，无关条目 0.02–0.05），
+ *   0.08 可有效挡住"皮疹""腹泻"等无关噪声，同时不误杀正确命中。
  *
- * <p>为什么值得做双路：
- *   · BM25 强在**精确词匹配**（"糖化血红蛋白"必须字面对上）
- *   · 向量强在**近义与共现**（"血糖高"能召回"空腹血糖偏高"）
- *   单路各有盲区，RRF 让两路的意见都参与而不需要分数可比。
- *
- * <p>诚实说明：向量层用的是哈希向量化（见 embed.ts），
- * 不是神经网络嵌入。它能覆盖 bigram 共现，但不懂真正的语义等价。
- * 换真模型时只改 embed()。
+ * · 云端真语义嵌入（VECTOR_MIN_SIMILARITY_API = 0.35）：
+ *   神经网络稠密语义向量（text-embedding-v3 / text-embedding-3-small / bge-m3）
+ *   在中文医疗短文本上的无关文档余弦基线常在 0.20–0.30，真正语义相关通常 ≥ 0.40。
+ *   若沿用 0.08 会让所有文档都通过门槛，丧失过滤作用，因此重新标定为 0.35。
  */
+export const VECTOR_MIN_SIMILARITY_HASH = 0.08;
+export const VECTOR_MIN_SIMILARITY_API = 0.35;
 
-/**
- * 向量路的相似度门槛。
- *
- * <p><b>为什么必须有这个门槛（实测出来的）：</b>
- * 哈希向量的绝对相似度普遍偏低（正确命中约 0.16，无关条目 0.02-0.05），
- * 而 RRF 只看排名不看分数 —— 于是"排第 3 的无关文档"也会被当成有效意见，
- * 把"腹泻补液""皮疹分诊"这类完全不相干的内容拉进结果。
- *
- * <p>实测：问"血糖高了要注意什么"，没有门槛时结果里混进了
- * "儿童发热""反复头晕""胸闷心慌"。加了 0.08 门槛后这些被挡在向量路之外，
- * 只有真正相关的条目才参与融合。
- *
- * <p>阈值取 0.08 而不是更高：哈希向量本身量纲就小，
- * 设太高会让向量路形同虚设（连正确命中都挡掉）。
- * 换真嵌入模型后这个阈值要重新标定 —— 新模型的相似度分布完全不同。
- */
-const VECTOR_MIN_SIMILARITY = 0.08;
+/** 根据向量来源返回对应的相似度门槛 */
+export function getVectorMinSimilarity(source: EmbedSource): number {
+  return source === 'api' ? VECTOR_MIN_SIMILARITY_API : VECTOR_MIN_SIMILARITY_HASH;
+}
 
-export async function hybridSearch(query: string, limit = 5): Promise<SearchHit[]> {
-  // 单路 BM25 始终先跑：它是基线，也是降级路径
-  const bm25 = search(query, Math.max(limit, 8));
+/** 文档拼装为向量化文本（与 vector-store.ts 一致） */
+export function formatDocForEmbedding(doc: Pick<KbDoc, 'title' | 'content' | 'tags'>): string {
+  return `${doc.title} ${doc.content} ${doc.tags.join(' ')}`;
+}
 
-  let vectorHits: VectorHit[] = [];
-  try {
-    // 动态 import：pg 与向量层只在开启时才加载
-    const { isAvailable, searchVector } = await import('./vector-store.js');
-    if (await isAvailable()) {
-      vectorHits = (await searchVector(query, Math.max(limit, 8)))
-        // 门槛：相似度不够的条目不该参与融合（见常量注释）
-        .filter((h) => h.similarity >= VECTOR_MIN_SIMILARITY);
-    }
-  } catch {
-    // 向量路挂了不影响主链路
-    vectorHits = [];
+/** 内存知识库向量缓存（按配置签名失效，避免切换模型后串维度） */
+let inMemoryDocVectors: { sig: string; source: EmbedSource; vectors: Map<string, number[]> } | null = null;
+
+/** 清空内存知识库向量缓存（供测试隔离用） */
+export function clearInMemoryVectorCache(): void {
+  inMemoryDocVectors = null;
+}
+
+async function getInMemoryDocVectors(): Promise<{
+  vectors: Map<string, number[]>;
+  source: EmbedSource;
+}> {
+  const cfg = readEmbedConfig();
+  const sig = cfg ? `${cfg.baseURL}|${cfg.model}|${cfg.dimensions ?? ''}` : 'hash';
+  if (inMemoryDocVectors && inMemoryDocVectors.sig === sig) {
+    return { vectors: inMemoryDocVectors.vectors, source: inMemoryDocVectors.source };
   }
 
-  // 没有向量结果 → 退化为纯 BM25（这就是默认路径）
+  const texts = KB_DOCS.map(formatDocForEmbedding);
+  const { vectors, source } = await embedBatchWithFallback(texts);
+  const map = new Map<string, number[]>();
+  for (let i = 0; i < KB_DOCS.length; i++) {
+    map.set(KB_DOCS[i]!.docId, vectors[i]!);
+  }
+
+  // 仅在真正按预期来源算出时缓存（避免云端临时故障把降级哈希长期锁死在缓存里）
+  if ((cfg && source === 'api') || (!cfg && source === 'hash')) {
+    inMemoryDocVectors = { sig, source, vectors: map };
+  }
+
+  return { vectors: map, source };
+}
+
+export interface InMemoryVectorSearchOptions {
+  limit?: number;
+  /** 预计算的文档向量（docId → 归一化向量） */
+  docVectors?: Map<string, number[]>;
+  /** 预计算的查询向量 */
+  queryVector?: number[];
+  /** 预计算向量的来源（默认 'api'） */
+  vectorSource?: EmbedSource;
+}
+
+/**
+ * 内存向量检索 Top-N（无需 pgvector / Docker）。
+ *
+ * 支持两种用法：
+ *   1. 直接传 `docVectors` + `queryVector`（测试 / 离线缓存 A/B 实验）
+ *   2. 不传向量 → 自动用 `embedBatchWithFallback` / `embedWithFallback` 计算并缓存
+ */
+export async function searchVectorInMemory(
+  query: string,
+  options: InMemoryVectorSearchOptions = {},
+): Promise<{ hits: VectorHit[]; source: EmbedSource }> {
+  const limit = options.limit ?? 8;
+
+  let docVecs: Map<string, number[]>;
+  let qVec: number[];
+  let source: EmbedSource;
+
+  if (options.docVectors) {
+    docVecs = options.docVectors;
+    if (options.queryVector) {
+      qVec = options.queryVector;
+      source = options.vectorSource ?? 'api';
+    } else {
+      const qRes = await embedWithFallback(query);
+      qVec = qRes.vector;
+      source = options.vectorSource ?? qRes.source;
+    }
+  } else {
+    const [docRes, qRes] = await Promise.all([getInMemoryDocVectors(), embedWithFallback(query)]);
+    if (docRes.source !== qRes.source) {
+      // 文档路与查询路来源不一致（如一半降级），放弃本次向量召回防止维度不匹配
+      return { hits: [], source: 'hash' };
+    }
+    docVecs = docRes.vectors;
+    qVec = qRes.vector;
+    source = qRes.source;
+  }
+
+  const hits: VectorHit[] = [];
+  for (const doc of KB_DOCS) {
+    const dv = docVecs.get(doc.docId);
+    if (!dv || dv.length !== qVec.length) continue;
+    hits.push({
+      doc,
+      similarity: cosine(qVec, dv),
+      source,
+    });
+  }
+
+  hits.sort((a, b) => b.similarity - a.similarity);
+  return { hits: hits.slice(0, limit), source };
+}
+
+export interface HybridSearchOptions {
+  /** 覆盖向量相似度阈值（默认按来源自动选择 HASH=0.08 / API=0.35） */
+  minSimilarity?: number;
+  /** 预计算的文档向量（docId → 归一化向量），传入时直接走内存向量路 */
+  docVectors?: Map<string, number[]>;
+  /** 预计算的查询向量（与 docVectors 配套使用） */
+  queryVector?: number[];
+  /** 预计算向量的来源类型，用于自动选阈值（默认 'api'） */
+  vectorSource?: EmbedSource;
+}
+
+export async function hybridSearch(
+  query: string,
+  limit = 5,
+  options?: HybridSearchOptions,
+): Promise<SearchHit[]> {
+  // 单路 BM25 始终先跑：它是基线，也是降级路径
+  const bm25 = search(query, Math.max(limit, 8));
+  const candidateLimit = Math.max(limit, 8);
+
+  let vectorHits: VectorHit[] = [];
+
+  if (options?.docVectors) {
+    // 路径 1：调用方提供了预计算向量（单测或离线缓存 A/B）
+    const res = await searchVectorInMemory(query, {
+      limit: candidateLimit,
+      docVectors: options.docVectors,
+      queryVector: options.queryVector,
+      vectorSource: options.vectorSource,
+    });
+    const threshold = options.minSimilarity ?? getVectorMinSimilarity(res.source);
+    vectorHits = res.hits.filter((h) => h.similarity >= threshold);
+  } else {
+    let usedPgVector = false;
+    try {
+      // 路径 2：pgvector 持久化向量库（PGVECTOR_ENABLED=true）
+      const { isAvailable, searchVector } = await import('./vector-store.js');
+      if (await isAvailable()) {
+        usedPgVector = true;
+        const rawHits = await searchVector(query, candidateLimit);
+        const source: EmbedSource =
+          rawHits[0]?.source ?? (isRemoteEmbedConfigured() ? 'api' : 'hash');
+        const threshold = options?.minSimilarity ?? getVectorMinSimilarity(source);
+        vectorHits = rawHits.filter((h) => h.similarity >= threshold);
+      }
+    } catch {
+      // 向量路挂了不影响主链路
+      vectorHits = [];
+    }
+
+    // 路径 3：未开 pgvector 但配置了云端 Embedding API → 走内存真嵌入双路
+    if (!usedPgVector && isRemoteEmbedConfigured()) {
+      try {
+        const res = await searchVectorInMemory(query, { limit: candidateLimit });
+        if (res.source === 'api') {
+          const threshold = options?.minSimilarity ?? VECTOR_MIN_SIMILARITY_API;
+          vectorHits = res.hits.filter((h) => h.similarity >= threshold);
+        }
+      } catch {
+        vectorHits = [];
+      }
+    }
+  }
+
+  // 没有向量结果 → 退化为纯 BM25（这就是未配置任何向量后端时的默认路径）
   if (vectorHits.length === 0) return bm25.slice(0, limit);
 
   const { fuseRrf } = await import('./rrf.js');

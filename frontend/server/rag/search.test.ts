@@ -8,8 +8,19 @@
  *   4. 重复调用结果稳定（索引缓存不能有状态泄漏）
  * ------------------------------------------------------------------ */
 
-import { describe, expect, it } from 'vitest';
-import { isEvidenceSufficient, KB_SIZE, search, tokenize } from './search';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearEmbedCache } from './embed';
+import {
+  KB_SIZE,
+  VECTOR_MIN_SIMILARITY_API,
+  VECTOR_MIN_SIMILARITY_HASH,
+  clearInMemoryVectorCache,
+  getVectorMinSimilarity,
+  hybridSearch,
+  isEvidenceSufficient,
+  search,
+  tokenize,
+} from './search';
 
 describe('中文切分', () => {
   it('连续汉字切成 bigram', () => {
@@ -135,5 +146,106 @@ describe('稳定性', () => {
     const hits = search('就诊');
     const ids = hits.map((h) => h.doc.docId);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+
+describe('混合检索阈值与内存向量路', () => {
+  const savedKey = process.env.EMBEDDING_API_KEY;
+  const savedBase = process.env.EMBEDDING_BASE_URL;
+
+  afterEach(() => {
+    if (savedKey === undefined) delete process.env.EMBEDDING_API_KEY;
+    else process.env.EMBEDDING_API_KEY = savedKey;
+    if (savedBase === undefined) delete process.env.EMBEDDING_BASE_URL;
+    else process.env.EMBEDDING_BASE_URL = savedBase;
+    clearEmbedCache();
+    clearInMemoryVectorCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('区分哈希阈值(0.08)与真嵌入阈值(0.35)', () => {
+    expect(VECTOR_MIN_SIMILARITY_HASH).toBe(0.08);
+    expect(VECTOR_MIN_SIMILARITY_API).toBe(0.35);
+    expect(getVectorMinSimilarity('hash')).toBe(0.08);
+    expect(getVectorMinSimilarity('api')).toBe(0.35);
+  });
+
+  it('API 阈值(0.35)过滤低相关向量噪声，而同分数在哈希阈值(0.08)下允许通过', async () => {
+    // 构造单位向量：query = [1, 0]；kb-001 与 query 余弦 = 0.25（介于 0.08 与 0.35 之间）
+    const docVectors = new Map<string, number[]>([
+      ['kb-001', [0.25, Math.sqrt(1 - 0.25 * 0.25)]],
+    ]);
+    const queryVector = [1, 0];
+
+    // 无 BM25 命中的查询，纯看向量门槛过滤行为
+    const apiHits = await hybridSearch('zzzz', 5, {
+      docVectors,
+      queryVector,
+      vectorSource: 'api',
+    });
+    expect(apiHits).toHaveLength(0);
+
+    const hashHits = await hybridSearch('zzzz', 5, {
+      docVectors,
+      queryVector,
+      vectorSource: 'hash',
+    });
+    expect(hashHits.map((h) => h.doc.docId)).toEqual(['kb-001']);
+  });
+
+  it('真语义高相似(>0.35)可在 BM25 零命中时通过向量路召回同义改写文档', async () => {
+    const docVectors = new Map<string, number[]>([
+      ['kb-001', [0.8, 0.6]],
+      ['kb-002', [0.1, Math.sqrt(0.99)]],
+    ]);
+    const queryVector = [1, 0];
+
+    // 模拟"葡萄糖数值超标"与"空腹血糖偏高"的语义召回
+    const hits = await hybridSearch('葡萄糖数值超标', 5, {
+      docVectors,
+      queryVector,
+      vectorSource: 'api',
+    });
+    expect(hits.map((h) => h.doc.docId)).toContain('kb-001');
+    expect(hits.map((h) => h.doc.docId)).not.toContain('kb-002');
+  });
+
+  it('配置 EMBEDDING_API_KEY 但未开 pgvector 时，自动走内存真嵌入双路，并在接口异常时退回纯 BM25', async () => {
+    process.env.EMBEDDING_API_KEY = 'sk-embed-mem';
+    process.env.EMBEDDING_BASE_URL = 'https://embed.test/v1';
+
+    // 1) 云端成功：让 kb-001 与查询方向完全一致，其余文档正交
+    const okFetch = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string) as { input: string[] };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: body.input.map((text, idx) => ({
+            index: idx,
+            embedding: text.includes('空腹血糖') || text.includes('葡萄糖') ? [1, 0] : [0, 1],
+          })),
+        }),
+      };
+    });
+    vi.stubGlobal('fetch', okFetch);
+
+    const semanticHits = await hybridSearch('葡萄糖偏高', 3);
+    expect(semanticHits[0]?.doc.docId).toBe('kb-001');
+
+    // 2) 云端失败：清空缓存并模拟 500，退回纯 BM25 且不抛错
+    clearEmbedCache();
+    clearInMemoryVectorCache();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) }),
+    );
+
+    const fallbackHits = await hybridSearch('空腹血糖偏高', 5);
+    const bm25Hits = search('空腹血糖偏高', 5);
+    expect(fallbackHits.map((h) => h.doc.docId)).toEqual(bm25Hits.map((h) => h.doc.docId));
+    warnSpy.mockRestore();
   });
 });

@@ -4,21 +4,25 @@
  *
  * ============ 这一层是可选的 ============
  *
- * 省赛默认走内存 BM25（零依赖、评委不用起 Docker）。
- * 这里实现了向量检索，但**连不上就不启用** ——
+ * 默认走内存 BM25（零依赖、评委不用起 Docker）。
+ * 这里实现了 pgvector 持久化向量检索，但**连不上就不启用** ——
  * 由 `isAvailable()` 探测，Retrieval Agent 据此决定走单路还是双路。
  *
- * 这个设计是刻意的：README 承诺过「clone 下来就能跑，不用装 MySQL」，
- * 加一个"必须起 Docker 才能用"的硬依赖会毁掉那条承诺。
+ * ============ 向量维度自适应 ============
  *
- * ============ 为什么用 pg 的 SQL 而不是 ORM ============
- *
- * 这里只有一个查询和一个批量插入，而且要用到 pgvector 的
- * `<=>`（余弦距离）运算符 —— ORM 反而要多写一层映射。
- * 直接 SQL 也更好答辩：把查询贴出来就能讲清楚 RRF 之前的两路是怎么取的。
+ * 接入云端 Embedding API 后，向量维度随模型变化（如 text-embedding-v3
+ * 默认 1024 维、text-embedding-3-small 默认 1536 维、本地哈希 512 维）。
+ * `ensureSchema()` 根据 `embedBatchWithFallback()` 实际返回的 `dim`
+ * 建表；若已有旧表维度不一致，则重建表再灌入，避免 pgvector 维度冲突。
  * ------------------------------------------------------------------ */
 
-import { EMBED_DIM, embed, toPgVector } from './embed';
+import {
+  EMBED_DIM,
+  embedBatchWithFallback,
+  embedWithFallback,
+  toPgVector,
+  type EmbedSource,
+} from './embed';
 import type { KbDoc } from './kb';
 import { KB_DOCS } from './kb';
 
@@ -43,6 +47,8 @@ interface PgLike {
 }
 
 let clientPromise: Promise<PgLike | null> | null = null;
+/** 当前 kb_chunk 表的向量维度，防止查询端降级后与表维度不一致导致 SQL 报错 */
+let activeStoreDim: number | null = null;
 
 async function getClient(): Promise<PgLike | null> {
   if (!enabled()) return null;
@@ -63,6 +69,11 @@ async function getClient(): Promise<PgLike | null> {
   return clientPromise;
 }
 
+/** 文档拼装为向量化输入文本（与内存向量路保持一致） */
+export function docToEmbedText(doc: KbDoc): string {
+  return `${doc.title} ${doc.content} ${doc.tags.join(' ')}`;
+}
+
 /** 向量检索是否可用（连得上且表已建好） */
 export async function isAvailable(): Promise<boolean> {
   const c = await getClient();
@@ -78,29 +89,46 @@ export async function isAvailable(): Promise<boolean> {
 /**
  * 建表 + 灌入知识库向量。
  *
- * <p>幂等：表用 IF NOT EXISTS，行用 ON CONFLICT 覆盖。
- * 反复调用不会产生重复行 —— 否则每次启动都会把知识库叠一遍。
+ * <p>幂等：维度一致时表用 IF NOT EXISTS、行用 ON CONFLICT 覆盖；
+ * 若切换了嵌入模型导致维度变化（如 512 → 1024），自动重建表。
  */
 export async function ensureSchema(): Promise<boolean> {
   const c = await getClient();
   if (!c) return false;
 
   try {
+    const { vectors, dim } = await embedBatchWithFallback(KB_DOCS.map(docToEmbedText));
+    const targetDim = dim > 0 ? dim : EMBED_DIM;
+
     await c.query('CREATE EXTENSION IF NOT EXISTS vector');
+
+    // 检查已存在表的向量列维度是否匹配，不匹配则重建
+    const colCheck = await c.query(
+      `SELECT format_type(a.atttypid, a.atttypmod) AS col_type
+         FROM pg_attribute a
+         JOIN pg_class cl ON a.attrelid = cl.oid
+        WHERE cl.relname = 'kb_chunk' AND a.attname = 'embedding' AND NOT a.attisdropped`,
+    );
+    const existingType = (colCheck.rows[0] as { col_type?: string } | undefined)?.col_type;
+    if (existingType && existingType !== `vector(${targetDim})`) {
+      await c.query('DROP TABLE IF EXISTS kb_chunk');
+    }
+
     await c.query(`
       CREATE TABLE IF NOT EXISTS kb_chunk (
-        doc_id     TEXT PRIMARY KEY,
-        source     TEXT NOT NULL,
-        title      TEXT NOT NULL,
-        content    TEXT NOT NULL,
+        doc_id      TEXT PRIMARY KEY,
+        source      TEXT NOT NULL,
+        title       TEXT NOT NULL,
+        content     TEXT NOT NULL,
         departments TEXT[] NOT NULL DEFAULT '{}',
-        tags       TEXT[] NOT NULL DEFAULT '{}',
-        embedding  vector(${EMBED_DIM}) NOT NULL
+        tags        TEXT[] NOT NULL DEFAULT '{}',
+        embedding   vector(${targetDim}) NOT NULL
       )
     `);
 
-    for (const doc of KB_DOCS) {
-      const vec = toPgVector(embed(`${doc.title} ${doc.content} ${doc.tags.join(' ')}`));
+    for (let i = 0; i < KB_DOCS.length; i++) {
+      const doc = KB_DOCS[i]!;
+      const vec = toPgVector(vectors[i]!);
       await c.query(
         `INSERT INTO kb_chunk (doc_id, source, title, content, departments, tags, embedding)
          VALUES ($1,$2,$3,$4,$5,$6,$7)
@@ -109,6 +137,8 @@ export async function ensureSchema(): Promise<boolean> {
         [doc.docId, doc.source, doc.title, doc.content, doc.departments, doc.tags, vec],
       );
     }
+
+    activeStoreDim = targetDim;
     return true;
   } catch (err) {
     console.warn('[pgvector] 建表或灌数据失败:', err instanceof Error ? err.message : err);
@@ -120,6 +150,8 @@ export interface VectorHit {
   doc: KbDoc;
   /** 余弦相似度，-1~1，越大越像 */
   similarity: number;
+  /** 向量来源：云端真嵌入或本地哈希降级 */
+  source?: EmbedSource;
 }
 
 /**
@@ -134,7 +166,12 @@ export async function searchVector(query: string, limit = 8): Promise<VectorHit[
   if (!c) return [];
 
   try {
-    const vec = toPgVector(embed(query));
+    const { vector, source, dim } = await embedWithFallback(query);
+    if (activeStoreDim !== null && dim !== activeStoreDim) {
+      return [];
+    }
+
+    const vec = toPgVector(vector);
     const r = await c.query(
       `SELECT doc_id, source, title, content, departments, tags,
               1 - (embedding <=> $1) AS similarity
@@ -154,6 +191,7 @@ export async function searchVector(query: string, limit = 8): Promise<VectorHit[
         tags: (row.tags as string[]) ?? [],
       },
       similarity: Number(row.similarity),
+      source,
     }));
   } catch {
     return [];
@@ -162,6 +200,7 @@ export async function searchVector(query: string, limit = 8): Promise<VectorHit[
 
 /** 供测试/运维：清空表 */
 export async function reset(): Promise<void> {
+  activeStoreDim = null;
   const c = await getClient();
   if (!c) return;
   await c.query('TRUNCATE kb_chunk').catch(() => undefined);
