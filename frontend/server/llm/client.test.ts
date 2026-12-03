@@ -13,8 +13,16 @@
  * 这条承诺如果被后续改动破坏，评审本地就是白屏 —— 必须有测试守着。
  * ------------------------------------------------------------------ */
 
+import http from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isLlmConfigured, readConfig, describeConfig } from './client';
+import {
+  describeConfig,
+  hasRuntimeConfig,
+  isLlmConfigured,
+  probeLlm,
+  readConfig,
+  setRuntimeConfig,
+} from './client';
 import { analyzeViaLlm, judgeViaLlm, planViaLlm } from '../agents/llm-impl';
 
 /** 环境变量是全局状态，每个用例前后都要还原，否则用例之间互相污染 */
@@ -30,6 +38,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setRuntimeConfig(null);
   for (const k of KEYS) {
     if (saved[k] === undefined) delete process.env[k];
     else process.env[k] = saved[k];
@@ -124,4 +133,129 @@ describe('配置了但不可用（网络层面失败）', () => {
       analyzeViaLlm({ text: 'y', known: {}, round: 1 }),
     ).resolves.toBeNull();
   }, 20_000);
+});
+
+async function startAuthRecordingServer(): Promise<{
+  baseURL: string;
+  authHeaders: string[];
+  close: () => Promise<void>;
+}> {
+  const authHeaders: string[] = [];
+  const server = http.createServer((req, res) => {
+    authHeaders.push(req.headers.authorization ?? '');
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'unauthorized' } }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') throw new Error('unexpected server address');
+  return {
+    baseURL: `http://127.0.0.1:${addr.port}/v1`,
+    authHeaders,
+    close: () => new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
+  };
+}
+
+describe('运行时配置切换与客户端缓存失效', () => {
+  it('setRuntimeConfig 切换 apiKey 与 baseURL 后更新配置并使旧缓存失效', async () => {
+    const srv1 = await startAuthRecordingServer();
+    const srv2 = await startAuthRecordingServer();
+    try {
+      setRuntimeConfig({
+        apiKey: 'sk-first',
+        provider: 'openai',
+        baseURL: srv1.baseURL,
+        model: 'model-1',
+      });
+      expect(hasRuntimeConfig()).toBe(true);
+      expect(readConfig()).toEqual({
+        apiKey: 'sk-first',
+        provider: 'openai',
+        baseURL: srv1.baseURL,
+        model: 'model-1',
+      });
+      expect(describeConfig()).toEqual({ provider: 'openai', model: 'model-1' });
+
+      await probeLlm();
+      expect(srv1.authHeaders).toEqual(['Bearer sk-first']);
+      expect(srv2.authHeaders).toEqual([]);
+
+      setRuntimeConfig({
+        apiKey: 'sk-second',
+        provider: 'deepseek',
+        baseURL: srv2.baseURL,
+        model: 'model-2',
+      });
+      expect(readConfig()).toEqual({
+        apiKey: 'sk-second',
+        provider: 'deepseek',
+        baseURL: srv2.baseURL,
+        model: 'model-2',
+      });
+      expect(describeConfig()).toEqual({ provider: 'deepseek', model: 'model-2' });
+
+      await probeLlm();
+      expect(srv1.authHeaders).toEqual(['Bearer sk-first']);
+      expect(srv2.authHeaders).toEqual(['Bearer sk-second']);
+    } finally {
+      await srv1.close();
+      await srv2.close();
+    }
+  });
+
+  it('setRuntimeConfig(null) 清除覆盖后回到环境变量并重建客户端', async () => {
+    const envSrv = await startAuthRecordingServer();
+    const overrideSrv = await startAuthRecordingServer();
+    try {
+      process.env.LLM_API_KEY = 'sk-env';
+      process.env.LLM_PROVIDER = 'openai';
+      process.env.LLM_BASE_URL = envSrv.baseURL;
+      process.env.LLM_MODEL = 'env-model';
+
+      setRuntimeConfig({
+        apiKey: 'sk-override',
+        provider: 'openai',
+        baseURL: overrideSrv.baseURL,
+        model: 'override-model',
+      });
+      await probeLlm();
+      expect(overrideSrv.authHeaders).toEqual(['Bearer sk-override']);
+      expect(envSrv.authHeaders).toEqual([]);
+
+      setRuntimeConfig(null);
+      expect(hasRuntimeConfig()).toBe(false);
+      expect(readConfig()).toEqual({
+        apiKey: 'sk-env',
+        provider: 'openai',
+        baseURL: envSrv.baseURL,
+        model: 'env-model',
+      });
+
+      await probeLlm();
+      expect(envSrv.authHeaders).toEqual(['Bearer sk-env']);
+      expect(overrideSrv.authHeaders).toEqual(['Bearer sk-override']);
+    } finally {
+      await envSrv.close();
+      await overrideSrv.close();
+    }
+  });
+
+  it('setRuntimeConfig 传入空白 apiKey 时视作清除覆盖', () => {
+    setRuntimeConfig({
+      apiKey: 'sk-temp',
+      provider: 'openai',
+      baseURL: 'http://127.0.0.1:9/v1',
+      model: 'm',
+    });
+    expect(hasRuntimeConfig()).toBe(true);
+
+    setRuntimeConfig({
+      apiKey: '   ',
+      provider: 'openai',
+      baseURL: 'http://127.0.0.1:9/v1',
+      model: 'm',
+    });
+    expect(hasRuntimeConfig()).toBe(false);
+    expect(readConfig()).toBeNull();
+  });
 });

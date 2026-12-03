@@ -534,7 +534,7 @@ export function makeReviewer(deps: JudgeDeps = {}) {
     });
 }
 
-function withGuard<T>(p: Promise<T>, ms = 5000): Promise<T> {
+function withGuard<T>(p: Promise<T>, ms = 15_000): Promise<T> {
   return Promise.race([
     p,
     new Promise<T>((_, rej) => setTimeout(() => rej(new Error('judge timeout')), ms)),

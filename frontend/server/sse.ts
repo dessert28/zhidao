@@ -80,48 +80,45 @@ export function toSseStream(
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       let closed = false;
+      let errored = false;
+      let queue: Promise<void> = Promise.resolve();
 
       /**
        * 事件入队前先跑一次 enrich（生成式 UI 渲染）。
-       * 渲染是纯 CPU 的同步操作，但走 await 保持顺序 ——
-       * 乱序下发会让前端把卡片插错位置。
+       * 用串行 Promise 队列保持严格顺序 ——
+       * 并发 enrich 会让卡片插到后续事件后面或乱序下发。
        */
       const emit = (e: OutboundEvent) => {
         if (closed) return;
-        void enrich(e).then(
-          (out) => {
+        queue = queue
+          .then(() => enrich(e))
+          .then((out) => {
             if (closed) return;
             try {
               controller.enqueue(frame(out));
             } catch {
               closed = true;
             }
-          },
-          () => {
-            /* enrich 内部已兜底，不会走到这里 */
-          },
-        );
+          })
+          .catch(() => {
+            /* enrich 内部已兜底，保证队列不断链 */
+          });
       };
 
       try {
         await producer(emit);
       } catch (err) {
-        // 兜底：任何未捕获异常都变成一条 caveat + done，前端不会白屏
+        errored = true;
+        // 兜底：任何未捕获异常都变成一条 caveat，由 finally 统一发唯一一次 done
         const msg = err instanceof Error ? err.message : String(err);
         emit({
           type: 'caveat',
           text: '本轮回答未能完成，请稍后重试或转人工咨询。',
         });
-        emit({
-          type: 'done',
-          turnId: meta.turnId,
-          elapsedMs: Date.now() - startedAt,
-          degraded: true,
-        });
         console.error('[sse] producer failed', msg.slice(0, 200));
       } finally {
         // 等 enrich 队列排空，否则 done 会插到卡片前面
-        await new Promise((r) => setTimeout(r, 0));
+        await queue;
         // 会话状态取一次现成的，两条路径（正常/异常）都带上，
         // 保证前端无论哪条路都能拿到"已采集了什么"
         const session = meta.getSession?.();
@@ -129,12 +126,16 @@ export function toSseStream(
           type: 'done',
           turnId: meta.turnId,
           elapsedMs: Date.now() - startedAt,
-          degraded: false,
+          degraded: errored,
           ...(session ? { session } : {}),
         });
-        await new Promise((r) => setTimeout(r, 0));
+        await queue;
         closed = true;
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          /* 流已关闭则忽略 */
+        }
       }
     },
   });

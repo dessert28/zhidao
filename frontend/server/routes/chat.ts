@@ -485,6 +485,9 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
       type Sink = (e: OutboundEvent) => void;
 
       async function runTriageBranch(sink: Sink): Promise<'ok' | 'clarify' | 'blocked'> {
+        if (!continuingClarify && session.round === 0) {
+          session.slots = {};
+        }
         const triage = makeTriage(deps.triage);
         const triageInput: TriageInputPayload = {
           text: body.text,
@@ -522,9 +525,15 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         }
         if (triageOut.status === 'blocked') return 'blocked';
 
-        /* ---------- 第 3 步：Reviewer 审查分诊结果 ---------- */
+        // 分诊完成：复位轮次并记录主推荐科室（保留槽位供后续挂号使用）
+        session.round = 0;
+        const topDept = triageOut.payload.departments[0]?.name;
+        if (topDept) {
+          session.slots['科室'] = topDept;
+        }
+
+        /* ---------- 第 3 步：Reviewer 前置审查分诊结果 ---------- */
         const answer = summarizeTriage(triageOut.payload.departments);
-        sink({ type: 'token', text: answer });
 
         const reviewer = makeReviewer(deps.reviewer);
         const reviewInput: ReviewInputPayload = {
@@ -533,13 +542,21 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           lowScoreStreak: body.lowScoreStreak ?? 0,
         };
         const reviewOut = await reviewer(baseInput(reviewInput));
-        emitEvents(sink, reviewOut.events);
 
-        // 若 Reviewer 改写了答案，把安全版本补发出去
-        const safe = sanitizeAnswer(answer);
-        if (safe.answer !== answer && !safe.blocked) {
-          sink({ type: 'token', text: `\n\n（修订：${safe.answer}）` });
+        if (reviewOut.status === 'blocked') {
+          emitEvents(sink, reviewOut.events);
+          return 'blocked';
         }
+
+        const safe = sanitizeAnswer(answer);
+        if (safe.blocked) {
+          emitEvents(sink, reviewOut.events);
+          return 'blocked';
+        }
+        if (safe.answer) {
+          sink({ type: 'token', text: safe.answer });
+        }
+        emitEvents(sink, reviewOut.events);
 
         /*
          * 分诊之后**接着查号源**，而不是让用户再说一句"帮我挂号"。
@@ -558,7 +575,6 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
          * 还知道该挂哪个科。所以这里不看返回状态，只把事件并进去；
          * 真没号时 scheduler 自己会给 caveat。
          */
-        const topDept = triageOut.payload.departments[0]?.name;
         if (topDept) {
           const scheduler = makeScheduler();
           const schedOut = await scheduler(
@@ -593,9 +609,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           return;
         }
 
-        sink({ type: 'token', text: p.answer });
-
-        // 检索到的答案同样要过 Reviewer —— 有引用不代表内容一定安全
+        // 检索到的答案必须先过 Reviewer 再下发 —— 有引用不代表内容一定安全
         const reviewer = makeReviewer(deps.reviewer);
         const reviewed = await reviewer(
           baseInput<ReviewInputPayload>({
@@ -605,14 +619,20 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           }),
         );
 
-        emitEvents(sink, reviewed.events);
-
-        if (reviewed.status === 'blocked') {
+        const safe = sanitizeAnswer(p.answer);
+        if (reviewed.status === 'blocked' || safe.blocked) {
+          emitEvents(sink, reviewed.events);
           sink({
             type: 'token',
             text: '这段内容涉及用药细节，超出本系统的能力范围。请直接咨询医生或药师。',
           });
+          return;
         }
+
+        if (safe.answer) {
+          sink({ type: 'token', text: safe.answer });
+        }
+        emitEvents(sink, reviewed.events);
       }
 
       async function runScheduleBranch(sink: Sink, knownDepartment?: string): Promise<void> {

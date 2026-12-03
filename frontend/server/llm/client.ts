@@ -78,6 +78,8 @@ let runtimeOverride: LlmConfig | null = null;
  *            apiKey 为空时同样视为清除 —— 空 key 不是一种合法配置。
  */
 export function setRuntimeConfig(cfg: LlmConfig | null): void {
+  client = null;
+  clientCacheKey = null;
   if (!cfg || !cfg.apiKey.trim()) {
     runtimeOverride = null;
     return;
@@ -254,10 +256,15 @@ export function describeConfig(): { provider: string; model: string } | null {
 }
 
 let client: ReturnType<typeof createOpenAI> | null = null;
+let clientCacheKey: string | null = null;
 
 function getClient(cfg: LlmConfig) {
-  // 缓存：每次 new 一个新 client 会重复建连接池
-  client ??= createOpenAI({ apiKey: cfg.apiKey, baseURL: cfg.baseURL });
+  const nextKey = `${cfg.apiKey}\0${cfg.baseURL}`;
+  if (!client || clientCacheKey !== nextKey) {
+    // 缓存：每次 new 一个新 client 会重复建连接池
+    client = createOpenAI({ apiKey: cfg.apiKey, baseURL: cfg.baseURL });
+    clientCacheKey = nextKey;
+  }
   return client;
 }
 

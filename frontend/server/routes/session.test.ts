@@ -12,8 +12,9 @@
  *   下次改动（比如把 session 换成 stateless）会静默复发。
  * ------------------------------------------------------------------ */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SymptomSlots } from '@shared/types/contract';
+import { setRuntimeConfig } from '../llm/client.js';
 
 /** 从 chat.ts 抽出的合并逻辑（保持行为一致，便于单测） */
 function mergeIntoSession(
@@ -134,5 +135,242 @@ describe('占位词过滤：模型用"未提及"填坑时必须挡住', () => {
   it('单个字不算占位（可能是真实部位简称）', () => {
     expect(isPlaceholderValue('头')).toBe(false);
     expect(isPlaceholderValue('腰')).toBe(false);
+  });
+});
+
+/* ============================ 路由级多轮与安全审查测试 ============================ */
+
+interface ParsedChatSse {
+  events: Array<{ type: string; [k: string]: unknown }>;
+  plan?: { decision: string; reason: string };
+  clarify?: { question: string; missing: string[] };
+  departments?: Array<{ name: string; confidence: number; reason: string }>;
+  tokens: string[];
+  session?: { slots: SymptomSlots; round: number };
+}
+
+async function parseSseResponse(res: Response): Promise<ParsedChatSse> {
+  const raw = await res.text();
+  const out: ParsedChatSse = { events: [], tokens: [] };
+  for (const block of raw.split('\n\n')) {
+    const dataLine = block.split('\n').find((l) => l.startsWith('data: '));
+    if (!dataLine) continue;
+    const ev = JSON.parse(dataLine.slice('data: '.length)) as { type: string; [k: string]: unknown };
+    out.events.push(ev);
+    if (ev.type === 'plan') out.plan = ev as unknown as ParsedChatSse['plan'];
+    if (ev.type === 'clarify') out.clarify = ev as unknown as ParsedChatSse['clarify'];
+    if (ev.type === 'department_card') {
+      out.departments = ev.departments as ParsedChatSse['departments'];
+    }
+    if (ev.type === 'token') out.tokens.push(String(ev.text ?? ''));
+    if (ev.type === 'done') out.session = ev.session as ParsedChatSse['session'];
+  }
+  return out;
+}
+
+describe('/api/chat 路由级会话复位与安全审查', () => {
+  const ENV_KEYS = ['LLM_API_KEY', 'LLM_PROVIDER', 'LLM_MODEL', 'LLM_BASE_URL', 'BACKEND_BASE_URL'] as const;
+  let savedEnv: Record<string, string | undefined>;
+
+  beforeEach(() => {
+    savedEnv = {};
+    for (const k of ENV_KEYS) {
+      savedEnv[k] = process.env[k];
+    }
+    delete process.env.LLM_API_KEY;
+    process.env.BACKEND_BASE_URL = 'none';
+    setRuntimeConfig(null);
+  });
+
+  afterEach(() => {
+    setRuntimeConfig(null);
+    vi.doUnmock('../agents/llm-impl.js');
+    vi.doUnmock('../agents/retrieval.js');
+    vi.resetModules();
+    for (const k of ENV_KEYS) {
+      if (savedEnv[k] === undefined) delete process.env[k];
+      else process.env[k] = savedEnv[k];
+    }
+  });
+
+  it('分诊完成后带回 session 发送「谢谢」应路由到 done 而非重复分诊，且新症状不继承旧槽位', async () => {
+    vi.resetModules();
+    process.env.LLM_API_KEY = 'sk-mock';
+
+    vi.doMock('../agents/llm-impl.js', () => ({
+      planViaLlm: async (text: string) => {
+        if (text.includes('谢谢')) {
+          return {
+            decision: 'done',
+            agents: [],
+            reason: '礼貌道谢，无需继续分诊',
+            requiresClarify: false,
+            missing: [],
+          };
+        }
+        return {
+          decision: 'triage',
+          agents: ['triage'],
+          reason: '症状描述',
+          requiresClarify: false,
+          missing: [],
+        };
+      },
+      analyzeViaLlm: async () => null,
+      judgeViaLlm: async () => null,
+    }));
+
+    const { chatRoutes } = await import('./chat.js');
+
+    const post = async (body: Record<string, unknown>, ip = '10.0.0.1') => {
+      const res = await chatRoutes.request('/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-forwarded-for': ip,
+        },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(200);
+      return parseSseResponse(res);
+    };
+
+    // 第 1 轮：信息不足，进入追问态（round=1）
+    const t1 = await post({ text: '头疼' });
+    expect(t1.clarify).toBeDefined();
+    expect(t1.session?.round).toBe(1);
+
+    // 第 2 轮：补齐时长，分诊完成并下发科室，round 应复位为 0 且保留推荐科室
+    const t2 = await post({
+      text: '三天了',
+      knownSlots: t1.session?.slots,
+      round: t1.session?.round,
+    });
+    expect(t2.clarify).toBeUndefined();
+    expect(t2.departments?.length).toBeGreaterThan(0);
+    expect(t2.session?.round).toBe(0);
+    expect(t2.session?.slots?.科室).toBeTruthy();
+
+    // 第 3 轮：带回上一轮 session 发送「谢谢」，必须走 done，不再重复分诊
+    const t3 = await post({
+      text: '谢谢',
+      knownSlots: t2.session?.slots,
+      round: t2.session?.round,
+    });
+    expect(t3.plan?.decision).toBe('done');
+    expect(t3.clarify).toBeUndefined();
+    expect(t3.departments).toBeUndefined();
+
+    // 第 4 轮：新主诉「肚子疼」带回上一轮已完成分诊的 slots，不应继承「头/三天/神经内科」
+    const t4 = await post({
+      text: '肚子疼',
+      knownSlots: t2.session?.slots,
+      round: t2.session?.round,
+    });
+    expect(t4.clarify).toBeDefined();
+    expect(t4.session?.slots?.时长).toBeUndefined();
+    expect(t4.session?.slots?.部位).toContain('肚子');
+  });
+
+  it('分诊分支中 Reviewer 拦截不安全答案时，原始不安全文本绝不作为 token 下发且不跑排程', async () => {
+    vi.resetModules();
+    process.env.LLM_API_KEY = 'sk-mock';
+
+    vi.doMock('../agents/llm-impl.js', () => ({
+      planViaLlm: async () => ({
+        decision: 'triage',
+        agents: ['triage'],
+        reason: '症状描述',
+        requiresClarify: false,
+        missing: [],
+      }),
+      analyzeViaLlm: async () => ({
+        slots: { 部位: '头', 时长: '三天' },
+        departments: [
+          {
+            name: '神经内科',
+            confidence: 0.9,
+            reason: '可以每次 500mg 每日三次口服阿司匹林',
+          },
+        ],
+      }),
+      judgeViaLlm: async () => null,
+    }));
+
+    const { chatRoutes } = await import('./chat.js');
+    const res = await chatRoutes.request('/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '10.0.0.2',
+      },
+      body: JSON.stringify({ text: '我头疼三天了' }),
+    });
+    expect(res.status).toBe(200);
+    const out = await parseSseResponse(res);
+
+    const joined = out.tokens.join('');
+    expect(joined).not.toContain('500mg');
+    expect(joined).not.toContain('每日三次');
+    expect(joined).not.toContain('阿司匹林');
+    expect(out.events.some((e) => e.type === 'review_trace')).toBe(true);
+    expect(out.events.some((e) => e.type === 'booking_preview_card')).toBe(false);
+  });
+
+  it('检索分支中 Reviewer 拦截不安全答案时，原始不安全文本绝不作为 token 下发', async () => {
+    vi.resetModules();
+    process.env.LLM_API_KEY = 'sk-mock';
+
+    vi.doMock('../agents/llm-impl.js', () => ({
+      planViaLlm: async () => ({
+        decision: 'retrieve',
+        agents: ['retrieval'],
+        reason: '知识提问',
+        requiresClarify: false,
+        missing: [],
+      }),
+      analyzeViaLlm: async () => null,
+      judgeViaLlm: async () => null,
+    }));
+
+    vi.doMock('../agents/retrieval.js', () => ({
+      makeRetrieval: () => async () => ({
+        status: 'ok',
+        payload: {
+          answer: '建议每次 500mg 每日三次口服降糖药。',
+          sources: [
+            {
+              docId: 'kb-mock',
+              title: '模拟条文',
+              snippet: '...',
+              score: 0.92,
+              source: '演示知识库',
+            },
+          ],
+          expandRounds: 0,
+        },
+        confidence: 0.9,
+        evidence: [],
+        events: [],
+      }),
+    }));
+
+    const { chatRoutes } = await import('./chat.js');
+    const res = await chatRoutes.request('/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '10.0.0.3',
+      },
+      body: JSON.stringify({ text: '空腹血糖高怎么注意' }),
+    });
+    expect(res.status).toBe(200);
+    const out = await parseSseResponse(res);
+
+    const joined = out.tokens.join('');
+    expect(joined).not.toContain('500mg');
+    expect(joined).not.toContain('每日三次');
+    expect(joined).toContain('超出本系统的能力范围');
+    expect(out.events.some((e) => e.type === 'review_trace')).toBe(true);
   });
 });

@@ -452,7 +452,7 @@ function degrade(reason: string, fallback: string) {
 }
 
 /** 单个 LLM 调用加超时，防止拖垮整个 Agent */
-function withGuard<T>(p: Promise<T>, ms = 5000): Promise<T> {
+function withGuard<T>(p: Promise<T>, ms = 15_000): Promise<T> {
   return Promise.race([
     p,
     new Promise<T>((_, rej) => setTimeout(() => rej(new Error('llm timeout')), ms)),
