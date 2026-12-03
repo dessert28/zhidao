@@ -183,6 +183,20 @@ function SpeakerIcon({ speaking }: { speaking: boolean }) {
   );
 }
 
+const DECISION_LABEL: Record<string, string> = {
+  triage: '分诊',
+  retrieve: '循证检索',
+  schedule: '号源排程',
+  multi: '协同调度',
+  done: '常规回应',
+};
+
+function formatPlanLabel(decision: string, reason?: string): string {
+  const label = DECISION_LABEL[decision] ?? decision;
+  const trimmedReason = reason?.trim();
+  return trimmedReason ? `调度（${label}）：${trimmedReason}` : `调度：${label}`;
+}
+
 export function EventRenderer({ event }: { event: StreamEvent }) {
   switch (event.type) {
     /* 有服务端渲染产物的，一律直接用 */
@@ -218,13 +232,13 @@ export function EventRenderer({ event }: { event: StreamEvent }) {
 
     /* 以下为过程事件，不做视觉呈现，只在开发时可见 */
     case 'plan':
-      return <MetaLine label={`调度：${event.decision}`} />;
+      return <MetaLine label={formatPlanLabel(event.decision, event.reason)} />;
     case 'retry':
       return <MetaLine label={`自检未通过，第 ${event.round} 次重试`} />;
     case 'tool_call':
       return <MetaLine label={`调用工具 ${event.name}`} />;
     case 'tool_result':
-      return null;
+      return event.html ? <ServerCard html={event.html} /> : null;
     case 'token':
     case 'done':
       return null;

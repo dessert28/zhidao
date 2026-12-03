@@ -9,7 +9,8 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BookingPreviewCard } from './EventRenderer';
+import { BookingPreviewCard, EventRenderer } from './EventRenderer';
+import type { StreamEvent } from '../hooks/useEventStream';
 
 const PREORDER = {
   preorderId: 'Z2-JFL:心血管内科:2026-11-18T08:30:00',
@@ -74,5 +75,116 @@ describe('预约预览卡', () => {
   it('明说不占号，避免用户以为点了就约上了', () => {
     renderCard();
     expect(screen.getByText('到挂号页挑时段再确认，这里不会直接占号')).toBeTruthy();
+  });
+});
+
+describe('EventRenderer', () => {
+  it('tool_result 带 html 时渲染服务端卡片 HTML', () => {
+    const event: StreamEvent = {
+      type: 'tool_result',
+      name: 'knowledge_search',
+      result: { hits: [] },
+      ok: true,
+      html: '<div data-testid="sources-card">参考文献：《高血压防治指南》</div>',
+    };
+
+    render(<EventRenderer event={event} />);
+    const card = screen.getByTestId('sources-card');
+    expect(card.textContent).toBe('参考文献：《高血压防治指南》');
+  });
+
+  it('tool_result 不带 html 时不渲染任何内容', () => {
+    const event: StreamEvent = {
+      type: 'tool_result',
+      name: 'knowledge_search',
+      result: { hits: [] },
+      ok: true,
+    };
+
+    const { container } = render(<EventRenderer event={event} />);
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('plan 将 decision 映射为中文并展示 reason', () => {
+    const cases: Array<[StreamEvent & { type: 'plan' }, string]> = [
+      [
+        {
+          type: 'plan',
+          decision: 'triage',
+          reason: '患者主诉胸闷气短，需先分诊评估',
+          agents: ['triage'],
+        },
+        '调度（分诊）：患者主诉胸闷气短，需先分诊评估',
+      ],
+      [
+        {
+          type: 'plan',
+          decision: 'retrieve',
+          reason: '需要检索用药规范',
+          agents: ['retrieval'],
+        },
+        '调度（循证检索）：需要检索用药规范',
+      ],
+      [
+        {
+          type: 'plan',
+          decision: 'schedule',
+          reason: '患者明确要求挂号',
+          agents: ['scheduler'],
+        },
+        '调度（号源排程）：患者明确要求挂号',
+      ],
+      [
+        {
+          type: 'plan',
+          decision: 'multi',
+          reason: '需先分诊再查询号源',
+          agents: ['triage', 'scheduler'],
+        },
+        '调度（协同调度）：需先分诊再查询号源',
+      ],
+      [
+        {
+          type: 'plan',
+          decision: 'done',
+          reason: '常规礼貌寒暄直接回复',
+          agents: [],
+        },
+        '调度（常规回应）：常规礼貌寒暄直接回复',
+      ],
+    ];
+
+    for (const [event, expected] of cases) {
+      render(<EventRenderer event={event} />);
+      expect(screen.getByText(expected)).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('plan 的 reason 为空时仅展示中文 decision；未知 decision 回退原值', () => {
+    render(
+      <EventRenderer
+        event={{
+          type: 'plan',
+          decision: 'triage',
+          reason: '   ',
+          agents: ['triage'],
+        }}
+      />,
+    );
+    expect(screen.getByText('调度：分诊')).toBeTruthy();
+    cleanup();
+
+    render(
+      <EventRenderer
+        event={{
+          type: 'plan',
+          decision: 'custom_step' as unknown as 'triage',
+          reason: '自定义步骤',
+          agents: [],
+        }}
+      />,
+    );
+    expect(screen.getByText('调度（custom_step）：自定义步骤')).toBeTruthy();
   });
 });
