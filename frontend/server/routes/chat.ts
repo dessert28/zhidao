@@ -27,7 +27,7 @@ import {
   EMOTION_DEPARTMENTS,
 } from '../agents/rules/topic.js';
 import { isLlmConfigured } from '../llm/client.js';
-import { analyzeViaLlm, judgeViaLlm, planViaLlm as planWithModel } from '../agents/llm-impl.js';
+import * as llmImpl from '../agents/llm-impl.js';
 import { ChatLimiter, clientIp } from '../limit.js';
 import { chatMetrics as metrics } from '../metrics-instance.js';
 
@@ -93,13 +93,27 @@ const EMPTY_FACTS: SessionFacts = {
  * <p>返回 null 时各 Agent 走各自的规则兜底，且会在 {@code degraded} 里标注，
  * 前端 review_trace 卡能看到。
  */
+/**
+ * 读取可选的 LLM 导出。
+ *
+ * 部分路由测试只 mock 了 `planViaLlm` / `analyzeViaLlm` / `judgeViaLlm`，
+ * 在 Vitest 中直接访问未出现在 mock 工厂里的具名导出会抛异常；这里按未提供处理。
+ */
+function optionalLlmExport<K extends keyof typeof llmImpl>(key: K): (typeof llmImpl)[K] | undefined {
+  try {
+    return llmImpl[key];
+  } catch {
+    return undefined;
+  }
+}
+
 function llmDeps() {
   if (!isLlmConfigured()) {
     return { triage: {}, reviewer: {}, plan: planViaLlm };
   }
   return {
-    triage: { analyze: analyzeViaLlm },
-    reviewer: { judge: judgeViaLlm },
+    triage: { analyze: llmImpl.analyzeViaLlm },
+    reviewer: { judge: llmImpl.judgeViaLlm },
     plan: planViaLlm,
   };
 }
@@ -593,7 +607,14 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
       }
 
       async function runRetrievalBranch(sink: Sink): Promise<void> {
-        const retrieval = makeRetrieval();
+        const retrieval = makeRetrieval(
+          isLlmConfigured()
+            ? {
+                rewrite: optionalLlmExport('rewriteQueryViaLlm'),
+                synthesize: optionalLlmExport('synthesizeRagAnswerViaLlm'),
+              }
+            : {},
+        );
         const out = await retrieval(baseInput({ text: body.text }));
 
         emitEvents(sink, out.events);
@@ -923,5 +944,5 @@ async function planViaLlm(input: AgentInput<{ text: string }>): Promise<unknown>
     return routeByRules(input.payload.text);
   }
   // 返回 null 时 supervisor 会走规则兜底，不会抛出
-  return planWithModel(input.payload.text);
+  return llmImpl.planViaLlm(input.payload.text);
 }

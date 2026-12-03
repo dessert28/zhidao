@@ -176,6 +176,70 @@ describe('自纠循环', () => {
   });
 });
 
+describe('LLM 生成式作答与接地降级', () => {
+  it('synthesize 成功返回有依据文本时采用生成式作答，且接地校验覆盖完整正文', async () => {
+    const synthesize = vi.fn().mockResolvedValue(
+      '空腹血糖的正常参考范围通常是 3.9–6.1 mmol/L。就诊前建议记录近一周的空腹血糖值和饮食情况，并携带既往化验单。',
+    );
+    const out = await makeRetrieval({ synthesize })(input('空腹血糖偏高怎么办'));
+    expect(out.status).toBe('ok');
+    expect(synthesize).toHaveBeenCalledTimes(1);
+    const callArg = synthesize.mock.calls[0]?.[0];
+    expect(callArg.query).toBe('空腹血糖偏高怎么办');
+    expect(callArg.sources.length).toBeGreaterThan(0);
+    // 传给 synthesize 的是完整 content，大于 120 字；而下发前端的 source.snippet 仍截断到 120 字
+    expect(callArg.sources[0].content.length).toBeGreaterThan(120);
+
+    const p = out.payload as RetrievalPayload;
+    expect(p.sources[0]?.snippet.length).toBeLessThanOrEqual(120);
+    expect(p.answer).toContain('携带既往化验单');
+    expect(out.events.some((e) => e.type === 'caveat' && e.text.includes('缺乏资料依据'))).toBe(false);
+  });
+
+  it('synthesize 混入无依据句子时触发 groundingCheck 删除并附带 caveat', async () => {
+    const synthesize = vi.fn().mockResolvedValue(
+      '空腹血糖的正常参考范围通常是 3.9–6.1 mmol/L。你已经确诊二型糖尿病必须马上住院注射胰岛素。',
+    );
+    const out = await makeRetrieval({ synthesize })(input('空腹血糖偏高'));
+    expect(out.status).toBe('ok');
+    const p = out.payload as RetrievalPayload;
+    expect(p.answer).toContain('3.9–6.1 mmol/L');
+    expect(p.answer).not.toContain('住院注射胰岛素');
+    const caveat = out.events.find((e) => e.type === 'caveat' && e.text.includes('缺乏资料依据'));
+    expect(caveat).toBeDefined();
+  });
+
+  it('synthesize 返回 null 或抛错时干净退回抽取式作答', async () => {
+    const baseline = await makeRetrieval()(input('空腹血糖偏高'));
+    const baseAnswer = (baseline.payload as RetrievalPayload).answer;
+
+    const outNull = await makeRetrieval({
+      synthesize: vi.fn().mockResolvedValue(null),
+    })(input('空腹血糖偏高'));
+    expect(outNull.status).toBe('ok');
+    expect((outNull.payload as RetrievalPayload).answer).toBe(baseAnswer);
+
+    const outThrow = await makeRetrieval({
+      synthesize: vi.fn().mockRejectedValue(new Error('synth failed')),
+    })(input('空腹血糖偏高'));
+    expect(outThrow.status).toBe('ok');
+    expect((outThrow.payload as RetrievalPayload).answer).toBe(baseAnswer);
+  });
+
+  it('synthesize 完全无依据被清空时退回抽取式作答', async () => {
+    const baseline = await makeRetrieval()(input('空腹血糖偏高'));
+    const baseAnswer = (baseline.payload as RetrievalPayload).answer;
+
+    const out = await makeRetrieval({
+      synthesize: vi.fn().mockResolvedValue('宇宙飞船昨天在火星着陆了。'),
+    })(input('空腹血糖偏高'));
+    expect(out.status).toBe('ok');
+    const p = out.payload as RetrievalPayload;
+    expect(p.answer).toBe(baseAnswer);
+    expect(p.answer).not.toContain('火星');
+  });
+});
+
 describe('降级', () => {
   it('内部异常不抛出，转成 failed', async () => {
     // 用超时 0 逼出超时分支

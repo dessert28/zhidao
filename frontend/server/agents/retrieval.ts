@@ -27,6 +27,7 @@ import type {
   AgentOutput,
   EvidenceRef,
   RetrievalPayload,
+  SessionFacts,
   Source,
 } from '@shared/types/contract';
 import type { AgentEvent } from '@shared/types/events';
@@ -177,6 +178,12 @@ export interface RetrievalInputPayload {
 export interface RetrievalDeps {
   /** 可选的 LLM 改写（M2 接入）。失败时退回规则改写 */
   rewrite?(query: string, round: number): Promise<string | null>;
+  /** 可选的 LLM 证据受限生成式作答。失败或接地为空时退回抽取式 */
+  synthesize?(input: {
+    query: string;
+    sources: Array<{ docId: string; title: string; content: string }>;
+    facts: SessionFacts;
+  }): Promise<string | null>;
 }
 
 export function makeRetrieval(deps: RetrievalDeps = {}) {
@@ -235,6 +242,13 @@ export function makeRetrieval(deps: RetrievalDeps = {}) {
       score: h.score,
     }));
 
+    const fullSources: Source[] = hits.map((h) => ({
+      docId: h.doc.docId,
+      title: h.doc.title,
+      snippet: h.doc.content,
+      score: h.score,
+    }));
+
     const lowEvidence = !isEvidenceSufficient(hits);
 
     /* ---- 无证据：直接如实说，不硬编 ---- */
@@ -260,24 +274,61 @@ export function makeRetrieval(deps: RetrievalDeps = {}) {
       };
     }
 
-    /* ---- 第 ④ 步：抽取式作答（只用证据里的句子） ---- */
-    const picked: Array<{ text: string; docId: string }> = [];
-    for (const h of hits.slice(0, 2)) {
-      for (const s of pickSentences(h, 2)) {
-        picked.push({ text: s, docId: h.doc.docId });
+    /* ---- 第 ④⑤ 步：生成式作答（优先）+ 逐句接地检查 + 抽取式兜底 ---- */
+    const runExtractive = (): { answer: string; removed: number } => {
+      const picked: Array<{ text: string; docId: string }> = [];
+      for (const h of hits.slice(0, 2)) {
+        for (const s of pickSentences(h, 2)) {
+          picked.push({ text: s, docId: h.doc.docId });
+        }
+      }
+      const raw = composeAnswer(picked);
+      const g = groundingCheck(raw, fullSources);
+      return {
+        answer: g.answer ? `${g.answer}。` : raw,
+        removed: g.removed,
+      };
+    };
+
+    let answer = '';
+    let removedCount = 0;
+
+    if (deps.synthesize) {
+      let synth: string | null = null;
+      try {
+        synth = await deps.synthesize({
+          query: input.payload.text,
+          sources: hits.map((h) => ({
+            docId: h.doc.docId,
+            title: h.doc.title,
+            content: h.doc.content,
+          })),
+          facts: input.facts,
+        });
+      } catch {
+        synth = null;
+      }
+
+      const trimmed = synth?.trim();
+      if (trimmed) {
+        const grounded = groundingCheck(trimmed, fullSources);
+        if (grounded.answer.trim()) {
+          answer = /[。！？]$/.test(grounded.answer) ? grounded.answer : `${grounded.answer}。`;
+          removedCount = grounded.removed;
+        }
       }
     }
 
-    let answer = composeAnswer(picked);
+    if (!answer) {
+      const extractive = runExtractive();
+      answer = extractive.answer;
+      removedCount = extractive.removed;
+    }
 
-    /* ---- 第 ⑤ 步：接地检查 ---- */
-    const grounded = groundingCheck(answer, sources);
-    answer = grounded.answer ? `${grounded.answer}。` : answer;
-
-    if (grounded.removed > 0) {
+    if (removedCount > 0) {
       events.push({
         type: 'caveat',
-        text: `已删除 ${grounded.removed} 句缺乏资料依据的内容。`,
+        text: `已删除 ${removedCount} 句缺乏资料依据的内容。`,
       });
     }
 

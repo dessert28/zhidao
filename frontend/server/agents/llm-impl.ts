@@ -13,8 +13,14 @@
  * ------------------------------------------------------------------ */
 
 import { z } from 'zod';
-import type { Department, ReviewScores, SymptomSlots, SupervisorPayload } from '@shared/types/contract';
-import { askObject } from '../llm/client.js';
+import type {
+  Department,
+  ReviewScores,
+  SessionFacts,
+  SymptomSlots,
+  SupervisorPayload,
+} from '@shared/types/contract';
+import { askObject, askText } from '../llm/client.js';
 
 /* ============================ 通用约束 ============================ */
 
@@ -254,4 +260,86 @@ export async function judgeViaLlm(input: {
     completeness: out.completeness,
     groundedness: out.groundedness,
   };
+}
+
+/* ============================ 4. Retrieval 改写与证据作答 ============================ */
+
+const REWRITE_SYSTEM = `你是医疗导诊知识库的检索词改写助手，不回答问题，不下诊断，也不建议用药。
+你的任务是把患者的口语提问改写成更适合在医院导诊知识库检索的简短中文关键词组合。
+要求：
+- 保留原问题中的核心症状、检查项目或指标名称
+- 补充常见的医学同义词、检查名称或对应就诊科室关键词
+- 只输出改写后的一行检索词（用空格分隔），不要加引号、编号、解释或寒暄
+- 长度控制在 60 字以内`;
+
+/**
+ * 第 ③ 步证据不足时的 LLM 查询改写。
+ * 失败、未配置或返回空串/超长（>120 字）时返回 null，由 Retrieval 退回规则改写。
+ */
+export async function rewriteQueryViaLlm(query: string, round: number): Promise<string | null> {
+  const out = await askText({
+    system: REWRITE_SYSTEM,
+    prompt: `第 ${round} 轮检索改写：原查询召回证据不足，请补充医学同义词或科室关键词。\n原查询：「${query}」`,
+    temperature: 0.2,
+    maxTokens: 120,
+  });
+  const cleaned = out?.trim() ?? '';
+  if (!cleaned || cleaned.length > 120) return null;
+  return cleaned;
+}
+
+const SYNTHESIS_SYSTEM = `${MEDICAL_BOUNDARY}
+
+你现在的角色是循证导诊回答整理助手：只能严格依据提供的「参考资料」来回答患者的问题。
+
+硬性要求：
+- 只能使用参考资料里明确出现的事实、数值区间、科室名称和就医或准备建议，严禁编造资料之外的数值、检查结论、疾病诊断或具体药品与剂量。
+- 优先沿用资料中的关键术语、数值单位和可执行指引，用平实简短的中文组织成 2–4 句（每句以中文句号「。」结尾），不要加寒暄或多余过渡语。
+- 若患者背景信息包含过敏史、慢病史或当前用药且与资料中的就诊准备或用药确认相关，可顺带客观提醒在就诊时告知医生；不要自行推断或增减药物。
+- 若资料未覆盖问题某一部分，不要猜测。`;
+
+/**
+ * 第 ④ 步基于证据的受限生成式作答。
+ * 失败或未配置时返回 null，由 Retrieval 退回抽取式作答。
+ */
+export async function synthesizeRagAnswerViaLlm(input: {
+  query: string;
+  sources: Array<{ docId: string; title: string; content: string }>;
+  facts?: SessionFacts;
+}): Promise<string | null> {
+  if (input.sources.length === 0) return null;
+
+  const sourceBlock = input.sources
+    .map((s) => `[${s.docId}] ${s.title}：${s.content}`)
+    .join('\n');
+
+  const factLines: string[] = [];
+  if (input.facts?.allergies?.length) {
+    factLines.push(`过敏史：${input.facts.allergies.join('、')}`);
+  }
+  if (input.facts?.chronicConditions?.length) {
+    factLines.push(`慢病史：${input.facts.chronicConditions.join('、')}`);
+  }
+  if (input.facts?.currentMedications?.length) {
+    factLines.push(`当前用药：${input.facts.currentMedications.join('、')}`);
+  }
+  const factsBlock = factLines.length > 0 ? factLines.join('；') : '无';
+
+  const out = await askText({
+    system: SYNTHESIS_SYSTEM,
+    prompt: [
+      `患者问题：「${input.query}」`,
+      `患者背景信息：${factsBlock}`,
+      '',
+      '参考资料：',
+      sourceBlock,
+      '',
+      '请严格基于以上参考资料，直接给出简明、患者友好的回答：',
+    ].join('\n'),
+    temperature: 0.2,
+    maxTokens: 400,
+  });
+
+  const cleaned = out?.trim() ?? '';
+  return cleaned || null;
 }

@@ -19,7 +19,7 @@ import { KB_DOCS } from './kb';
 describe('知识库结构', () => {
   it('条目数足够覆盖常见导诊场景', () => {
     // 10 条时"感冒了要不要吃抗生素"完全检索不到 —— 那是导诊最高频的问题之一
-    expect(KB_DOCS.length).toBeGreaterThanOrEqual(20);
+    expect(KB_DOCS.length).toBeGreaterThanOrEqual(45);
   });
 
   it('docId 唯一', () => {
