@@ -157,12 +157,12 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 ## 3. 技术架构
 
 ```
-┌─ 浏览器（数据不出设备）────────────────────────────┐
-│  React 18 + Vite 6 SPA                             │
-│  ├ 端侧脱敏  Transformers.js + WebGPU (OpenMed)    │
-│  ├ 语音问诊  Web Speech API（云端识别，本机脱敏）  │
-│  └ 病历原文  IndexedDB                             │
-└────────────────────┬───────────────────────────────┘
+┌─ 浏览器（数据不出设备）─────────────────────────────────────────────────────────┐
+│  React 18 + Vite 6 SPA                                                         │
+│  ├ 端侧脱敏  Transformers.js（ONNX q8，Xenova 多语言 NER；OpenMed 为选型参考） │
+│  ├ 语音问诊  Web Speech API（云端识别，本机脱敏）                              │
+│  └ 病历原文  IndexedDB                                                         │
+└────────────────────┬────────────────────────────────────────────────────────────┘
                      │ 只有脱敏文本
 ┌────────────────────▼───────────────────────────────┐
 │  Node BFF（持有 API Key、发 SSE）                  │
@@ -278,10 +278,10 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 | 病历原文 | 只存浏览器 IndexedDB | 服务端连原文的数据列都没有 |
 | 上传决策 | 患者主动上传 = 明示同意 | 不是默认勾选，是主动操作 |
 | 传输内容 | 只有脱敏后文本 | 接口字段名叫 `text` 不叫 `rawText` |
-| 账号体系 | 演示账号自动登录；`sys_user` 有 `recovery_hash` 字段，注册/恢复码找回流程待开发；**不收手机号/身份证** | `sys_user` 表里没有这两列 |
+| 账号体系 | 演示账号一键登录，支持注册；`sys_user` 有 `recovery_hash` 字段（找回流程待开发），**不收身份证号**；手机号仅作登录名存 `sys_user.username`、`display_name` 不做身份核验，与业务档案 `patient_profile`、脱敏病历 `medical_record` 及浏览器本地原文隔离 | `sys_user` 无身份证列；`patient_profile` / `medical_record` 不存姓名、身份证、手机号或原文 |
 | 跨设备同步 | **端到端加密待开发**；对话历史以脱敏文本明文落库（`chat_message`），同账号换设备可续 | 表里只有脱敏后文本，没有病历原文列 |
 
-> 答辩可用的一句话：「我们的账号体系里连手机号都没有。」
+> 答辩可用的一句话：「我们的病历表和健康档案里连身份证和病历原文都没有。」
 
 ---
 
@@ -291,8 +291,8 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 | --- | --- | --- |
 | 前端 | React 18 + Vite 6 + TypeScript strict + pnpm | 赛道官方推荐清单内 |
 | 路由/样式/组件 | React Router 6 + Tailwind + shadcn/ui | |
-| 状态 | Zustand（UI 态）+ TanStack Query（服务端态）+ 手写 SSE hook | SSE 不包进 Query，否则拿不到非 token 事件 |
-| AI 接入 | Vercel AI SDK（`useChat`）+ 自研状态机 | `streamUI` 依赖 RSC，已换成自研组件字典 |
+| 状态 | React 状态 + TanStack Query（服务端态）+ 手写 SSE hook | SSE 不包进 Query，否则拿不到非 token 事件 |
+| AI 接入 | Vercel AI SDK（BFF 侧 `generateObject` / `generateText`）+ 自研状态机 | `streamUI` 依赖 RSC，已换成自研组件字典 |
 | 后端 | Spring Boot 3 + MyBatis-Plus + H2（默认）/ MySQL 8 | 业务闭环与提醒引擎；省赛用 H2 内存库，免装数据库 |
 | 检索 | PostgreSQL + pgvector（HNSW）+ 中文 bigram | 混合检索 RRF；**默认关闭**，走内存 BM25 |
 | 部署 | 静态产物 + Node BFF + Spring Boot | 两个数据库容器，**不引 Redis** |
@@ -486,7 +486,7 @@ zhidao/
 - **数据合规**：遵守《个人信息保护法》《数据安全法》《网络安全法》；病历原文不出设备
 - **API 费用**：自担，已规划用量，优先使用免费额度
 - **真实性**：本仓库 Git 历史为真实开发过程，非最后一次性提交
-- **许可证**：本项目以 [MIT](LICENSE) 开放；所依赖的第三方库、模型权重（如 jsdom、transformers.js、OpenMed 脱敏模型）各自沿用其原许可证，清单与边界见 [`docs/08`](docs/08-风险与合规.md) §3
+- **许可证**：本项目以 [MIT](LICENSE) 开放；所依赖的第三方库、模型权重（如 jsdom、transformers.js、Xenova 多语言 NER 脱敏模型）各自沿用其原许可证，清单与边界见 [`docs/08`](docs/08-风险与合规.md) §3
 
 ---
 
