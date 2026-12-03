@@ -1,3 +1,4 @@
+/* global self, caches, Response */
 const CACHE_NAME = 'zhidao-shell-v1';
 const MODEL_CACHE = 'zhidao-models-v1';
 const ACTIVE_CACHES = [CACHE_NAME, MODEL_CACHE];
