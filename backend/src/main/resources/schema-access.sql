@@ -89,3 +89,33 @@ CREATE TABLE IF NOT EXISTS access_audit (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_user_time ON access_audit (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_hospital_time ON access_audit (hospital_code, created_at DESC);
+
+-- ============================================================
+-- 医生接诊归属与一次性预问诊摘要分享
+-- ============================================================
+ALTER TABLE booking_order ADD COLUMN IF NOT EXISTS doctor_id BIGINT;
+ALTER TABLE access_audit ADD COLUMN IF NOT EXISTS doctor_id BIGINT;
+
+CREATE TABLE IF NOT EXISTS doctor_profile (
+  id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id       BIGINT       NOT NULL,
+  hospital_code VARCHAR(32)  NOT NULL,
+  department    VARCHAR(64)  NOT NULL,
+  title         VARCHAR(64),
+  created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_doctor_profile_user ON doctor_profile (user_id);
+
+CREATE TABLE IF NOT EXISTS brief_share (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  token_hash VARCHAR(64)  NOT NULL,
+  user_id    BIGINT       NOT NULL,
+  booking_id BIGINT,
+  expires_at TIMESTAMP    NOT NULL,
+  used_at    TIMESTAMP,
+  revoked_at TIMESTAMP,
+  issued_ip  VARCHAR(64),
+  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_brief_share_token ON brief_share (token_hash);
+CREATE INDEX IF NOT EXISTS idx_brief_share_user ON brief_share (user_id, created_at DESC);

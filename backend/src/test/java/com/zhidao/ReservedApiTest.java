@@ -59,44 +59,35 @@ class ReservedApiTest {
         assertThat(patientToken).as("登录必须拿到令牌，否则下面的权限断言没有意义").isNotBlank();
     }
 
-    /* ==================== 医生端预问诊摘要（预留 50101） ==================== */
+    /* ==================== 医生端预问诊摘要（token 门禁 40402） ==================== */
 
     @Test
-    @DisplayName("医生端摘要：匿名凭 token 访问返回 501 + 50101（不是 200 空数据）")
-    void doctorBriefIsNotImplemented() throws Exception {
+    @DisplayName("医生端摘要：匿名凭无效 token 访问返回 404 + 40402（不是 200 空数据）")
+    void doctorBriefUnknownTokenIsNotFound() throws Exception {
         MvcResult r = mvc.perform(get("/api/doctor/brief/whatever"))
-                .andExpect(status().isNotImplemented())
+                .andExpect(status().isNotFound())
                 .andReturn();
 
         String body = r.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        // 统一响应体：错误也要是 JSON，否则前端 res.json() 直接抛
         assertThat(r.getResponse().getContentType()).contains("application/json");
-        assertThat(json.readTree(body).path("code").asInt()).isEqualTo(50101);
-        assertThat(json.readTree(body).path("message").asText()).contains("已预留");
-        /*
-         * 待开发就不该有 data，避免前端把预留接口当成「暂时没数据」。
-         *
-         * 注意 application.yml 里 default-property-inclusion=non_null，
-         * 所以 data 不是 null 而是整个字段被省略 —— 判断要同时接受「缺失」和「null」。
-         */
+        assertThat(json.readTree(body).path("code").asInt()).isEqualTo(40402);
+        assertThat(json.readTree(body).path("message").asText()).isNotBlank();
         var data = json.readTree(body).path("data");
         assertThat(data.isMissingNode() || data.isNull())
-                .as("预留接口不应返回 data，否则前端会渲染成空摘要")
+                .as("无效 token 不应返回 data")
                 .isTrue();
     }
 
     @Test
-    @DisplayName("医生端摘要：带上患者 JWT 也仍是 501，不会因为多带了令牌就返回数据")
+    @DisplayName("医生端摘要：带上患者 JWT 访问无效 token 仍是 404，不会因为多带了令牌就返回数据")
     void doctorBriefIgnoresPatientJwt() throws Exception {
-        /*
-         * 这条防的是一种很自然的「顺手实现」：
-         * 有人看到 permitAll，就在 controller 里回退成「有 JWT 就返回当前患者摘要」。
-         * 那样医生的链接语义（一次性 token）就没了，还会让任何患者
-         * 通过改 URL 里的 token 去看别人的摘要。当前必须先 501。
-         */
-        mvc.perform(get("/api/doctor/brief/whatever")
+        MvcResult r = mvc.perform(get("/api/doctor/brief/whatever")
                         .header("Authorization", "Bearer " + patientToken))
-                .andExpect(status().isNotImplemented());
+                .andExpect(status().isNotFound())
+                .andReturn();
+
+        String body = r.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(json.readTree(body).path("code").asInt()).isEqualTo(40402);
     }
 
     /* ==================== 院方知识库运营（预留 50102） ==================== */

@@ -26,6 +26,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  currentToken,
   ensureLogin,
   getProfile,
   getRecords,
@@ -51,9 +52,35 @@ interface State {
 
 const EMPTY: State = { loading: true, failure: null, records: [], profile: null };
 
+type BriefShareState =
+  | { phase: 'idle' }
+  | { phase: 'creating' }
+  | {
+      phase: 'ready';
+      id: number;
+      sharePath: string;
+      expiresAt: string;
+      copiedLink: boolean;
+      revoking: boolean;
+    }
+  | { phase: 'revoked' }
+  | { phase: 'error'; message: string };
+
+interface IssueShareResponse {
+  code?: number;
+  message?: string;
+  data?: {
+    id: number;
+    token: string;
+    sharePath: string;
+    expiresAt: string;
+  };
+}
+
 export default function SummaryPage() {
   const [state, setState] = useState<State>(EMPTY);
   const [copied, setCopied] = useState(false);
+  const [share, setShare] = useState<BriefShareState>({ phase: 'idle' });
   const printRef = useRef<HTMLDivElement>(null);
 
   /*
@@ -162,6 +189,89 @@ export default function SummaryPage() {
     }
   };
 
+  /** 生成医生一次性脱敏摘要链接 */
+  const createBriefShare = async () => {
+    const token = currentToken();
+    if (!token) {
+      setShare({ phase: 'error', message: '当前未登录，登录后可生成一次性摘要分享链接。' });
+      return;
+    }
+    setShare({ phase: 'creating' });
+    try {
+      const res = await fetch('/api/backend/api/patient/brief-shares', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
+      });
+      if (res.status === 503) {
+        setShare({ phase: 'error', message: '后端服务暂不可达，无法生成分享链接。' });
+        return;
+      }
+      if (res.status === 401) {
+        setShare({ phase: 'error', message: '登录已失效，请重新登录后再试。' });
+        return;
+      }
+      const body = (await res.json().catch(() => null)) as IssueShareResponse | null;
+      if (!res.ok || body?.code !== 0 || !body.data) {
+        setShare({ phase: 'error', message: body?.message ?? `生成失败（${res.status}）` });
+        return;
+      }
+      setShare({
+        phase: 'ready',
+        id: body.data.id,
+        sharePath: body.data.sharePath,
+        expiresAt: body.data.expiresAt,
+        copiedLink: false,
+        revoking: false,
+      });
+    } catch {
+      setShare({ phase: 'error', message: '网络异常，暂时无法连接后端生成分享链接。' });
+    }
+  };
+
+  const copyShareUrl = async () => {
+    if (share.phase !== 'ready') return;
+    const url =
+      typeof window !== 'undefined' ? `${window.location.origin}${share.sharePath}` : share.sharePath;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShare((prev) => (prev.phase === 'ready' ? { ...prev, copiedLink: true } : prev));
+      setTimeout(() => {
+        setShare((prev) => (prev.phase === 'ready' ? { ...prev, copiedLink: false } : prev));
+      }, 2000);
+    } catch {
+      /* clipboard 不可用时保留原文框供手动复制 */
+    }
+  };
+
+  const revokeBriefShare = async () => {
+    if (share.phase !== 'ready') return;
+    const token = currentToken();
+    if (!token) return;
+    const targetId = share.id;
+    setShare((prev) => (prev.phase === 'ready' ? { ...prev, revoking: true } : prev));
+    try {
+      const res = await fetch(`/api/backend/api/patient/brief-shares/${targetId}`, {
+        method: 'DELETE',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (res.ok) {
+        setShare({ phase: 'revoked' });
+      } else {
+        setShare({ phase: 'error', message: '撤销链接失败，请稍后重试。' });
+      }
+    } catch {
+      setShare({ phase: 'error', message: '网络异常，无法撤销该链接。' });
+    }
+  };
+
   if (state.loading) {
     return (
       <div className="space-y-3">
@@ -222,6 +332,80 @@ export default function SummaryPage() {
             </>
           }
         />
+
+        {/* 生成医生一次性摘要链接卡片：不进打印结果 */}
+        <div className="mb-4 rounded-xl border border-gray-200 bg-surface p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-gray-900">生成医生一次性摘要链接</div>
+              <p className="mt-1 text-xs leading-relaxed text-gray-500">
+                生成仅可打开一次的脱敏链接（不含姓名、手机号、证件号与病历原图），有效期不超过 24
+                小时，医生查看后立即失效。
+              </p>
+            </div>
+            {currentToken() ? (
+              <button
+                type="button"
+                onClick={() => void createBriefShare()}
+                disabled={share.phase === 'creating'}
+                className="h-9 shrink-0 rounded-lg border border-brand-300 bg-brand-50 px-3.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100 disabled:opacity-50"
+              >
+                {share.phase === 'creating'
+                  ? '生成中…'
+                  : share.phase === 'ready'
+                    ? '重新生成链接'
+                    : '生成一次性链接'}
+              </button>
+            ) : (
+              <span className="text-xs text-gray-400">登录后可生成分享链接</span>
+            )}
+          </div>
+
+          {share.phase === 'ready' ? (
+            <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+              <div className="text-2xs text-gray-500">
+                一次性摘要链接（请复制发送给医生，本人切勿提前打开以免消费作废）
+              </div>
+              <div className="mt-1 select-all break-all rounded border border-gray-200 bg-surface px-2.5 py-1.5 font-mono text-xs text-gray-800">
+                {typeof window !== 'undefined'
+                  ? `${window.location.origin}${share.sharePath}`
+                  : share.sharePath}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-2xs tabular-nums text-gray-500">
+                  有效期至：{share.expiresAt}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void copyShareUrl()}
+                    className="rounded-lg bg-action px-3 py-1 text-xs font-medium text-white hover:bg-action-hover"
+                  >
+                    {share.copiedLink ? '已复制链接' : '复制链接'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void revokeBriefShare()}
+                    disabled={share.revoking}
+                    className="rounded-lg border border-gray-300 bg-surface px-3 py-1 text-xs text-gray-600 hover:border-red-300 hover:text-red-700 disabled:opacity-50"
+                  >
+                    {share.revoking ? '撤销中…' : '立即作废'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {share.phase === 'revoked' ? (
+            <p className="mt-2.5 text-xs text-gray-500">
+              该分享链接已主动撤销作废；如需给医生查看请重新生成。
+            </p>
+          ) : null}
+
+          {share.phase === 'error' ? (
+            <p className="mt-2.5 text-xs text-amber-700">{share.message}</p>
+          ) : null}
+        </div>
       </div>
 
       {/* ============ 打印区 ============ */}

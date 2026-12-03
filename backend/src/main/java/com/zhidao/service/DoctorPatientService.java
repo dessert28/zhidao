@@ -4,40 +4,39 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhidao.common.BizException;
 import com.zhidao.common.PageResult;
+import com.zhidao.entity.AccessAudit;
 import com.zhidao.entity.BookingOrder;
+import com.zhidao.entity.DoctorProfile;
 import com.zhidao.entity.MedicalRecord;
 import com.zhidao.entity.PatientProfile;
 import com.zhidao.entity.SysUser;
+import com.zhidao.mapper.AccessAuditMapper;
 import com.zhidao.mapper.BookingOrderMapper;
+import com.zhidao.mapper.DoctorProfileMapper;
 import com.zhidao.mapper.MedicalRecordMapper;
 import com.zhidao.mapper.SysUserMapper;
 import com.zhidao.vo.DoctorPatientView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 医生工作台的患者列表。
+ * 医生工作台的患者列表与详情。
  *
  * <p>这与 {@code /api/doctor/brief/**} 是<b>两条不同的路</b>：
  * <ul>
  *   <li>brief 是一次性 token 的免登录链接，给"医生在自己电脑上快速看一眼
  *       预问诊摘要"用，范围极小、会过期</li>
- *   <li>这里需要医生账号（JWT + ROLE_DOCTOR），能看名下患者的档案、
- *       过敏史、用药与最近就诊记录</li>
+ *   <li>这里需要医生账号（JWT + ROLE_DOCTOR），并按 30 天接诊窗口收敛名下患者，
+ *       每次查阅详情写入 {@code DOCTOR_VIEW} 审计日志</li>
  * </ul>
- * 两套契约不能合并：brief 一旦要求登录，微信里点链接的医生就打不开；
- * 这里一旦允许免登录，任何拿到链接的人都能翻患者档案。
- *
- * <p><b>为什么按"全部 PATIENT"而不是按"我的患者"</b>：
- * 课设阶段没有建立医生-患者归属关系（没有科室排班、没有接诊表），
- * 硬造一个归属字段会让数据变成假的。当前口径是"医生可以检索全院患者"，
- * 并在类注释里写明这是课设边界；真实上线必须补接诊关系，
- * 否则违反最小必要原则。
  */
 @Slf4j
 @Service
@@ -45,12 +44,17 @@ import java.util.List;
 public class DoctorPatientService {
 
     private static final String PATIENT = "PATIENT";
+    private static final String ROLE_DOCTOR = "ROLE_DOCTOR";
+    private static final String ROLE_ADMIN = "ROLE_ADMIN";
     private static final long MAX_PAGE_SIZE = 100;
     private static final int RECENT_LIMIT = 10;
+    private static final int WINDOW_DAYS = 30;
 
     private final SysUserMapper userMapper;
     private final MedicalRecordMapper recordMapper;
     private final BookingOrderMapper bookingMapper;
+    private final DoctorProfileMapper doctorProfileMapper;
+    private final AccessAuditMapper auditMapper;
 
     /** 复用患者侧服务做档案 JSON 解析与年龄推算，避免两套口径各算一遍 */
     private final PatientService patientService;
@@ -59,9 +63,22 @@ public class DoctorPatientService {
         long safePage = Math.max(1, page);
         long safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
 
+        CallerContext caller = currentCaller();
+
         LambdaQueryWrapper<SysUser> qw = new LambdaQueryWrapper<SysUser>()
                 .select(SysUser::getId, SysUser::getUsername, SysUser::getDisplayName)
                 .eq(SysUser::getRole, PATIENT);
+
+        if (caller.isScopedDoctor()) {
+            if (caller.userId() == null) {
+                return PageResult.of(List.of(), 0, safePage, safeSize);
+            }
+            List<Long> authorizedUserIds = authorizedPatientIds(caller.userId());
+            if (authorizedUserIds.isEmpty()) {
+                return PageResult.of(List.of(), 0, safePage, safeSize);
+            }
+            qw.in(SysUser::getId, authorizedUserIds);
+        }
 
         if (StringUtils.hasText(keyword)) {
             String kw = keyword.trim();
@@ -72,20 +89,27 @@ public class DoctorPatientService {
 
         Page<SysUser> result = userMapper.selectPage(new Page<>(safePage, safeSize), qw);
         List<DoctorPatientView> records = result.getRecords().stream()
-                // 列表不带病历与预约：那是详情页的事，一页 20 个患者
-                // 各带 10 条记录会让一次翻页变成 200 条数据
                 .map(u -> build(u, null, null))
                 .toList();
         return PageResult.of(records, result.getTotal(), safePage, safeSize);
     }
 
     public DoctorPatientView detail(long userId) {
+        return detail(userId, null);
+    }
+
+    public DoctorPatientView detail(long userId, String clientIp) {
         SysUser u = userMapper.selectById(userId);
-        // 不是 PATIENT 也按 404 处理，不返回 403：
-        // 403 会告诉调用方"这个 id 存在，只是角色不对"，
-        // 医生端不该有枚举管理员账号的入口
+        // 不是 PATIENT 也按 404 处理，不返回 403，避免枚举管理员或不存在的账号
         if (u == null || !PATIENT.equals(u.getRole())) {
             throw new BizException(40401, "患者不存在");
+        }
+
+        CallerContext caller = currentCaller();
+        if (caller.isScopedDoctor()) {
+            if (caller.userId() == null || !hasActiveWindow(caller.userId(), userId)) {
+                throw new BizException(40301, "无权查阅非本人接诊窗口内的患者档案");
+            }
         }
 
         List<DoctorPatientView.RecordItem> records = recordMapper.selectList(
@@ -110,19 +134,107 @@ public class DoctorPatientService {
                         b.getDepartment(), b.getStatus()))
                 .toList();
 
-        return build(u, records, bookings);
+        DoctorPatientView view = build(u, records, bookings);
+        recordDoctorViewAudit(caller, userId, records, clientIp);
+        return view;
     }
 
     /* ============================ 内部 ============================ */
 
-    /**
-     * 组装视图。
-     *
-     * <p>逐患者查询档案与计数（一页 20 条 = 60 次小查询）。
-     * 课设数据量下这是最直白的写法；真要优化，正确方向是把
-     * 计数改成一次 {@code GROUP BY user_id}，而不是给这三次查询加缓存 ——
-     * 缓存只会把"数字不实时"变成一个新的问题。
-     */
+    private CallerContext currentCaller() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return new CallerContext(null, false, false);
+        }
+        Long id = auth.getPrincipal() instanceof Long principalId ? principalId : null;
+        boolean hasDoctor = auth.getAuthorities().stream()
+                .anyMatch(a -> ROLE_DOCTOR.equals(a.getAuthority()));
+        boolean hasAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> ROLE_ADMIN.equals(a.getAuthority()));
+        return new CallerContext(id, hasDoctor, hasAdmin);
+    }
+
+    private List<Long> authorizedPatientIds(long doctorId) {
+        LocalDateTime windowStart = LocalDateTime.now().minusDays(WINDOW_DAYS);
+        return bookingMapper.selectList(new LambdaQueryWrapper<BookingOrder>()
+                        .select(BookingOrder::getUserId)
+                        .eq(BookingOrder::getDoctorId, doctorId)
+                        .ge(BookingOrder::getVisitTime, windowStart)
+                        .ne(BookingOrder::getStatus, BookingOrder.STATUS_CANCELLED))
+                .stream()
+                .map(BookingOrder::getUserId)
+                .distinct()
+                .toList();
+    }
+
+    private boolean hasActiveWindow(long doctorId, long patientId) {
+        LocalDateTime windowStart = LocalDateTime.now().minusDays(WINDOW_DAYS);
+        Long count = bookingMapper.selectCount(new LambdaQueryWrapper<BookingOrder>()
+                .eq(BookingOrder::getUserId, patientId)
+                .eq(BookingOrder::getDoctorId, doctorId)
+                .ge(BookingOrder::getVisitTime, windowStart)
+                .ne(BookingOrder::getStatus, BookingOrder.STATUS_CANCELLED));
+        return count != null && count > 0;
+    }
+
+    private void recordDoctorViewAudit(CallerContext caller, long patientId,
+                                       List<DoctorPatientView.RecordItem> records, String clientIp) {
+        try {
+            Long callerId = caller.userId();
+            String hospitalCode = resolveHospitalCode(caller, patientId);
+            List<Long> ids = records.stream().map(DoctorPatientView.RecordItem::id).toList();
+
+            AccessAudit audit = new AccessAudit();
+            audit.setDoctorId(callerId);
+            audit.setUserId(patientId);
+            audit.setHospitalCode(hospitalCode);
+            audit.setAppKey(callerId != null ? "DOCTOR:" + callerId : "DOCTOR:UNKNOWN");
+            audit.setAction(AccessAudit.ACTION_DOCTOR_VIEW);
+            audit.setVisitDate(LocalDate.now());
+            audit.setItemCount(ids.size());
+            audit.setRecordIds(ids.isEmpty() ? null : joinIds(ids));
+            audit.setArchived(false);
+            audit.setClientIp(clientIp);
+            auditMapper.insert(audit);
+        } catch (RuntimeException e) {
+            log.error("[doctor-workbench] 写入 DOCTOR_VIEW 审计失败 userId={}", patientId, e);
+        }
+    }
+
+    private String resolveHospitalCode(CallerContext caller, long patientId) {
+        if (caller.userId() != null) {
+            DoctorProfile profile = doctorProfileMapper.selectOne(new LambdaQueryWrapper<DoctorProfile>()
+                    .eq(DoctorProfile::getUserId, caller.userId())
+                    .last("LIMIT 1"));
+            if (profile != null && StringUtils.hasText(profile.getHospitalCode())) {
+                return profile.getHospitalCode();
+            }
+            BookingOrder matched = bookingMapper.selectOne(new LambdaQueryWrapper<BookingOrder>()
+                    .eq(BookingOrder::getUserId, patientId)
+                    .eq(BookingOrder::getDoctorId, caller.userId())
+                    .orderByDesc(BookingOrder::getVisitTime)
+                    .last("LIMIT 1"));
+            if (matched != null && StringUtils.hasText(matched.getHospitalCode())) {
+                return matched.getHospitalCode();
+            }
+        }
+        return caller.isAdmin() ? "ADMIN" : "WORKBENCH";
+    }
+
+    private static String joinIds(List<Long> ids) {
+        StringBuilder sb = new StringBuilder();
+        for (Long id : ids) {
+            if (!sb.isEmpty()) {
+                sb.append(',');
+            }
+            sb.append(id);
+            if (sb.length() > 900) {
+                break;
+            }
+        }
+        return sb.toString();
+    }
+
     private DoctorPatientView build(SysUser u, List<DoctorPatientView.RecordItem> records,
                                     List<DoctorPatientView.BookingItem> bookings) {
         long userId = u.getId();
@@ -145,8 +257,6 @@ public class DoctorPatientService {
                 u.getDisplayName(),
                 p.getGender(),
                 patientService.ageOf(p),
-                // 解析失败返回空数组而不是抛异常：某条脏数据
-                // 不该让整个患者列表 500（同 PatientService.parseJsonList）
                 patientService.parseJsonList(p.getAllergyJson()),
                 patientService.parseJsonList(p.getChronicJson()),
                 patientService.parseJsonList(p.getMedicationJson()),
@@ -155,5 +265,11 @@ public class DoctorPatientService {
                 lastVisitDate,
                 records,
                 bookings);
+    }
+
+    private record CallerContext(Long userId, boolean isDoctor, boolean isAdmin) {
+        boolean isScopedDoctor() {
+            return isDoctor && !isAdmin;
+        }
     }
 }

@@ -31,6 +31,9 @@ public class BookingOrder {
 
     private Long userId;
 
+    /** 接诊医生用户 ID（关联 sys_user.id），用于医生工作台 30 天接诊窗口权限判定 */
+    private Long doctorId;
+
     private String hospitalCode;
 
     private String department;

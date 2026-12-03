@@ -482,3 +482,24 @@ INSERT INTO sys_notice (title, content, level, pinned, status, published_at) VAL
   ('【草稿】12 月大型义诊活动安排',
    '草稿：活动时间、地点与参与科室尚未最终确定，请勿对外发布。',
    'INFO', FALSE, 'DRAFT', NULL);
+
+-- ============================================================
+-- 医生档案与接诊窗口绑定（用于医生端最小必要范围收敛）
+-- ============================================================
+DELETE FROM doctor_profile WHERE user_id = (SELECT id FROM sys_user WHERE username = 'doctor');
+INSERT INTO doctor_profile (user_id, hospital_code, department, title)
+SELECT id, 'Z2-JFL', '内分泌科', '副主任医师'
+FROM sys_user WHERE username = 'doctor';
+
+-- 回填 demo 患者的内分泌科预约到王医生名下（保持 2026-11-15 原时间以兼容 ReminderEngineTest），
+-- 并补充一条近期已完成的接诊记录以确保在任意日期运行测试都在 30 天接诊窗口内。
+UPDATE booking_order
+SET doctor_id = (SELECT id FROM sys_user WHERE username = 'doctor')
+WHERE user_id = (SELECT id FROM sys_user WHERE username = 'demo')
+  AND external_order_no = 'Z2-JFL-1001';
+
+DELETE FROM booking_order WHERE external_order_no = 'Z2-JFL-RECENT';
+INSERT INTO booking_order (user_id, doctor_id, hospital_code, department, visit_time, status, external_order_no, remark)
+SELECT d.id, doc.id, 'Z2-JFL', '内分泌科', CURRENT_TIMESTAMP, 'COMPLETED', 'Z2-JFL-RECENT', '复诊接诊记录'
+FROM sys_user d, sys_user doc
+WHERE d.username = 'demo' AND doc.username = 'doctor';
