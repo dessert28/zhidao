@@ -322,6 +322,21 @@ export function useEventStream() {
         opts.text,
       );
 
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        patch((t) => ({
+          ...t,
+          status: 'done',
+          events: [
+            ...t.events,
+            {
+              type: 'caveat',
+              text: '当前处于离线状态：你的描述已在本机完成隐私脱敏，恢复联网后请重新发送获取 AI 分诊建议。',
+            },
+          ],
+        }));
+        return;
+      }
+
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

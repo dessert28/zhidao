@@ -29,6 +29,7 @@ import { currentRole, isSignedOut } from './lib/api';
 import { GearIcon, MoonIcon, SunIcon, TypeIcon } from './components/ui/icons';
 import { TEXT_SCALE_OPTIONS } from './hooks/useTextScale';
 import { UiPrefsProvider, useUiPrefs } from './hooks/ui-prefs';
+import OfflineBanner from './components/OfflineBanner';
 
 /**
  * 五个一级入口。
@@ -114,11 +115,14 @@ function AppShell() {
    */
   if (pathname.startsWith('/admin') || pathname.startsWith('/doctor')) {
     return (
-      <Suspense
-        fallback={<div className="py-20 text-center text-sm text-gray-400">载入中…</div>}
-      >
-        <Outlet />
-      </Suspense>
+      <>
+        <OfflineBanner />
+        <Suspense
+          fallback={<div className="py-20 text-center text-sm text-gray-400">载入中…</div>}
+        >
+          <Outlet />
+        </Suspense>
+      </>
     );
   }
 
@@ -133,6 +137,7 @@ function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <OfflineBanner />
       <header className="sticky top-0 z-20 border-b border-gray-200/80 bg-surface/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-2.5 px-4">
           <Link
