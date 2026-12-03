@@ -197,7 +197,15 @@ function formatPlanLabel(decision: string, reason?: string): string {
   return trimmedReason ? `调度（${label}）：${trimmedReason}` : `调度：${label}`;
 }
 
-export function EventRenderer({ event }: { event: StreamEvent }) {
+export function EventRenderer({
+  event,
+  onQuickReply,
+  quickReplyDisabled,
+}: {
+  event: StreamEvent;
+  onQuickReply?: (text: string) => void;
+  quickReplyDisabled?: boolean;
+}) {
   switch (event.type) {
     /* 有服务端渲染产物的，一律直接用 */
     case 'department_card':
@@ -207,12 +215,29 @@ export function EventRenderer({ event }: { event: StreamEvent }) {
     case 'review_trace':
       return event.html ? <ServerCard html={event.html} /> : null;
 
-    /* 追问：这个未来要带输入框，先给文字形态 */
+    /* 追问：文字说明 + 可点击快捷选项 */
     case 'clarify':
       return (
         <div className="animate-fade-up rounded-xl border border-brand-200 bg-brand-50 p-4">
           <div className="mb-1 text-xs font-medium text-brand-700">需要补充</div>
           <p className="whitespace-pre-line text-sm text-gray-800">{event.question}</p>
+          {event.options && event.options.length > 0 ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {event.options.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  disabled={quickReplyDisabled}
+                  onClick={() => {
+                    if (!quickReplyDisabled) onQuickReply?.(opt);
+                  }}
+                  className="rounded-full border border-brand-200 bg-surface px-3 py-1 text-xs font-medium text-brand-700 transition-colors hover:border-brand-400 hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       );
 
@@ -253,11 +278,15 @@ export function TurnView({
   events,
   text,
   status,
+  onQuickReply,
+  quickReplyDisabled,
 }: {
   userText: string;
   events: StreamEvent[];
   text: string;
   status: 'streaming' | 'done' | 'error';
+  onQuickReply?: (text: string) => void;
+  quickReplyDisabled?: boolean;
 }) {
   return (
     <div className="space-y-3">
@@ -278,12 +307,15 @@ export function TurnView({
         ) : null}
 
         {events.map((e, i) => (
-          <EventRenderer key={`${e.type}-${i}`} event={e} />
+          <EventRenderer
+            key={`${e.type}-${i}`}
+            event={e}
+            onQuickReply={onQuickReply}
+            quickReplyDisabled={quickReplyDisabled}
+          />
         ))}
 
-        {status === 'streaming' && !text ? (
-          <WaitingIndicator events={events} />
-        ) : null}
+        {status === 'streaming' ? <WaitingIndicator events={events} /> : null}
       </div>
     </div>
   );

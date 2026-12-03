@@ -194,6 +194,21 @@ export function buildQuestion(missing: SlotKey[]): string {
   return ask;
 }
 
+const CLARIFY_OPTIONS: Record<SlotKey, string[]> = {
+  时长: ['今天刚出现', '2-3 天了', '1 周左右', '超过 1 个月'],
+  部位: ['头部', '胸口', '上腹部', '下腹部', '腰背关节', '咽喉呼吸道'],
+  性质: ['隐隐作痛', '胀痛/闷痛', '刺痛/绞痛', '发麻/酸胀'],
+  诱因: ['饭后加重', '活动后加重', '受凉后出现', '没有明显诱因'],
+  伴随: ['伴发热', '伴恶心呕吐', '伴乏力头晕', '没有其他不适'],
+};
+
+/** 为首个缺失槽位生成可点击的快捷回复选项 */
+export function buildClarifyOptions(missing: SlotKey[]): string[] {
+  const first = missing[0];
+  if (!first) return [];
+  return [...CLARIFY_OPTIONS[first]];
+}
+
 /* ============================ 科室规则表 ============================ */
 
 interface DeptRule {
@@ -377,7 +392,12 @@ export function makeTriage(deps: TriageDeps = {}) {
     /* 还缺必要槽位，且未达追问上限 → 追问 */
     if (missing.length > 0 && round < MAX_CLARIFY_ROUNDS) {
       const question = buildQuestion(missing);
-      events.push({ type: 'clarify', question, missing });
+      events.push({
+        type: 'clarify',
+        question,
+        missing,
+        options: buildClarifyOptions(missing),
+      });
 
       return {
         status: 'need_clarify',

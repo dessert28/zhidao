@@ -6,10 +6,10 @@
  * 把人带到挂号页去挑时段再确认。这个测试就是防止有人把它改回去。
  * ------------------------------------------------------------------ */
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
-import { BookingPreviewCard, EventRenderer } from './EventRenderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BookingPreviewCard, EventRenderer, TurnView } from './EventRenderer';
 import type { StreamEvent } from '../hooks/useEventStream';
 
 const PREORDER = {
@@ -186,5 +186,97 @@ describe('EventRenderer', () => {
       />,
     );
     expect(screen.getByText('调度（custom_step）：自定义步骤')).toBeTruthy();
+  });
+
+  it('clarify 带 options 时渲染快捷选项按钮并响应点击', () => {
+    const onQuickReply = vi.fn();
+    const event: StreamEvent = {
+      type: 'clarify',
+      question: '这个情况大概多久了？',
+      missing: ['时长'],
+      options: ['今天刚出现', '2-3 天了'],
+    };
+
+    render(<EventRenderer event={event} onQuickReply={onQuickReply} />);
+
+    expect(screen.getByText('这个情况大概多久了？')).toBeTruthy();
+    const btn1 = screen.getByRole('button', { name: '今天刚出现' });
+    const btn2 = screen.getByRole('button', { name: '2-3 天了' });
+    expect(btn1.getAttribute('type')).toBe('button');
+
+    fireEvent.click(btn2);
+    expect(onQuickReply).toHaveBeenCalledTimes(1);
+    expect(onQuickReply).toHaveBeenCalledWith('2-3 天了');
+  });
+
+  it('quickReplyDisabled 为 true 时禁用快捷选项并阻止回调', () => {
+    const onQuickReply = vi.fn();
+    const event: StreamEvent = {
+      type: 'clarify',
+      question: '具体是哪个位置不舒服？',
+      missing: ['部位'],
+      options: ['头部', '胸口'],
+    };
+
+    render(
+      <EventRenderer event={event} onQuickReply={onQuickReply} quickReplyDisabled />,
+    );
+
+    const btn = screen.getByRole('button', { name: '头部' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    fireEvent.click(btn);
+    expect(onQuickReply).not.toHaveBeenCalled();
+  });
+});
+
+describe('TurnView', () => {
+  it('status 为 streaming 时即使已有 text 也持续显示 WaitingIndicator', () => {
+    render(
+      <TurnView
+        userText="我头疼"
+        text="已收到你的描述，"
+        events={[{ type: 'plan', decision: 'triage', reason: '分诊', agents: ['triage'] }]}
+        status="streaming"
+      />,
+    );
+
+    expect(screen.getByText('已收到你的描述，')).toBeTruthy();
+    expect(screen.getByText('正在分析你的情况…')).toBeTruthy();
+    cleanup();
+
+    render(
+      <TurnView
+        userText="我头疼"
+        text="已收到你的描述，建议神经内科。"
+        events={[{ type: 'plan', decision: 'triage', reason: '分诊', agents: ['triage'] }]}
+        status="done"
+      />,
+    );
+
+    expect(screen.queryByText('正在分析你的情况…')).toBeNull();
+  });
+
+  it('TurnView 透传 onQuickReply 与 quickReplyDisabled 给 clarify 卡片', () => {
+    const onQuickReply = vi.fn();
+    render(
+      <TurnView
+        userText="我不舒服"
+        text=""
+        status="done"
+        onQuickReply={onQuickReply}
+        quickReplyDisabled={false}
+        events={[
+          {
+            type: 'clarify',
+            question: '具体是哪个位置不舒服？',
+            missing: ['部位'],
+            options: ['头部', '上腹部'],
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '上腹部' }));
+    expect(onQuickReply).toHaveBeenCalledWith('上腹部');
   });
 });

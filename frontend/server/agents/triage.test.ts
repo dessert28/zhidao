@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildClarifyOptions,
   buildQuestion,
   computeConfidence,
   extractSlots,
@@ -186,6 +187,47 @@ describe('追问话术', () => {
   });
 });
 
+describe('追问快捷选项', () => {
+  it('针对首个缺失槽位生成自然快捷选项', () => {
+    expect(buildClarifyOptions(['时长'])).toEqual([
+      '今天刚出现',
+      '2-3 天了',
+      '1 周左右',
+      '超过 1 个月',
+    ]);
+    expect(buildClarifyOptions(['部位', '时长'])).toEqual([
+      '头部',
+      '胸口',
+      '上腹部',
+      '下腹部',
+      '腰背关节',
+      '咽喉呼吸道',
+    ]);
+    expect(buildClarifyOptions(['性质'])).toEqual([
+      '隐隐作痛',
+      '胀痛/闷痛',
+      '刺痛/绞痛',
+      '发麻/酸胀',
+    ]);
+    expect(buildClarifyOptions(['诱因'])).toEqual([
+      '饭后加重',
+      '活动后加重',
+      '受凉后出现',
+      '没有明显诱因',
+    ]);
+    expect(buildClarifyOptions(['伴随'])).toEqual([
+      '伴发热',
+      '伴恶心呕吐',
+      '伴乏力头晕',
+      '没有其他不适',
+    ]);
+  });
+
+  it('无缺失槽位时返回空数组', () => {
+    expect(buildClarifyOptions([])).toEqual([]);
+  });
+});
+
 describe('科室推断', () => {
   it('胸闷 → 心血管内科', () => {
     const d = guessDepartments({}, '最近胸口闷');
@@ -238,13 +280,24 @@ describe('置信度', () => {
 });
 
 describe('Triage 主流程', () => {
-  it('槽位不足 → need_clarify + clarify 事件', async () => {
+  it('槽位不足 → need_clarify + clarify 事件（含快捷选项）', async () => {
     const triage = makeTriage();
     const out = await triage(input({ text: '我不舒服' }));
 
     expect(out.status).toBe('need_clarify');
     expect(out.payload.nextQuestion).toBeTruthy();
-    expect(out.events.some((e) => e.type === 'clarify')).toBe(true);
+    const clarify = out.events.find((e) => e.type === 'clarify');
+    expect(clarify).toBeDefined();
+    if (clarify?.type === 'clarify') {
+      expect(clarify.options).toEqual(buildClarifyOptions(['部位', '时长']));
+    }
+
+    const durationOnly = await triage(input({ text: '肚子疼' }));
+    const durationClarify = durationOnly.events.find((e) => e.type === 'clarify');
+    expect(durationClarify?.type).toBe('clarify');
+    if (durationClarify?.type === 'clarify') {
+      expect(durationClarify.options).toEqual(buildClarifyOptions(['时长']));
+    }
   });
 
   it('槽位齐 → ok + department_card', async () => {

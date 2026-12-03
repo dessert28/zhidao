@@ -48,6 +48,7 @@ export interface ClarifyEvent {
   type: 'clarify';
   question: string;
   missing: string[];
+  options?: string[];
 }
 
 export interface DepartmentCardEvent {
