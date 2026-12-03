@@ -162,6 +162,14 @@ public class SecurityConfig {
                                 "/api/his/patient-report/archived")
                         .permitAll()
                         /*
+                         * 仿真院方服务端端点（仅 hospital-sim profile 下注册）。
+                         * 不走患者 JWT 认证，由 HospitalSimulatorController 内部按
+                         * X-App-Key + X-Timestamp + X-Signature（HMAC-SHA256）验签，
+                         * 验签失败一律返回 401。
+                         */
+                        .requestMatchers("/sim/hospital/**")
+                        .permitAll()
+                        /*
                          * 预留接口：医生端预问诊摘要。
                          *
                          * **permitAll 只是「不拦 JWT」，不等于「无认证」。**

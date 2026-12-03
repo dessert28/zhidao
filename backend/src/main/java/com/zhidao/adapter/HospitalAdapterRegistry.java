@@ -1,6 +1,8 @@
 package com.zhidao.adapter;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -49,36 +51,58 @@ public class HospitalAdapterRegistry {
 
     /** 演示院区的编码。常量而不是散落的字符串：前端、BFF、后端都要用同一个 */
     public static final String DEMO_CODE = "Z2-JFL";
+    private static final String DEMO_NAME = "浙江大学医学院附属第二医院（解放路院区）（演示）";
 
     private final Map<String, HospitalAdapter> adapters = new LinkedHashMap<>();
+    private final String mode;
 
+    /** 无参构造：保持既有单测（{@code new HospitalAdapterRegistry()}）默认走 Mock 不变 */
     public HospitalAdapterRegistry() {
-        /*
-         * 浙大二院解放路院区。
-         *
-         * 用真实医院名 + 「（演示）」后缀，而不是"MOCK-C"：
-         * "跨院"叙事需要一家可识别的三甲做样例，抽象成"演示市第 N 人民医院"
-         * 会让评审感知不到真实场景；但完全不加标注则更糟 —— 患者会以为
-         * 真能在那个时段走进那家医院。两个要求同时满足的唯一写法就是
-         * 真名 + 演示角标。
-         *
-         * 号源分布（示意数据，但刻意做了科室差异）：
-         *   · 心血管内科、神经内科放号多 —— 老年人最常见的两类
-         *   · 消化内科、骨科居中
-         *   · 皮肤科最少 —— 用来演示"没号时怎么办"
-         */
-        register(new MockHospitalAdapter(
-                DEMO_CODE,
-                "浙江大学医学院附属第二医院（解放路院区）（演示）",
-                new LinkedHashMap<>(Map.of(
-                        "心血管内科", 4,
-                        "神经内科", 4,
-                        "内分泌科", 3,
-                        "消化内科", 3,
-                        "骨科", 2,
-                        "皮肤科", 1,
-                        "全科医学科", 3
-                ))));
+        this("mock", "http://localhost:8080/sim/hospital", "zhidao-demo", "zhidao-sim-secret");
+    }
+
+    /**
+     * Spring 装配入口：默认 {@code zhidao.hospital.mode=mock} 与原行为完全一致；
+     * 仅当显式配置为 {@code http} 时，将主演示院区 {@link #DEMO_CODE} 切换为 {@link HttpHospitalAdapter}。
+     */
+    @Autowired
+    public HospitalAdapterRegistry(
+            @Value("${zhidao.hospital.mode:mock}") String mode,
+            @Value("${zhidao.hospital.http.base-url:http://localhost:8080/sim/hospital}") String baseUrl,
+            @Value("${zhidao.hospital.http.app-key:zhidao-demo}") String appKey,
+            @Value("${zhidao.hospital.http.app-secret:zhidao-sim-secret}") String appSecret) {
+        this.mode = (mode == null || mode.isBlank()) ? "mock" : mode.trim().toLowerCase();
+
+        if ("http".equals(this.mode)) {
+            register(new HttpHospitalAdapter(DEMO_CODE, DEMO_NAME, baseUrl, appKey, appSecret));
+        } else {
+            /*
+             * 浙大二院解放路院区。
+             *
+             * 用真实医院名 + 「（演示）」后缀，而不是"MOCK-C"：
+             * "跨院"叙事需要一家可识别的三甲做样例，抽象成"演示市第 N 人民医院"
+             * 会让评审感知不到真实场景；但完全不加标注则更糟 —— 患者会以为
+             * 真能在那个时段走进那家医院。两个要求同时满足的唯一写法就是
+             * 真名 + 演示角标。
+             *
+             * 号源分布（示意数据，但刻意做了科室差异）：
+             *   · 心血管内科、神经内科放号多 —— 老年人最常见的两类
+             *   · 消化内科、骨科居中
+             *   · 皮肤科最少 —— 用来演示"没号时怎么办"
+             */
+            register(new MockHospitalAdapter(
+                    DEMO_CODE,
+                    DEMO_NAME,
+                    new LinkedHashMap<>(Map.of(
+                            "心血管内科", 4,
+                            "神经内科", 4,
+                            "内分泌科", 3,
+                            "消化内科", 3,
+                            "骨科", 2,
+                            "皮肤科", 1,
+                            "全科医学科", 3
+                    ))));
+        }
 
         /*
          * 滨江院区 —— 同一家医院的另一个院区。
@@ -106,6 +130,11 @@ public class HospitalAdapterRegistry {
                         "内分泌科", 2,
                         "全科医学科", 3
                 ))));
+    }
+
+    /** 当前生效的院区接入模式（默认 {@code mock}） */
+    public String mode() {
+        return mode;
     }
 
     public void register(HospitalAdapter adapter) {
