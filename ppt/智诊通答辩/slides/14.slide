@@ -17,8 +17,8 @@
 
   <Box style={{ flexDirection: 'row', gap: 54, marginTop: 34 }}>
     <Box style={{ width: 400, flexDirection: 'column', paddingTop: 4 }}>
-      <Text style={{ fontSize: 132, fontWeight: 700, color: '#0E3B3A', lineHeight: 0.95, letterSpacing: -2 }}>922</Text>
-      <Text style={{ fontSize: 15, color: '#6B6459', marginTop: 6 }}>条自动化用例 · 前端 798 + 后端 119</Text>
+      <Text style={{ fontSize: 132, fontWeight: 700, color: '#0E3B3A', lineHeight: 0.95, letterSpacing: -2 }}>1021</Text>
+      <Text style={{ fontSize: 15, color: '#6B6459', marginTop: 6 }}>条自动化用例 · 前端 886 + 后端 130（5 跳过）</Text>
       <Box style={{ width: 360, height: 1, background: 'rgba(20,17,15,0.12)', marginTop: 26 }} />
       <Box style={{ flexDirection: 'row', gap: 30, marginTop: 22 }}>
         <Box>
@@ -26,7 +26,7 @@
           <Text style={{ fontSize: 12, color: '#6B6459', marginTop: 4 }}>套 E2E 脚本</Text>
         </Box>
         <Box>
-          <Text style={{ fontSize: 26, fontWeight: 700, color: '#B0512E' }}>29</Text>
+          <Text style={{ fontSize: 26, fontWeight: 700, color: '#B0512E' }}>30</Text>
           <Text style={{ fontSize: 12, color: '#6B6459', marginTop: 4 }}>页技术文档</Text>
         </Box>
         <Box>
@@ -45,19 +45,19 @@
         <Box style={{ flexDirection: 'row', gap: 16, paddingBottom: 12, borderBottom: '1px solid rgba(20,17,15,0.10)' }}>
           <Text style={{ fontSize: 13, color: '#6B6459', width: 20 }}>01</Text>
           <Text style={{ fontSize: 16, color: '#14110F', lineHeight: 1.6 }}>
-            真实医院对接为 Mock 适配器，接口层已抽象
+            真实医院上线待商务与资质对接，Http 适配器与仿真院方已自证
           </Text>
         </Box>
         <Box style={{ flexDirection: 'row', gap: 16, paddingBottom: 12, borderBottom: '1px solid rgba(20,17,15,0.10)' }}>
           <Text style={{ fontSize: 13, color: '#6B6459', width: 20 }}>02</Text>
           <Text style={{ fontSize: 16, color: '#14110F', lineHeight: 1.6 }}>
-            MCP 工具层签名已对齐，真握手待开发
+            端侧三件套已落地脱敏与 SW 离线，槽位分类留云端
           </Text>
         </Box>
         <Box style={{ flexDirection: 'row', gap: 16, paddingBottom: 12, borderBottom: '1px solid rgba(20,17,15,0.10)' }}>
           <Text style={{ fontSize: 13, color: '#6B6459', width: 20 }}>03</Text>
           <Text style={{ fontSize: 16, color: '#14110F', lineHeight: 1.6 }}>
-            端侧智能三件套，只落地了 PII 脱敏一项
+            院方知识库上传（/api/admin/knowledge）预留 501 契约
           </Text>
         </Box>
         <Box style={{ flexDirection: 'row', gap: 16 }}>

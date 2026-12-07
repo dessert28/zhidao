@@ -36,7 +36,7 @@
         <Text style={{ fontSize: 15, color: '#14110F' }}>React 18 + Vite 6</Text>
         <Text style={{ fontSize: 14, color: '#6B6459' }}>端侧脱敏 ONNX</Text>
         <Text style={{ fontSize: 14, color: '#6B6459' }}>IndexedDB 原文</Text>
-        <Text style={{ fontSize: 14, color: '#6B6459' }}>语音 / TTS</Text>
+        <Text style={{ fontSize: 14, color: '#6B6459' }}>语音 · SW 离线</Text>
       </Box>
     </Box>
 
@@ -108,14 +108,14 @@
       >
         <Text style={{ fontSize: 14, color: '#14110F' }}>建档 · 病历归档</Text>
         <Text style={{ fontSize: 14, color: '#14110F' }}>提醒引擎</Text>
-        <Text style={{ fontSize: 14, color: '#14110F' }}>院区适配器</Text>
+        <Text style={{ fontSize: 14, color: '#14110F' }}>Http 院区适配 · 仿真</Text>
         <Text style={{ fontSize: 14, color: '#6B6459' }}>MySQL 8 · pgvector</Text>
       </Box>
     </Box>
   </Box>
 
   <Box style={{ flexDirection: 'row', gap: 34, marginTop: 22 }}>
-    <Text style={{ fontSize: 13, color: '#6B6459' }}>不引 Redis｜默认 H2 内存库，评委本机无需装数据库</Text>
+    <Text style={{ fontSize: 13, color: '#6B6459' }}>不引 Redis｜默认 H2 内存库｜标准 MCP stdio 暴露院方工具</Text>
     <Text style={{ fontSize: 13, color: '#6B6459' }}>无 API Key 时自动走规则路由，事件流结构完全一致</Text>
   </Box>
 </Slide>

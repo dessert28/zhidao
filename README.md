@@ -4,7 +4,7 @@
 >
 > 2026 全国高校 AI Web 开发挑战赛（传智杯）· AI WEB 网页开发 赛道 · 团队赛
 
-[![tests](https://img.shields.io/badge/frontend%20tests-798%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-119%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
+[![tests](https://img.shields.io/badge/frontend%20tests-886%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-130%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
 
 ---
 
@@ -14,6 +14,7 @@
 
 | # | 看什么 | 你会看到 | 耗时 |
 | --- | --- | --- | --- |
+| ★ | [国赛评委 2 分钟速览证据页](docs/evidence.html) | **零外链离线 `file://` 可直开**：16 项评分对照、实测报文、一键复跑命令与三段隐私边界图 | 2 分钟 |
 | 0 | 本文件「快速开始」 | 两条命令跑起来：不填 API Key、不装数据库也能演示主链路 | 2 分钟 |
 | 1 | 本文件 §1 问题与方案 | 我们要解决的不是"挂号难"，是**病历散落在各家医院** | 2 分钟 |
 | 2 | 本文件 §2 三个差异化 | 为什么安诊儿/穗小伊做不到、我们凭什么能做 | 2 分钟 |
@@ -195,13 +196,13 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 | --- | --- | --- | --- |
 | 大模型集成质量 | 8% | `frontend/server/llm/client.ts` + `agents/llm-impl.ts` | 统一信封 + 四态 status；**三个 Agent 已用真实模型跑通**（见 §7 实测记录），坏输出/超时/无 Key 三级降级 |
 | Agent/工作流设计 | 8% | `frontend/server/agents/supervisor.ts` | 3 条降级阶梯：坏 JSON 重试→规则路由；超时→规则路由；冲突→固定串行 |
-| RAG 技术应用 | 6% | `frontend/server/agents/retrieval.ts` | 检索 → 充分性判定 → 改写重试 → 逐句接地检查；BM25 + bigram；`PGVECTOR_ENABLED=true` 时 BM25 + pgvector 双路 RRF(k=60) |
+| RAG 技术应用 | 6% | `frontend/server/rag/{kb,embed,search}.ts` + `agents/retrieval.ts` | **45 条科普知识库**；检索 → 充分性判定 → LLM 改写重试 → 证据受限生成 + 逐句接地检查；`embedWithFallback` 支持云端真嵌入与 512 维 FNV-1a 哈希降级，BM25+向量 RRF(k=60)；60 题 A/B 脚本 `pnpm rag:ab` |
 | 多模态能力 | 5% | `src/hooks/{useSpeechInput,useTts}.ts` | 语音输入（Chrome/Edge 走云端识别，识别后本地脱敏）+ TTS 端侧播报；拍照识别已通 |
 | **AI 安全与可控性** | 4% | `frontend/server/agents/rules/red-flag.ts` | **5 类红线确定性规则表，命中即短路，全程不经 LLM** |
-| MCP/工具集成 | 4% | `frontend/server/agents/tools/mcp-hospital.ts`（封装层已实现） | `list_slots`/`hold_slot`/`list_hospitals`，签名对齐 MCP schema（`name`+`description`+`inputSchema`+`handler`），真握手待开发 |
-| 交互模式创新 | 7% | `frontend/server/render/registry.tsx` | 生成式 UI：服务端渲染 React 组件字典 → 序列化下发（6 类卡片已上线） |
+| MCP/工具集成 | 4% | `frontend/server/mcp/stdio-server.ts` + `agents/tools/mcp-hospital.ts` | **标准 MCP `2024-11-05` JSON-RPC 2.0 stdio 服务端**，暴露 `list_slots`/`hold_slot`/`list_hospitals`/`list_hospital_catalog` 4 个院方工具，可用 `pnpm verify:mcp` 验证完整握手 |
+| 交互模式创新 | 7% | `frontend/server/render/registry.tsx` + `src/components/EventRenderer.tsx` | 生成式 UI：服务端渲染 6 类展示卡 + 客户端交互预约卡（共 7 类卡片），含 `clarify` 快捷选项 Chip 与流式阶段指示器 |
 | 前端性能优化 | 3% | `frontend/vite.config.ts` + `src/router.tsx` | 路由级 lazy + manualChunks + 端侧模型动态 import |
-| 端侧智能前瞻性 | — | `docs/04` §3.1 | 三个用途：PII 脱敏 / 症状槽位分类 / 离线兜底（**后两项未接**） |
+| 端侧智能前瞻性 | — | `docs/04` §3.1 + `src/lib/privacy/ner.ts` + `public/sw.js` | 三个用途已落地 **① 端侧 ONNX NER PII 脱敏 + ③ Service Worker 离线兜底**；② 端侧症状槽位分类暂留云端 |
 
 ### 4.1 实测证据（真实报文，不是示意）
 
@@ -312,19 +313,20 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 | 用药冲突提示 | ✅ **2026-11-15 已打通** | 补了 `patient_profile.medication_json` + `usePatientFacts` 注入 SessionFacts；回答同时提到两种在用药时触发「请让医生确认能否同服」 |
 | 跨院重复检查提示 | ✅ **2026-11-15 已打通** | `src/lib/exam/duplicate.ts`：7 项检查词典 + 各自时效窗口（糖化 90 天/血糖 30 天…）+ 必须跨院。病历页琥珀色卡片展示出处与依据；21 用例 |
 | 号源查询与预约 | ✅ **2026-11-15 已实现** | `agents/scheduler.ts`：意图抽取 → 查号源 → 预览卡（确认按钮）→ 就诊时间线；下单写库并拿到院方单号 |
-| 真实医院对接 | ⏳ 待接入（当前 Mock 适配器） | 接入真实医院需资质与商务流程，架构已预留 `HospitalAdapter`；接入契约见 [`docs/13`](docs/13-院区接入契约.md)，演示数据均标注「（演示）」，理由见 `docs/08` §5 |
-| MCP 工具层 | ✅ 封装层已实现（`tools/mcp-hospital.ts`） | `list_slots`/`hold_slot`/`list_hospitals`，签名与 MCP tool schema 一致（`name`+`description`+`inputSchema`+`handler`）；真握手待开发（docs/10 D3）—— 评委看的是工具编排能力 |
-| RAG 混合检索 | ✅ 双路 + RRF 已实现（**默认关闭**） | 默认走内存 BM25（零依赖，评委不用装 Docker）；`PGVECTOR_ENABLED=true` 时启用 BM25 + pgvector 双路 RRF(k=60) 融合。**向量层是哈希向量化，不是神经网络嵌入** —— 换真模型只改 `embed()`，阈值需重新标定 |
+| 真实医院对接 | ✅ 接入层自证已闭环（生产接真院待商务流程） | 已实现 `HttpHospitalAdapter`（`RestClient` + HMAC-SHA256 + `requestId` 幂等 + 错误码分层重试）与 `@Profile("hospital-sim")` 仿真院方故障注入（`slot_full`/`timeout`/`internal`/`bad_sign`），切换 `zhidao.hospital.mode=http` 可直接联调；演示数据标注「（演示）」，真实医院上线待资质与商务流程 |
+| MCP 工具层 | ✅ **标准 MCP stdio 已实现** | `server/mcp/stdio-server.ts` 实现 `2024-11-05` JSON-RPC 2.0 over stdio（零 SDK 依赖），暴露 `list_slots`/`hold_slot`/`list_hospitals`/`list_hospital_catalog` 4 个院方工具；运行 `pnpm verify:mcp` 可直接验证 `initialize → tools/list → tools/call` 握手 |
+| RAG 混合检索 | ✅ **45 条知识库 + 真嵌入/哈希双轨** | 知识库扩充至 **45 条**并接入 LLM 查询改写与证据受限生成式作答；`embedWithFallback` 支持配置 `EMBEDDING_API_KEY` 调云端真嵌入，无 Key/超时自动回落 512 维 FNV-1a 哈希；60 题评测集（覆盖 45/45 知识库）离线 3 路基线 Recall@3：BM25 90.0%、哈希向量 60.0%（同义改写仅 33.3%）、BM25+哈希 RRF 88.3%；支持 `--save-cache`/`--cache` 离线复现真嵌入对照 |
 | 多模态 | ✅ **三模态齐备（文本 / 图像 / 语音）** | 语音输入（Web Speech；Chrome/Edge 由浏览器云端识别，识别后的文字在本机脱敏）+ TTS 端侧播报；病历支持纯文本 / 文本型 PDF / **拍照识别**——`/api/ocr/report` 会先判类型（化验 / X线 / CT / 磁共振 / 彩超 / 心电图 / 内镜 / 病理），再按类型抽取：化验单给「项目+数值+参考范围」，影像与心电给「所见」+「结论」+ 客观参数。唯一限制：扫描件 PDF 需先转图片，当前明确拒绝而非假装成功。视频模态见下一行 |
-| 端侧 AI 的用途 | ⚠️ **只做了 PII 脱敏一项** | 设计文档写了"端侧智能三件套"（脱敏 / 槽位分类 / 离线兜底），实际只落地第 1 项。槽位分类仍走云端 LLM，无 Service Worker 离线能力。官方对这条是"鼓励探索"而非硬要求，但**答辩别说成三件套都做了** |
+| 端侧 AI 的用途 | ✅ **已落地两项（脱敏 + 离线兜底）** | ① 浏览器端 ONNX NER 脱敏已实测跑通；③ Service Worker（`public/sw.js` 双缓存 + `OfflineBanner` + 问诊离线优雅降级）已上线，断网仍可完成脱敏与查看已缓存病历。② 端侧症状槽位分类因现有开源中文医疗轻量模型精度不足，仍走云端（答辩如实说明两项已落地、一项留云端） |
+| 三方隐私与医生端收敛 | ✅ **已实现（2026-12）** | 医生工作台按 30 天接诊窗口收敛名下患者列表、越权查详情返回 HTTP 403、合法查阅写 `DOCTOR_VIEW` 审计；打通一次性脱敏预问诊摘要（32B 随机令牌 SHA-256 存库、条件更新防并发、410 防重放审计） |
 | 适老模式（字号一键切） | ✅ **已实现** | 顶栏「标准 / 大 / 特大」三档，`useTextScale` 统一换算字号，5 条测试覆盖 |
-| 出错态 / 并发态 UI | ⚠️ 部分 | 后端已给出 409 语义（重复下单、状态冲突），前端预约卡有对应提示；但**按钮连点防护、断网重连、版本不一致**这几类没有专门设计 |
+| 出错态 / 并发态 UI | ⚠️ 部分 | 后端已给出 409 语义（重复下单、状态冲突）与一次性摘要 410 防重放，前端预约卡及摘要页有对应提示；但**按钮连点防护、断网重连补偿队列、版本不一致**这几类没有专门设计 |
 | 视频模态 | ⏳ 待开发 | 导诊场景边际价值低于图像+语音，成本显著更高，排在后续版本 |
 | 多实例部署 | ⚠️ 单实例 | 对话历史已落库（`chat_message`）；号源锁是进程内锁、限流是单实例内存，多实例需换 Redis / 分布式锁，并处理提醒引擎 `@Scheduled` 的重复扫描 |
 | 管理端/权限矩阵 | ✅ **2026-11-22 已实现** | 三种角色（PATIENT / DOCTOR / ADMIN）+ 管理端 5 页（概览 / 用户 / 院区科室 / 公告 / 知识库占位）+ 医生工作台。权限由 `SecurityConfig` 的 `hasRole("ADMIN")` / `hasAnyRole("DOCTOR","ADMIN")` 兜底，前端隐藏入口只是体验层 |
 | 管理端统计口径 | ⚠️ **院区筛选是展示口径，不是数据权限** | `/api/admin/stats/*` 支持 `hospitalCode`：预约/病历/院内地点按院区收敛，**用户与公告始终全院**（`sys_user`、`sys_notice` 无院区字段）。院区级数据权限（管理员归属某院区）未做，需要 `sys_admin_hospital` 关联表 + 数据层拦截 |
-| MySQL profile 覆盖不全 | ⚠️ 仅基础表 | `schema-mysql.sql` 只建 7 张基础表；对话历史、到院进度、院方凭据、调阅审计共 7 张表**没有 MySQL 版本**。省赛默认 H2 不受影响，上线前需补 DDL（见 `docs/14` §4.3） |
-| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **922 个用例**（**917 通过 / 5 跳过**：前端 798 通过 + 5 跳过、后端 119 通过），重点覆盖红线规则、四维自审降级、LLM 降级、多轮会话、语音/TTS 降级、提醒引擎幂等、接口状态码。另有 E2E 三套脚本（多轮 7 场景 / 缺陷回归 9 项 / 生产构建 13 项） |
+| MySQL profile 覆盖不全 | ⚠️ 仅基础表 | `schema-mysql.sql` 只建 7 张基础表；对话历史、到院进度、院方凭据、调阅审计共 7 张表**没有 MySQL 版本**。省赛/国赛默认 H2 不受影响，上线前需补 DDL（见 `docs/14` §4.3） |
+| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1021 个用例**（**1016 通过 / 5 跳过**：前端 59 文件 886 通过 + 5 跳过、后端 13 类 130 通过），重点覆盖红线规则、四维自审降级、LLM 降级、多轮会话、MCP 握手、SW 离线注册、适配器幂等/故障注入、医生端隐私收敛、提醒引擎幂等、接口状态码。另有 E2E 三套脚本（多轮 7 场景 / 缺陷回归 9 项 / 生产构建 13 项） |
 
 > **逐项能力核对**（什么能用、什么不能用、按代码而非文档）见 [`HANDOFF.md` §二·五](HANDOFF.md)。
 
@@ -337,7 +339,7 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 | 1 | Agent 状态机 + Supervisor + Triage | ✅ 完成（含 Reviewer / Retrieval 两个额外 Agent） |
 | 2 | 端侧脱敏 | ✅ 规则引擎 + ONNX NER 模型（浏览器内实测通过） |
 | 3 | 红线规则引擎（纯规则表） | ✅ 完成，25 条用例保护 |
-| 4 | 生成式 UI 组件字典 + 4-5 种事件 | ✅ 6 类卡片；14 种事件类型契约中实装 6 类 |
+| 4 | 生成式 UI 组件字典 + 4-5 种事件 | ✅ 7 类卡片（6 类服务端渲染 + 1 类交互卡）；14 种事件类型契约中实装多类 |
 | 5 | RAG「检索 + 引用展示」 | ✅ 完成（BM25 + 接地检查 + 引用卡） |
 | — | 后端接口层 + 提醒引擎 | ✅ **额外完成**（原计划国赛，提前落地） |
 
@@ -350,16 +352,18 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 ```
 zhidao/
 ├── frontend/
+│   ├── public/sw.js          # Service Worker 离线壳与 ONNX 模型双缓存
 │   ├── src/                  # 浏览器侧，不含任何密钥
 │   │   ├── types/            # Agent 契约（前后端共享唯一真源）
-│   │   ├── pages/            # 9 个业务页：今日/问诊/挂号/到院/病历/摘要/健康/我的/404
-│   │   ├── components/       # 卡片渲染 + 端侧脱敏预览
+│   │   ├── pages/            # 业务页：今日/问诊/挂号/到院/病历/摘要/健康/我的/医生/管理/404
+│   │   ├── components/       # 卡片渲染 + 端侧脱敏预览 + 离线横幅
 │   │   ├── lib/
 │   │   │   ├── privacy/      # 脱敏规则 + ONNX NER + 合并
+│   │   │   ├── offline/      # SW 生产注册与离线辅助
 │   │   │   ├── db/           # IndexedDB 存原文 / 上传 / PDF / 图像
 │   │   │   ├── exam/         # 跨院重复检查
 │   │   │   └── api.ts        # 后端客户端（结构化失败，不抛异常）
-│   │   ├── hooks/            # SSE 消费 / 语音输入 / TTS / 患者事实
+│   │   ├── hooks/            # SSE 消费 / 语音输入 / TTS / 患者事实 / 在线状态
 │   │   └── router.tsx        # 路由级 lazy（端侧模型不拖累首屏）
 │   ├── server/               # Node BFF：密钥、SSE、编排
 │   │   ├── agents/
@@ -368,26 +372,27 @@ zhidao/
 │   │   │   ├── reviewer.ts   # 四维自评 + 用药/过敏交叉检查
 │   │   │   ├── rules/        # red-flag.ts 红线 + injection.ts 注入检测
 │   │   │   └── tools/        # mcp-hospital.ts：MCP 签名形状的院方工具
-│   │   ├── rag/              # kb(20条) + BM25 + 可选 pgvector/RRF
+│   │   ├── mcp/              # stdio-server.ts：标准 MCP 2024-11-05 JSON-RPC 2.0 服务端
+│   │   ├── rag/              # kb(45条) + embed(真嵌入+哈希降级) + BM25 + 可选 pgvector/RRF
 │   │   ├── ocr/              # VLM 读检查报告（化验 / 影像 / 心电）
-│   │   ├── render/           # 生成式 UI 组件字典（6 类卡片）
+│   │   ├── render/           # 生成式 UI 组件字典（6 类服务端渲染卡片）
 │   │   ├── routes/           # chat / health / backend-proxy / ocr
 │   │   └── sse.ts
-│   ├── scripts/              # verify-llm / e2e-multiturn / e2e-regressions / e2e-prod / verify-all
+│   ├── scripts/              # verify-llm / verify-mcp / rag-ab / e2e-* / verify-all
 │   └── vite.config.ts        # BFF 中间件挂载 + 分包策略
 ├── backend/                  # Spring Boot 3
 │   └── src/main/
 │       ├── java/com/zhidao/
-│       │   ├── entity/ mapper/   # 14 个实体（H2 默认建 7 张基础表，MySQL 版覆盖不全，见 §7）
-│       │   ├── adapter/          # HospitalAdapter + Mock + Registry
-│       │   ├── service/          # 含 ReminderEngine（@Scheduled）
-│       │   ├── controller/       # 五组接口
+│       │   ├── entity/ mapper/   # 实体与 Mapper（含 doctor_profile / brief_share）
+│       │   ├── adapter/          # HospitalAdapter + Mock + HttpHospitalAdapter + hospital-sim 仿真院方
+│       │   ├── service/          # 含 ReminderEngine（@Scheduled）与 DoctorBriefService
+│       │   ├── controller/       # 患者/预约/院内/医生工作台与摘要/管理端/HIS 接口
 │       │   └── security/         # JWT
 │       └── resources/
-│           ├── schema.sql        # H2（默认，省赛免装数据库）
+│           ├── schema.sql        # H2（默认，评审免装数据库）
 │           ├── schema-mysql.sql  # MySQL 8 专用（类型与索引语法不同，不能混用）
 │           └── application-mysql.yml  # 切 MySQL 的 profile
-├── docs/                     # 16 份设计文档（含 HIS 接入、院区契约、部署运维）+ 索引，见 docs/README.md
+├── docs/                     # 设计文档（含 docs/evidence.html 国赛评委 2 分钟速览证据页）
 ├── scripts/                  # 一键启动/停止的 PowerShell 实现（被根目录 .bat 调用）
 ├── start.sh                  # 一键启动（macOS/Linux）：探测环境 → 装依赖 → 起前后端
 ├── 启动智诊通.bat             # 一键启动（Windows 双击，转调 scripts/start.ps1）
@@ -408,7 +413,7 @@ zhidao/
 
 | 模板文件 | 覆盖范围 | 用法 |
 | --- | --- | --- |
-| [`frontend/.env.example`](frontend/.env.example) | 前端 + Node BFF（15 个变量） | `cp .env.example .env` |
+| [`frontend/.env.example`](frontend/.env.example) | 前端 + Node BFF（21 个变量） | `cp .env.example .env` |
 | [`backend/env.example`](backend/env.example) | Spring Boot 侧（8 个变量） | `source env.example`（或按表手工 export） |
 
 **前端（`frontend/.env`）**
@@ -420,7 +425,13 @@ zhidao/
 | `LLM_MODEL` | 按供应商取默认 | 否 | 文本模型名，如 `deepseek-chat` |
 | `LLM_BASE_URL` | 官方地址 | 否 | 走代理或本地 Ollama 时填 |
 | `LLM_OCR_MODEL` | 同 `LLM_MODEL` | 否 | 拍照识图用的多模态模型（必须是能接受 `image_url` 的模型） |
-| `PGVECTOR_ENABLED` | `false` | 否 | 关：内存 BM25 单路；开：BM25 + pgvector 双路 RRF 融合 |
+| `EMBEDDING_API_KEY` | 空 | 否 | 云端 Embedding API 密钥；留空或超时时自动回落本地 512 维 FNV-1a 哈希，绝不报错 |
+| `EMBEDDING_PROVIDER` | `qwen` | 否 | 嵌入供应商：`qwen` / `openai` / `siliconflow` / `ollama` |
+| `EMBEDDING_BASE_URL` | 按供应商预设 | 否 | 自定义 Embedding OpenAI 兼容网关地址 |
+| `EMBEDDING_MODEL` | 按供应商取默认 | 否 | 嵌入模型名（如 `text-embedding-v3` / `text-embedding-3-small` / `BAAI/bge-m3`） |
+| `EMBEDDING_DIM` | 模型默认 | 否 | 可选输出向量维度（如 `512` / `768` / `1024`） |
+| `EMBEDDING_TIMEOUT_MS` | `8000` | 否 | 单次 Embedding 请求超时（毫秒） |
+| `PGVECTOR_ENABLED` | `false` | 否 | 关：内存 BM25（或内存真嵌入+BM25 RRF）；开：BM25 + pgvector 双路 RRF 融合 |
 | `PGVECTOR_PORT` | `15432` | 否 | 对应 `docker-compose.yml` 的宿主端口 |
 | `PGVECTOR_URL` | `postgresql://zhidao:zhidao@localhost:15432/zhidao` | 否 | 仅 `PGVECTOR_ENABLED=true` 时使用 |
 | `BACKEND_BASE_URL` | `http://localhost:8080` | 否 | BFF 反向代理到 Spring Boot 的目标地址 |
@@ -470,7 +481,7 @@ zhidao/
 - **前端**：React 18、Vite 6、TypeScript 5.7、React Router 6、Tailwind 3、Zustand 5、TanStack Query 5、Vercel AI SDK 4、Hono 4、idb 8、pdfjs-dist 6、zod 3
 - **端侧 AI**：`@huggingface/transformers` 4（ONNX NER 脱敏模型，权重按需下载且不入库）
 - **后端**：Spring Boot 3.2.5（web / security / validation / actuator）、MyBatis-Plus 3.5.6、JJWT 0.12.5、H2（默认）/ MySQL 8
-- **测试**：Vitest 2 + Testing Library + jsdom（前端 798 通过 + 5 跳过）、JUnit 5（后端 119 通过）
+- **测试**：Vitest 2 + Testing Library + jsdom（前端 59 文件 886 通过 + 5 跳过）、JUnit 5（后端 13 类 130 通过）
 
 > **中文 Windows 注意**：`pom.xml` 已固化 UTF-8，四项设置缺一处就会有中文乱码且不报错，详见 `HANDOFF.md` §五。
 >

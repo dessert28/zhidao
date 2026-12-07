@@ -136,7 +136,7 @@
     <p>2026 第九届传智杯 · AI WEB 网页开发挑战赛（B 组）｜把一次就诊拆成「去之前 — 在院内 — 回家后」三段，原文不出设备、契约驱动五智能体协同</p>
     <div class="kpi-row">
       <div class="kpi"><strong>100% 权重对齐</strong><span>6 大维度 · 19 项官方细则逐一落位</span></div>
-      <div class="kpi"><strong>59 文件 / 886+ 通过</strong><span>前端 Vitest + 后端 JUnit 120+ 全绿</span></div>
+      <div class="kpi"><strong>1016 通过 / 5 跳过</strong><span>前端 Vitest 886 + 后端 JUnit 130 全绿</span></div>
       <div class="kpi"><strong>零 Key 可演示</strong><span>无密钥自动降级规则路由 + 本地哈希向量</span></div>
       <div class="kpi"><strong>file:// 零依赖直开</strong><span>无任何外链 CSS / JS / 字体 / CDN</span></div>
     </div>
@@ -150,9 +150,9 @@
       <h3>关注：RAG 接地、安全规则、实验对照与隐私</h3>
       <ul>
         <li>45 条合规科普知识库 + 逐句 bigram 接地检查（<code>retrieval.ts</code>）</li>
-        <li>30 题 × 5 路 RAG A/B 脚本对比 Recall@1/3 &amp; MRR（<code>rag-ab.ts</code>）</li>
+        <li>60 题（45/45 覆盖）× 5 路 RAG A/B 脚本对比 Recall@1/3 &amp; MRR（<code>rag-ab.ts</code>）</li>
         <li>5 类红线不经 LLM 短路 + 规则优先于分数的 Reviewer（<code>red-flag.ts</code> / <code>reviewer.ts</code>）</li>
-        <li>三方隐私模型：原文不出设备 + 医生端 403 收敛与审计（<code>DoctorBriefService</code>）</li>
+        <li>三方隐私模型：原文不出设备 + 医生端 403 越权拦截与审计（<code>DoctorBriefService</code>）</li>
       </ul>
     </div>
     <div class="jcard" data-role="enterprise" onclick="filterByRole('enterprise', this)">
@@ -266,7 +266,7 @@
           <td><strong>10. 前端代码质量</strong></td><td class="wt">4%</td>
           <td>TS 规范、结构清晰、无明显 Bug</td>
           <td><code>frontend/tsconfig.json</code><br/><code>frontend/eslint.config.js</code><br/><code>frontend/src/types/events.ts</code></td>
-          <td>TypeScript <code>strict</code> 零报错、ESLint 0 errors；前后端共享 14 类 SSE 事件与信封契约；59 个 Vitest 测试文件 / 886+ 用例覆盖规则、Agent、组件与页面。</td>
+          <td>TypeScript <code>strict</code> 零报错、ESLint 0 errors；前后端共享 14 类 SSE 事件与信封契约；59 个 Vitest 测试文件 / 886 用例通过（另 5 条 pgvector 需库用例跳过）。</td>
         </tr>
         <tr data-dim="eng" data-roles="enterprise">
           <td><strong>11. 组件化与架构设计</strong></td><td class="wt">3%</td>
@@ -320,7 +320,7 @@
           <td><strong>16a. 社会价值与隐私保护</strong></td><td class="wt">5%</td>
           <td>社会意义、公平包容与数据合规</td>
           <td><code>backend/.../service/DoctorPatientService.java</code><br/><code>backend/.../service/DoctorBriefService.java</code><br/><code>backend/.../controller/PatientBriefShareController.java</code></td>
-          <td>严格落实《个人信息保护法》敏感信息规范：原文留本机 IndexedDB；医生工作台按 30 天接诊关系收敛列表并对越权返回 HTTP 403 + 写 <code>DOCTOR_VIEW</code> 审计；线上分享采用 32B 令牌 SHA-256 存库、条件更新一次性消费、410 重放审计。</td>
+          <td>严格落实《个人信息保护法》敏感信息规范：原文留本机 IndexedDB；医生工作台按 30 天接诊关系收敛列表、越权访问返回 HTTP 403 拦截，合法查阅写 <code>DOCTOR_VIEW</code> 审计；线上分享采用 32B 令牌 SHA-256 存库、条件更新一次性消费、410 重放审计。</td>
         </tr>
         <tr data-dim="soc" data-roles="enterprise">
           <td><strong>16b. 商业潜力与可持续性</strong></td><td class="wt">5%</td>
@@ -344,12 +344,12 @@
   → event: plan → department_card → token → review_trace → caveat → done</pre>
     </div>
     <div class="card">
-      <h3>2. RAG 5 路策略 A/B 对比（<code>pnpm rag:ab</code>）<span class="badge">30 题评测集</span></h3>
-      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖「精确术语(10) / 同义口语改写(12) / 症状分诊与准备(8)」三类查询，输出 Recall@1、Recall@3、MRR@3 与平均耗时：</p>
-      <pre>对比策略：
-  1) BM25 单路                2) 哈希向量单路（FNV-1a 512 维）
-  3) BM25 + 哈希 RRF(k=60)    4) 云端真嵌入单路（OpenAI 兼容 / --cache）
-  5) BM25 + 真嵌入 RRF(k=60)  支持无 Key 自动跑离线基线与 JSON 缓存复现</pre>
+      <h3>2. RAG 5 路策略 A/B 对比（<code>pnpm rag:ab</code>）<span class="badge">60 题（45/45 覆盖）</span></h3>
+      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖精确术语(20) / 同义口语改写(24) / 症状分诊(16)，以下为实测离线 3 路基线数据：</p>
+      <pre>• BM25 单路            Recall@1 75.0% · Recall@3 90.0% · MRR@3 0.817 · 0.09ms（同义 79.2%）
+• 哈希向量单路(512维)  Recall@1 46.7% · Recall@3 60.0% · MRR@3 0.525 · 0.03ms（同义 33.3%）
+• BM25 + 哈希 RRF(k=60) Recall@1 66.7% · Recall@3 88.3% · MRR@3 0.758 · 0.07ms（同义 79.2%）
+• 真嵌入单路 / BM25+真嵌入：待配 EMBEDDING_API_KEY 一键补跑并 --save-cache 离线复现</pre>
     </div>
     <div class="card">
       <h3>3. 标准 MCP 握手实测（<code>pnpm verify:mcp</code>）<span class="badge ok">2024-11-05</span></h3>
@@ -362,9 +362,9 @@
     <div class="card">
       <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">前后端全绿</span></h3>
       <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖规则、状态机、MCP、离线缓存、适配器故障注入与医生端隐私收敛：</p>
-      <pre>• 前端 Vitest：59 个测试文件，886+ 用例通过（另 5 条 pgvector 需库用例跳过）
-• 后端 JUnit 5：120+ 用例通过（含 HttpHospitalAdapterTest 8 项幂等/故障注入
-  与 DoctorBriefAndPrivacyTest 一次性消费 / 410 重放拦截 / 403 越权审计）
+      <pre>• 前端 Vitest：59 个测试文件，886 用例通过（另 5 条 pgvector 需库用例跳过）
+• 后端 JUnit 5：13 个测试类，130 用例通过（含 HttpHospitalAdapterTest 幂等/故障注入
+  与 DoctorBriefAndPrivacyTest 一次性消费 / 410 重放审计 / 403 越权拦截）
 • 三套 E2E：e2e:multiturn（7 场景）/ e2e:regressions（线上回归）/ e2e:prod（生产包）</pre>
     </div>
   </div>

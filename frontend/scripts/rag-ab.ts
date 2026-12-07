@@ -3,7 +3,7 @@
  *
  * 依据：docs/17-国赛精进计划.md §2.1
  *
- * 对比同一批 20 条知识库、同一组 30 条医疗导诊查询下五种检索策略的表现：
+ * 对比全量 45 条知识库、同一组 60 条医疗导诊查询下五种检索策略的表现：
  *   1. BM25 单路
  *   2. 哈希向量单路（FNV-1a 中文 bigram，512 维）
  *   3. BM25 + 哈希向量 (RRF k=60)
@@ -75,12 +75,12 @@ const CATEGORY_LABELS: Record<QueryCategory, string> = {
 };
 
 /**
- * 30 条医疗导诊评测查询（覆盖全部 20 条知识库条目）。
+ * 60 条医疗导诊评测查询（覆盖全部 45 条知识库条目）。
  *
  * 分三类：
- *   - exact (10): 精确/近精确术语查询，BM25 与哈希向量基线应表现良好
- *   - synonym (12): 同义改写/口语表达，bigram 与哈希向量容易漏召回
- *   - triage_prep (8): 症状分诊与就诊准备类真实患者提问
+ *   - exact (20): 精确/近精确术语查询，BM25 与哈希向量基线应表现良好
+ *   - synonym (24): 同义改写/口语表达，bigram 与哈希向量容易漏召回
+ *   - triage_prep (16): 症状分诊与就诊准备类真实患者提问
  */
 const EVAL_QUERIES: readonly EvalQuery[] = [
   // ---------- 1. 精确术语 (10) ----------
@@ -280,10 +280,209 @@ const EVAL_QUERIES: readonly EvalQuery[] = [
     query: '突发剧烈炸裂样头痛并且脖子发硬是不是急症',
     expectedDocIds: ['kb-016'],
   },
+
+  // ---------- 4. 扩充评测集 q31–q60（覆盖 kb-021..kb-045） ----------
+  // exact (+10)
+  {
+    id: 'q31',
+    category: 'exact',
+    query: '体检发现甲状腺结节 TI-RADS 分级低风险怎么随访',
+    expectedDocIds: ['kb-021'],
+  },
+  {
+    id: 'q32',
+    category: 'exact',
+    query: '做无痛胃肠镜前阿司匹林要不要停药',
+    expectedDocIds: ['kb-023'],
+  },
+  {
+    id: 'q33',
+    category: 'exact',
+    query: '碳13呼气试验查出幽门螺杆菌阳性挂什么科',
+    expectedDocIds: ['kb-025'],
+  },
+  {
+    id: 'q34',
+    category: 'exact',
+    query: '体检心电图提示窦性心律不齐和偶发早搏怎么挂号',
+    expectedDocIds: ['kb-027'],
+  },
+  {
+    id: 'q35',
+    category: 'exact',
+    query: '颈动脉超声发现颈动脉斑块和内中膜增厚看什么科',
+    expectedDocIds: ['kb-028'],
+  },
+  {
+    id: 'q36',
+    category: 'exact',
+    query: '全麻手术前早晨降压药能不能喝水送服',
+    expectedDocIds: ['kb-031'],
+  },
+  {
+    id: 'q37',
+    category: 'exact',
+    query: '体检肿瘤标志物 CEA 轻度升高要复查吗',
+    expectedDocIds: ['kb-034'],
+  },
+  {
+    id: 'q38',
+    category: 'exact',
+    query: '过敏性鼻炎老打喷嚏流清涕能一直用滴鼻液吗',
+    expectedDocIds: ['kb-039'],
+  },
+  {
+    id: 'q39',
+    category: 'exact',
+    query: '备孕期慢性病日常药物和叶酸怎么去妇科咨询',
+    expectedDocIds: ['kb-041'],
+  },
+  {
+    id: 'q40',
+    category: 'exact',
+    query: '儿童急性腹泻怎么喂口服补液盐',
+    expectedDocIds: ['kb-044'],
+  },
+
+  // synonym (+12)
+  {
+    id: 'q41',
+    category: 'synonym',
+    query: '体检说坏胆固醇偏高要不要吃他汀，抽血要空腹几小时',
+    expectedDocIds: ['kb-024'],
+    note: '坏胆固醇 ↔ 低密度脂蛋白 LDL-C',
+  },
+  {
+    id: 'q42',
+    category: 'synonym',
+    query: '大脚趾头关节突然又红又肿又痛，化验说嘌呤代谢高是痛风吗',
+    expectedDocIds: ['kb-022'],
+    note: '大脚趾红肿/嘌呤高 ↔ 足拇趾红肿热痛/血尿酸',
+  },
+  {
+    id: 'q43',
+    category: 'synonym',
+    query: '照肺部螺旋 CT 说有个磨玻璃小阴影要紧吗，多久复查',
+    expectedDocIds: ['kb-026'],
+    note: '磨玻璃小阴影 ↔ 胸部CT肺结节',
+  },
+  {
+    id: 'q44',
+    category: 'synonym',
+    query: '做 B 超说肝上油多有点轻度脂肪浸润，要不要买护肝片',
+    expectedDocIds: ['kb-029'],
+    note: '肝上油多/护肝片 ↔ 脂肪肝/保肝药',
+  },
+  {
+    id: 'q45',
+    category: 'synonym',
+    query: '胆囊里长了个小石头和一个小肉疙瘩平时不疼怎么复查',
+    expectedDocIds: ['kb-030'],
+    note: '胆囊小石头/肉疙瘩 ↔ 胆囊结石/胆囊息肉',
+  },
+  {
+    id: 'q46',
+    category: 'synonym',
+    query: '老是想小便还刺痛烧灼感，尿检说有潜血看什么科',
+    expectedDocIds: ['kb-032'],
+    note: '小便刺痛/潜血 ↔ 尿频尿痛/尿常规隐血',
+  },
+  {
+    id: 'q47',
+    category: 'synonym',
+    query: '血常规说血色素低还有缺铁，是不是自己买点补铁剂吃',
+    expectedDocIds: ['kb-033'],
+    note: '血色素低/补铁剂 ↔ 血红蛋白/铁蛋白偏低',
+  },
+  {
+    id: 'q48',
+    category: 'synonym',
+    query: '一只耳朵突然嗡嗡响听不清声音已经一天了怎么办',
+    expectedDocIds: ['kb-035'],
+    note: '耳朵嗡嗡响/听不清 ↔ 耳鸣/单侧听力下降',
+  },
+  {
+    id: 'q49',
+    category: 'synonym',
+    query: '眼睛前面总有小黑虫蚊子一样飘来飘去还干涩挂什么科',
+    expectedDocIds: ['kb-036'],
+    note: '小黑虫飘来飘去 ↔ 飞蚊症/眼前黑影',
+  },
+  {
+    id: 'q50',
+    category: 'synonym',
+    query: '腰部一侧火烧一样刺痛还长了一串小水泡挂什么科',
+    expectedDocIds: ['kb-037'],
+    note: '单侧火烧刺痛水泡 ↔ 带状疱疹/成簇水疱',
+  },
+  {
+    id: 'q51',
+    category: 'synonym',
+    query: '身上经常起一团团风疙瘩很痒，去医院前风团消了怎么办',
+    expectedDocIds: ['kb-038'],
+    note: '起风疙瘩 ↔ 荨麻疹风团',
+  },
+  {
+    id: 'q52',
+    category: 'synonym',
+    query: '绝经后老是腰背酸痛变矮了，是不是吃点钙片就行',
+    expectedDocIds: ['kb-040'],
+    note: '腰背酸痛变矮 ↔ 骨密度/骨质疏松',
+  },
+
+  // triage_prep (+8)
+  {
+    id: 'q53',
+    category: 'triage_prep',
+    query: '打完疫苗第二天低烧 37.8 度胳膊红肿能热敷吗',
+    expectedDocIds: ['kb-042'],
+  },
+  {
+    id: 'q54',
+    category: 'triage_prep',
+    query: '大姨妈推迟十几天没来还比以前痛经厉害挂妇科要准备什么',
+    expectedDocIds: ['kb-043'],
+  },
+  {
+    id: 'q55',
+    category: 'triage_prep',
+    query: '家里老人滑倒在地上喊胯骨疼还吃着阿司匹林能直接扶起来吗',
+    expectedDocIds: ['kb-045'],
+  },
+  {
+    id: 'q56',
+    category: 'triage_prep',
+    query: '准备吹气查幽门螺杆菌前几天吃过胃药会影响结果吗',
+    expectedDocIds: ['kb-025'],
+  },
+  {
+    id: 'q57',
+    category: 'triage_prep',
+    query: '散瞳查完眼底飞蚊症当天自己能开车回家吗',
+    expectedDocIds: ['kb-036'],
+  },
+  {
+    id: 'q58',
+    category: 'triage_prep',
+    query: '体检发现甲状腺小包块还声音嘶哑要尽快看哪个科',
+    expectedDocIds: ['kb-021'],
+  },
+  {
+    id: 'q59',
+    category: 'triage_prep',
+    query: '宝宝拉稀半天没尿哭起来也没眼泪是不是脱水急症',
+    expectedDocIds: ['kb-044'],
+  },
+  {
+    id: 'q60',
+    category: 'triage_prep',
+    query: '皮肤起风团同时觉得嗓子发紧喘不过气要去急诊吗',
+    expectedDocIds: ['kb-038'],
+  },
 ];
 
-/** 用于报告底部案例对比的 5 条典型同义改写查询 */
-const CASE_STUDY_IDS = ['q11', 'q14', 'q15', 'q17', 'q18'] as const;
+/** 用于报告底部案例对比的 8 条典型同义改写查询 */
+const CASE_STUDY_IDS = ['q11', 'q14', 'q15', 'q17', 'q18', 'q41', 'q49', 'q50'] as const;
 
 /** 与 verify-llm.ts 保持一致的极简 .env 加载器 */
 function loadEnvFile(file: string): boolean {
@@ -653,10 +852,14 @@ async function main(): Promise<number> {
   ];
 
   // ---------- 输出 Markdown 评测报告 ----------
+  const coveredDocIds = new Set(EVAL_QUERIES.flatMap((q) => q.expectedDocIds));
+  const coveragePct = ((coveredDocIds.size / (KB_DOCS.length || 1)) * 100).toFixed(1);
+  const catCounts = bm25Metrics.byCategory;
+
   console.log('# 智诊通 · RAG 检索策略 A/B 评测报告\n');
-  console.log(`- 知识库规模：${KB_DOCS.length} 条（覆盖率 100%）`);
+  console.log(`- 知识库规模：${KB_DOCS.length} 条（覆盖 ${coveredDocIds.size}/${KB_DOCS.length} = ${coveragePct}%）`);
   console.log(
-    `- 评测查询集：${EVAL_QUERIES.length} 条（精确术语 10 / 同义改写 12 / 症状分诊 8）`,
+    `- 评测查询集：${EVAL_QUERIES.length} 条（${CATEGORY_LABELS.exact} ${catCounts.exact.count} / ${CATEGORY_LABELS.synonym} ${catCounts.synonym.count} / ${CATEGORY_LABELS.triage_prep} ${catCounts.triage_prep.count}）`,
   );
   console.log(
     `- 检索参数：RRF k=${rrfK}，哈希向量维度=${EMBED_DIM}，哈希相似度门槛=${hashThreshold}，真嵌入相似度门槛=${apiThreshold}`,
@@ -678,7 +881,7 @@ async function main(): Promise<number> {
 
   console.log('\n## 2. 分查询类型 Recall@3 对比\n');
   console.log(
-    `| 检索策略 | ${CATEGORY_LABELS.exact} (10) | ${CATEGORY_LABELS.synonym} (12) | ${CATEGORY_LABELS.triage_prep} (8) |`,
+    `| 检索策略 | ${CATEGORY_LABELS.exact} (${catCounts.exact.count}) | ${CATEGORY_LABELS.synonym} (${catCounts.synonym.count}) | ${CATEGORY_LABELS.triage_prep} (${catCounts.triage_prep.count}) |`,
   );
   console.log('| --- | ---: | ---: | ---: |');
   for (const s of allStrategies) {
