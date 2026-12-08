@@ -51,27 +51,77 @@ export function detectEmotion(text: string): EmotionSignal {
  * @param text       本轮用户原话（已脱敏、不含健康档案前缀）
  * @param knownSlots 上一轮累积的槽位
  */
+const NEW_COMPLAINT =
+  /(头晕|头疼|头痛|胸闷|心慌|心悸|发烧|发热|咳嗽|咳痰|呕吐|腹泻|拉肚子|皮疹|尿频|尿痛|关节疼|关节痛|腰疼|腰痛|膝盖疼|膝盖痛)/;
+
+/**
+ * 症状词与旧槽位之间的同义/拆字等价表。
+ *
+ * <p>背景：患者说「头疼」时，槽位常被拆成 `{ 部位: "头", 性质: "疼" }`
+ * 或被 LLM 归一成 `{ 部位: "头部", 性质: "疼痛" }`。若只做连续子串
+ * `knownBlob.includes("头疼")`，会把重复说「头疼」误判成换了新话题，
+ * 导致服务端清空 `round`、追问轮次永远推进不到上限。
+ */
+const COMPLAINT_EQUIVALENTS: ReadonlyArray<readonly [RegExp, RegExp]> = [
+  [/^(头疼|头痛)$/, /头.*(疼|痛)/],
+  [/^头晕$/, /(头.*晕|眩晕)/],
+  [/^胸闷$/, /胸.*闷/],
+  [/^(心慌|心悸)$/, /(心慌|心悸)/],
+  [/^(发烧|发热)$/, /(发烧|发热)/],
+  [/^(咳嗽|咳痰)$/, /咳/],
+  [/^(腹泻|拉肚子)$/, /(腹泻|拉肚子)/],
+  [/^(腰疼|腰痛)$/, /腰.*(疼|痛)/],
+  [/^(关节疼|关节痛)$/, /关节.*(疼|痛)/],
+  [/^(膝盖疼|膝盖痛)$/, /膝.*(疼|痛)/],
+];
+
+function complaintMatchesKnown(matched: string, compactKnown: string): boolean {
+  if (!compactKnown) return false;
+  if (compactKnown.includes(matched.slice(0, 2))) return true;
+  for (const [complaintRe, knownRe] of COMPLAINT_EQUIVALENTS) {
+    if (complaintRe.test(matched) && knownRe.test(compactKnown)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function isTopicSwitch(
   text: string,
   knownSlots: Record<string, string | undefined>,
 ): boolean {
   if (detectEmotion(text).hit) return true;
 
-  /*
-   * 新症状词：这些都是"全新主诉"的强信号，正常回答追问时不会凭空出现。
-   * 例如旧槽位是「肚子/三天/胀痛」，用户突然说"我头晕得厉害" —— 头晕
-   * 不在旧槽位里，是新问题，应重新分诊。
-   *
-   * 用"词不在旧槽位的字符串值里"做粗判，避免把"昨天头还是疼"这种
-   * 补充描述误当新话题（那种情况"疼/头"往往已在槽位里）。
-   */
-  const NEW_COMPLAINT =
-    /(头晕|头疼|头痛|胸闷|心慌|心悸|发烧|发热|咳嗽|咳痰|呕吐|腹泻|皮疹|尿频|尿痛|关节疼|腰疼|膝盖疼)/;
   const m = text.match(NEW_COMPLAINT);
   if (!m) return false;
 
-  const knownBlob = Object.values(knownSlots).filter(Boolean).join(' ');
-  return !knownBlob.includes(m[0].slice(0, 2));
+  const compactKnown = Object.values(knownSlots)
+    .filter(Boolean)
+    .join('')
+    .replace(/\s+/g, '');
+  return !complaintMatchesKnown(m[0], compactKnown);
+}
+
+/**
+ * 追问态下的明显无关闲聊检测（如「今天天气不错」「吃饭了吗」）。
+ *
+ * <p>仅在 `continuingClarify` 状态下调用，目的是防止闲聊句里的「今天」等词
+ * 被正则误抽成病程时长、提前结束分诊并清空已有部位槽位。
+ *
+ * <p><b>严格保守原则</b>：只要出现任何身体部位、症状、病程、医学指标或挂号词，
+ * 一律返回 `false`，宁可交给 Triage 处理也不拦截正常补充描述。
+ */
+const MEDICAL_OR_SLOT_CUE =
+  /(头|胸|腹|肚|胃|腰|背|肩|颈|手|脚|膝|关节|咽|喉|耳|鼻|眼|皮肤|疼|痛|晕|吐|拉|咳|喘|烧|发热|痒|麻|肿|闷|慌|失眠|便秘|血|压|糖|指标|化验|报告|挂号|预约|科室|医生|药|分钟|小时|几天|\d+天|[一二两三四五六七八九十半几]+天|昨天|前天|今天(?!天气|星期|周[一二三四五六日天]|礼拜|几号|放假|周末|气)|周|个月|年|刚出现|没明显|没有其他|差不多|大概|一直|最近)/;
+
+const OFF_TOPIC_CHITCHAT =
+  /(天气|下雨|下雪|刮风|晴天|阴天|太阳|温度|吃饭了吗|吃了吗|吃了没|早安|晚安|你好|您好|在吗|哈哈|呵呵|谢谢|多谢|感谢|辛苦了|真棒|厉害|再见|拜拜)/;
+
+export function isOffTopicChitchat(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (MEDICAL_OR_SLOT_CUE.test(trimmed)) return false;
+  return OFF_TOPIC_CHITCHAT.test(trimmed);
 }
 
 /**

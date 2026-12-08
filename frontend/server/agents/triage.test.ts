@@ -61,6 +61,11 @@ describe('槽位抽取', () => {
     const s = extractSlots('你好');
     expect(Object.values(s).filter(Boolean)).toHaveLength(0);
   });
+
+  it('闲聊里的「今天天气不错」不误抽为时长', () => {
+    const s = extractSlots('今天天气不错');
+    expect(s.时长).toBeUndefined();
+  });
 });
 
 describe('槽位合并', () => {
@@ -73,6 +78,13 @@ describe('槽位合并', () => {
   it('空值不覆盖已有值', () => {
     const m = mergeSlots({ 部位: '头' }, { 部位: '' });
     expect(m.部位).toBe('头');
+  });
+
+  it('占位词（未提及/不详/无）不覆盖已有槽位', () => {
+    const m = mergeSlots({ 部位: '头', 时长: '三天' }, { 部位: '未提及', 时长: '不详', 性质: '无' });
+    expect(m.部位).toBe('头');
+    expect(m.时长).toBe('三天');
+    expect(m.性质).toBeUndefined();
   });
 });
 

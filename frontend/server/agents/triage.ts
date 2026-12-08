@@ -63,7 +63,7 @@ const SLOT_PATTERNS: Record<SlotKey, RegExp[]> = {
   ],
   时长: [
     /(\d+|[一二两三四五六七八九十半几]+)\s*(分钟|小时|天|周|个?月|年)/,
-    /(昨天|前天|今天|早上|晚上|刚才|持续|最近|一直|几天)/,
+    /(?:(?:昨天|前天|今天|早上|晚上|刚才)(?!天气|星期|周[一二三四五六日天]|礼拜|几号|放假|周末)|持续|最近|一直|几天)/,
   ],
   性质: [
     /(疼|痛|酸|胀|麻|痒|烧灼|刺痛|钝痛|绞痛|隐痛|剧痛|闷|堵)/,
@@ -92,11 +92,26 @@ export function extractSlots(text: string): SymptomSlots {
   return slots;
 }
 
-/** 合并多轮槽位，后到的非空值覆盖先前的 */
+/**
+ * 判断槽位值是不是 LLM 输出的“占位词”（如「未提及」「不详」「无」）。
+ * 宁可保守过滤，也不能让占位词覆盖已有槽位或跳过必填追问。
+ */
+export function isPlaceholderSlotValue(v: string): boolean {
+  const s = v.trim().replace(/[。，,.、\s]/g, '');
+  if (!s) return true;
+  return /^(未提及|未说明|未明确|未描述|未知|不详|不清楚|不确定|无|没有|暂无|none|null|n\/a|na|unknown|-{1,2})$/i.test(
+    s,
+  );
+}
+
+/** 合并多轮槽位，后到的非空且非占位值覆盖先前的 */
 export function mergeSlots(base: SymptomSlots, next: SymptomSlots): SymptomSlots {
   const out: SymptomSlots = { ...base };
   for (const [k, v] of Object.entries(next)) {
-    if (v) out[k] = v;
+    if (typeof v !== 'string') continue;
+    const trimmed = v.trim();
+    if (!trimmed || isPlaceholderSlotValue(trimmed)) continue;
+    out[k] = trimmed;
   }
   return out;
 }

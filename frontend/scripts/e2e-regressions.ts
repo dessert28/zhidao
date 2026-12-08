@@ -20,7 +20,7 @@
  * 每个 check 都打印**实际值**，不做"看起来对"的判断。
  */
 
-const BFF = 'http://localhost:5173';
+const BFF = (process.env.BFF_BASE_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
 const API = `${BFF}/api`;
 
 interface CheckResult {
@@ -199,17 +199,37 @@ async function checkTokenRecovery() {
   date.setDate(date.getDate() + 3);
   const d = date.toLocaleDateString('sv-SE');
 
+  // 动态读取已接入院区列表，避免硬编码废弃编码（如 MOCK-A）
+  let hospitalCode = 'Z2-JFL';
+  const hospRes = await fetch('http://localhost:8080/api/bookings/hospitals', {
+    headers: { Authorization: `Bearer ${token}` },
+  }).catch(() => null);
+  if (hospRes && hospRes.ok) {
+    const hospJson = (await hospRes.json()) as { data?: unknown };
+    if (Array.isArray(hospJson.data) && typeof hospJson.data[0] === 'string' && hospJson.data[0]) {
+      hospitalCode = hospJson.data[0];
+    }
+  }
+
   const slotsOf = async () => {
     const r = await fetch(
-      `http://localhost:8080/api/bookings/slots?hospitalCode=MOCK-A&department=${encodeURIComponent('内分泌科')}&date=${d}`,
+      `http://localhost:8080/api/bookings/slots?hospitalCode=${encodeURIComponent(hospitalCode)}&department=${encodeURIComponent('内分泌科')}&date=${d}`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
-    return ((await r.json()) as { data: Array<{ visitTime: string; remaining: number }> }).data;
+    const json = (await r.json()) as { code?: number; message?: string; data?: Array<{ visitTime: string; remaining: number }> };
+    if (!r.ok || !Array.isArray(json.data)) {
+      return { ok: false as const, error: `HTTP ${r.status}: ${json.message ?? JSON.stringify(json)}` };
+    }
+    return { ok: true as const, slots: json.data };
   };
 
   const before = await slotsOf();
-  if (before.length === 0) {
-    record('R5', '号源余量检查', false, `三天后（${d}）没有号源，无法验证`);
+  if (!before.ok) {
+    record('R5', '号源余量检查', false, `院区 ${hospitalCode} 查询失败（${before.error}）`);
+    return;
+  }
+  if (before.slots.length === 0) {
+    record('R5', '号源余量检查', false, `院区 ${hospitalCode} 三天后（${d}）没有号源，无法验证`);
     return;
   }
 
@@ -218,12 +238,12 @@ async function checkTokenRecovery() {
    * 这里只验证"余量字段存在且非负"，扣减逻辑由后端单测覆盖
    * （remainingDecreasesAfterBooking）。
    */
-  const allNonNegative = before.every((s) => s.remaining >= 0);
+  const allNonNegative = before.slots.every((s) => s.remaining >= 0);
   record(
     'R5',
     '号源余量字段存在且非负',
     allNonNegative,
-    `${before.length} 个时段，余量 ${before.map((s) => s.remaining).join('/')}`,
+    `院区 ${hospitalCode} · ${before.slots.length} 个时段，余量 ${before.slots.map((s) => s.remaining).join('/')}`,
   );
 }
 

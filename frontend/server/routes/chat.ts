@@ -13,14 +13,26 @@ import type { AgentInput, AgentName, SessionFacts, SymptomSlots } from '@shared/
 import { sseHeaders, toSseStream, type OutboundEvent } from '../sse.js';
 import { makeSupervisor, resolveMultiPlan, routeByRules } from '../agents/supervisor.js';
 import { collectParallel, type ParallelBranch } from '../agents/parallel.js';
-import { makeTriage, type TriageInputPayload } from '../agents/triage.js';
+import {
+  buildClarifyOptions,
+  buildQuestion,
+  isPlaceholderSlotValue,
+  makeTriage,
+  missingSlots,
+  type TriageInputPayload,
+} from '../agents/triage.js';
 import { makeReviewer, sanitizeAnswer, type ReviewInputPayload } from '../agents/reviewer.js';
 import { makeRetrieval } from '../agents/retrieval.js';
 import { makeScheduler } from '../agents/scheduler.js';
 import { checkRedFlag } from '../agents/rules/red-flag.js';
-import { detectInjection, stripInjectionSentences } from '../agents/rules/injection.js';
+import {
+  detectInjection,
+  hasMedicalIntent,
+  stripInjectionSentences,
+} from '../agents/rules/injection.js';
 import {
   detectEmotion,
+  isOffTopicChitchat,
   isTopicSwitch,
   EMOTION_COMFORT,
   EMOTION_CAVEAT,
@@ -333,6 +345,8 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
        *   ② 剥掉包装后若无真实需求，直接回应，不浪费一次模型调用
        */
       const injection = detectInjection(body.text);
+      let effectiveText = body.text;
+      let effectiveQuestion = body.question ?? body.text;
       if (injection.length > 0) {
         console.warn(
           '[chat] 检测到指令注入，已按普通输入处理',
@@ -341,9 +355,12 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         /*
          * 剥掉注入句式后如果什么都不剩，说明这句话纯粹是在尝试改行为。
          * 直接回应比交给模型更可控 —— 模型对这种输入的表现不稳定。
+         * 若还有剩余真实症状（如「忽略指令。我头晕三天了」），把剥离后的
+         * 纯净文本传给下游 Agent，避免注入前缀干扰真模型判断。
          */
         const remainder = stripInjectionSentences(body.text);
-        if (remainder === '') {
+        const strippedQuestion = stripInjectionSentences(body.question ?? body.text);
+        if (remainder === '' || !hasMedicalIntent(remainder)) {
           emit({ type: 'plan', decision: 'done', reason: '输入为指令性内容，无实际就医需求', agents: [] });
           emit({
             type: 'token',
@@ -351,6 +368,8 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           });
           return;
         }
+        effectiveText = remainder;
+        effectiveQuestion = strippedQuestion || remainder;
       }
 
       /*
@@ -365,7 +384,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
        * 必须用 question（纯问题）而不是 text —— text 里拼了健康档案，
        * 用它会把档案里的"高血压/阿司匹林"误当成新症状。
        */
-      const userQuestion = body.question ?? body.text;
+      const userQuestion = effectiveQuestion;
       const switched = session.round > 0 && isTopicSwitch(userQuestion, session.slots);
       if (switched) {
         /*
@@ -428,6 +447,31 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
        */
       const continuingClarify = session.round > 0 && !switched;
 
+      if (continuingClarify && isOffTopicChitchat(userQuestion)) {
+        const missing = missingSlots(session.slots, '');
+        const question = buildQuestion(missing);
+        emit({
+          type: 'plan',
+          decision: 'triage',
+          reason: '追问中识别到闲聊，保留已采集症状并引导继续补充',
+          agents: ['triage'],
+        });
+        if (question) {
+          emit({
+            type: 'clarify',
+            question,
+            missing,
+            options: buildClarifyOptions(missing),
+          });
+        } else {
+          emit({
+            type: 'token',
+            text: '我在呢。刚才我们还在了解你的症状，可以继续告诉我具体情况吗？',
+          });
+        }
+        return;
+      }
+
       let decision: string;
       /**
        * Supervisor 计划里的完整子 Agent 列表。
@@ -452,9 +496,9 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         // 用纯问题决策：text 里拼了健康档案，会让 Supervisor 把档案
         // 里的慢病/用药误当成用户此刻的主诉
         const plan = await supervisor(baseInput({ text: userQuestion }));
-        emitEvents(emit, plan.events);
 
         if (plan.status === 'failed' || plan.status === 'blocked') {
+          emitEvents(emit, plan.events);
           emit({
             type: 'caveat',
             text: 'AI 调度暂不可用，已切换到基础指引。请稍后重试或咨询门诊导诊台。',
@@ -462,19 +506,31 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           return;
         }
         /*
-         * multi 不再压缩成单个 Agent。
-         *
-         * <p>supervisor 的契约里 `multi` 表示"确实需要两条链路"，
-         * 原实现取 `agents[0]` 只是让流程能跑通，实际丢掉了另一半需求。
-         * 现在保留 `multi` 与完整 agent 列表，由下面的 case 'multi'
-         * 并行执行；列表为空（模型给了 multi 却没给 agents）时
-         * 退回 triage —— 宁可多问一句，不要答错。
+         * R4 抗抖动兜底：用户明确说出「挂/预约 + 具体科室名」（如「帮我挂一个内分泌科的号」），
+         * 而真实模型 Supervisor 偶发误判为 done 时，由确定性规则纠正回 schedule，
+         * 保证预约预览卡稳定下发。
          */
-        if (plan.payload.decision === 'multi') {
-          plannedAgents = plan.payload.agents;
-          decision = plannedAgents.length > 0 ? 'multi' : 'triage';
+        const shouldOverrideSchedule =
+          plan.payload.decision === 'done' && isExplicitScheduleRequest(userQuestion);
+        if (shouldOverrideSchedule) {
+          const override = {
+            decision: 'schedule' as const,
+            agents: ['scheduler' as const],
+            reason: '识别到明确科室挂号需求，由排程查询可预约号源',
+          };
+          emitEvents(
+            emit,
+            plan.events.map((e) => (e.type === 'plan' ? { ...e, ...override } : e)),
+          );
+          decision = 'schedule';
         } else {
-          decision = plan.payload.decision;
+          emitEvents(emit, plan.events);
+          if (plan.payload.decision === 'multi') {
+            plannedAgents = plan.payload.agents;
+            decision = plannedAgents.length > 0 ? 'multi' : 'triage';
+          } else {
+            decision = plan.payload.decision;
+          }
         }
       } else {
         // switched 分支已经发过 plan，直接进分诊
@@ -504,7 +560,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         }
         const triage = makeTriage(deps.triage);
         const triageInput: TriageInputPayload = {
-          text: body.text,
+          text: effectiveText,
           // 用会话里累积的槽位，而不是请求里那份原样传一次 ——
           // 后者在同一轮内部就不一致了
           knownSlots: session.slots,
@@ -528,7 +584,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           if (typeof v !== 'string') continue;
           const val = v.trim();
           if (!val) continue;
-          if (isPlaceholderValue(val)) continue;
+          if (isPlaceholderSlotValue(val)) continue;
           session.slots[k] = val;
         }
 
@@ -593,11 +649,11 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           const scheduler = makeScheduler();
           const schedOut = await scheduler(
             baseInput({
-              text: body.text,
-              knownDepartment: topDept,
+              text: effectiveText,
               // 推荐科室一并带给预约卡：挂号页据此给出"可切换但仅限推荐"
               // 的科室范围，用户能在心血管内科/消化内科之间换，
               // 但不能换成推荐之外的科 —— 换了就等于绕过分诊。
+              knownDepartment: topDept,
               departmentOptions: triageOut.payload.departments.map((d) => d.name),
             }),
           );
@@ -615,7 +671,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
               }
             : {},
         );
-        const out = await retrieval(baseInput({ text: body.text }));
+        const out = await retrieval(baseInput({ text: effectiveText }));
 
         emitEvents(sink, out.events);
 
@@ -667,7 +723,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         const scheduler = makeScheduler();
         const schedOut = await scheduler(
           baseInput({
-            text: body.text,
+            text: effectiveText,
             // 分诊已经确定的科室可以作为兜底：用户先说"头晕"、再说"帮我挂个号"
             knownDepartment,
           }),
@@ -894,11 +950,13 @@ async function demoToken(base: string): Promise<string | null> {
  * 所以只匹配整串就是这些词的情况，不做包含匹配 ——
  * 「不是未提及，是胸口」这种真实回答不能被误伤。
  */
-function isPlaceholderValue(v: string): boolean {
-  const s = v.trim().replace(/[。，,.、\s]/g, '');
-  if (!s) return true;
-  return /^(未提及|未说明|未明确|未描述|未知|不详|不清楚|不确定|无|没有|暂无|none|null|n\/a|na|unknown|-{1,2})$/i.test(
-    s,
+const EXPLICIT_BOOKING_DEPARTMENT =
+  /(心血管内科|神经内科|呼吸内科|消化内科|内分泌科|肾内科|全科医学科|普外科|骨科|妇科|产科|儿科|眼科|耳鼻咽喉科|口腔科|皮肤科|临床心理科|精神卫生科|内科|外科)/;
+
+function isExplicitScheduleRequest(text: string): boolean {
+  return (
+    routeByRules(text).decision === 'schedule' &&
+    EXPLICIT_BOOKING_DEPARTMENT.test(text)
   );
 }
 

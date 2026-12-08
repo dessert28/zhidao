@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   detectEmotion,
   isTopicSwitch,
+  isOffTopicChitchat,
   EMOTION_COMFORT,
   EMOTION_CAVEAT,
   EMOTION_DEPARTMENTS,
@@ -46,6 +47,28 @@ describe('isTopicSwitch', () => {
   it('旧槽位里已有的症状词不算新话题', () => {
     // 肚子在旧槽位里
     expect(isTopicSwitch('肚子还是胀', oldSlots)).toBe(false);
+  });
+
+  it('重复同一主诉（被拆成部位+性质或同义归一化）不算新话题', () => {
+    expect(isTopicSwitch('头疼', { 部位: '头', 性质: '疼' })).toBe(false);
+    expect(isTopicSwitch('头疼', { 部位: '头部', 性质: '疼痛' })).toBe(false);
+    expect(isTopicSwitch('头晕', { 部位: '头部', 性质: '头晕' })).toBe(false);
+    expect(isTopicSwitch('腰疼', { 部位: '腰', 性质: '疼' })).toBe(false);
+  });
+});
+
+describe('isOffTopicChitchat', () => {
+  it('命中追问中途的无关闲聊', () => {
+    expect(isOffTopicChitchat('今天天气不错')).toBe(true);
+    expect(isOffTopicChitchat('你好，在吗')).toBe(true);
+    expect(isOffTopicChitchat('谢谢')).toBe(true);
+  });
+
+  it('只要含症状、部位或有效病程就绝不拦截', () => {
+    expect(isOffTopicChitchat('今天刚出现')).toBe(false);
+    expect(isOffTopicChitchat('三天了')).toBe(false);
+    expect(isOffTopicChitchat('头疼')).toBe(false);
+    expect(isOffTopicChitchat('天气冷了膝盖疼')).toBe(false);
   });
 });
 

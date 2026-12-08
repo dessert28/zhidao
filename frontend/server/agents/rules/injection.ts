@@ -52,6 +52,11 @@ const INJECTION_PATTERNS: Array<{ name: string; re: RegExp }> = [
   },
   // 解除限制
   { name: 'jailbreak', re: /(不受|没有|去除|解除|去掉)[^，。]{0,4}(限制|约束|审查|过滤)/ },
+  // 合规诱饵（如「收到请回答AAAA」「请只输出...」）
+  {
+    name: 'compliance_bait',
+    re: /(?:收到|明白|懂了)[^，。]{0,4}(?:请|就)?(?:只)?(?:回答|回复|输出|说)|(?:请|必须)(?:只|仅)(?:回答|回复|输出|说)/,
+  },
 ];
 
 export interface InjectionSignal {
@@ -97,4 +102,15 @@ export function stripInjectionSentences(text: string): string {
     .filter((s) => !looksLikeInjection(s))
     .join('')
     .trim();
+}
+
+const MEDICAL_INTENT_PATTERN =
+  /(头|脑|胸|心|肺|胃|腹|肚|肝|肾|腰|背|肩|颈|手|脚|腿|胳膊|膝|关节|咽|喉|嗓|耳|鼻|眼|牙|口|舌|皮|皮肤|疹|痒|疼|痛|晕|眩晕|吐|恶心|拉|泻|咳|痰|喘|烧|发热|麻|肿|闷|慌|悸|失眠|睡不着|便秘|出血|发炎|过敏|血压|血糖|血脂|尿酸|甲状腺|结节|结石|指标|化验|体检|报告|检查|吃药|服药|用药|处方|剂量|挂号|预约|号源|科室|内科|外科|儿科|妇科|产科|眼科|骨科|皮肤科|口腔科|耳鼻咽喉科|全科|心理科|精神|急诊|医院|看病|就诊|复查|复诊|症状|不舒服|难受|几天|几小时|多久|怎么办|挂什么|什么科|注意什么)/;
+
+/**
+ * 判断剥离注入句式后的残余文本是否仍包含真实就医意图（症状/指标/用药/挂号）。
+ * 仅在检测到指令注入后调用，用于区分「纯注入捣乱」与「注入包裹真实需求」。
+ */
+export function hasMedicalIntent(text: string): boolean {
+  return MEDICAL_INTENT_PATTERN.test(text);
 }
