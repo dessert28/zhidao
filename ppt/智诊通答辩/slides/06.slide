@@ -12,39 +12,45 @@
     急救，不能等模型
   </Text>
   <Text style={{ fontSize: 24, fontWeight: 500, color: '#14110F', lineHeight: 1.6, marginTop: 12 }}>
-    五类红线是确定性规则，命中即短路 —— 全程不经过大模型。
+    七类红线是确定性规则，命中即短路 —— 全程不经过大模型。
   </Text>
 
   <Box style={{ flexDirection: 'row', gap: 44, marginTop: 36 }}>
-    {/* 左：五类红线 + 结论 */}
+    {/* 左：七类红线 + 结论 */}
     <Box style={{ width: 330, flexDirection: 'column' }}>
-      <Text style={{ fontSize: 13, color: '#9B2C1F', letterSpacing: 1 }}>五类红线 · 正则规则表</Text>
-      <Box style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16, width: 320 }}>
-        <Box style={{ padding: '8px 14px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
-          <Text style={{ fontSize: 15, color: '#9B2C1F' }}>胸痛</Text>
+      <Text style={{ fontSize: 13, color: '#9B2C1F', letterSpacing: 1 }}>七类红线 · 正则规则表</Text>
+      <Box style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14, width: 330 }}>
+        <Box style={{ padding: '7px 12px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
+          <Text style={{ fontSize: 14, color: '#9B2C1F' }}>胸痛</Text>
         </Box>
-        <Box style={{ padding: '8px 14px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
-          <Text style={{ fontSize: 15, color: '#9B2C1F' }}>卒中</Text>
+        <Box style={{ padding: '7px 12px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
+          <Text style={{ fontSize: 14, color: '#9B2C1F' }}>卒中</Text>
         </Box>
-        <Box style={{ padding: '8px 14px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
-          <Text style={{ fontSize: 15, color: '#9B2C1F' }}>呼吸困难</Text>
+        <Box style={{ padding: '7px 12px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
+          <Text style={{ fontSize: 14, color: '#9B2C1F' }}>呼吸困难</Text>
         </Box>
-        <Box style={{ padding: '8px 14px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
-          <Text style={{ fontSize: 15, color: '#9B2C1F' }}>意识改变</Text>
+        <Box style={{ padding: '7px 12px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
+          <Text style={{ fontSize: 14, color: '#9B2C1F' }}>意识改变</Text>
         </Box>
-        <Box style={{ padding: '8px 14px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
-          <Text style={{ fontSize: 15, color: '#9B2C1F' }}>大出血</Text>
+        <Box style={{ padding: '7px 12px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
+          <Text style={{ fontSize: 14, color: '#9B2C1F' }}>大出血</Text>
+        </Box>
+        <Box style={{ padding: '7px 12px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
+          <Text style={{ fontSize: 14, color: '#9B2C1F' }}>严重过敏</Text>
+        </Box>
+        <Box style={{ padding: '7px 12px', background: 'rgba(155,44,31,0.08)', border: '1px solid rgba(155,44,31,0.35)' }}>
+          <Text style={{ fontSize: 14, color: '#9B2C1F' }}>自伤危机</Text>
         </Box>
       </Box>
-      <Text style={{ fontSize: 17, color: '#14110F', lineHeight: 1.85, marginTop: 28 }}>
-        「没有胸痛」也会命中。
+      <Text style={{ fontSize: 16, color: '#14110F', lineHeight: 1.8, marginTop: 20 }}>
+        子句阴性排除，既往阴性不误报；
         <br />
-        急诊场景宁可误报一次，
+        「没有发烧但突然胸痛」仍拦截，
         <br />
-        不能漏报一次。
+        高危直转 120 / 自伤转 12356。
       </Text>
-      <Text style={{ fontSize: 13, color: '#6B6459', lineHeight: 1.7, marginTop: 18 }}>
-        rules/ · 51 个用例，25 个专测红线命中与误报
+      <Text style={{ fontSize: 13, color: '#6B6459', lineHeight: 1.7, marginTop: 14 }}>
+        rules/ · 65 个用例，34 个专测红线命中与阴性防误触
       </Text>
     </Box>
 

@@ -136,7 +136,7 @@
     <p>2026 第九届传智杯 · AI WEB 网页开发挑战赛（B 组）｜把一次就诊拆成「去之前 — 在院内 — 回家后」三段，原文不出设备、契约驱动五智能体协同</p>
     <div class="kpi-row">
       <div class="kpi"><strong>100% 权重对齐</strong><span>6 大维度 · 19 项官方细则逐一落位</span></div>
-      <div class="kpi"><strong>1068 通过 / 5 跳过</strong><span>前端 Vitest 938 + 后端 JUnit 130 全绿</span></div>
+      <div class="kpi"><strong>1093 通过 / 5 跳过</strong><span>前端 Vitest 963 + 后端 JUnit 130 全绿</span></div>
       <div class="kpi"><strong>零 Key 可演示</strong><span>无密钥自动降级规则路由 + 本地哈希向量</span></div>
       <div class="kpi"><strong>file:// 零依赖直开</strong><span>无任何外链 CSS / JS / 字体 / CDN</span></div>
     </div>
@@ -149,10 +149,10 @@
       <span class="tag">高校教师 · 学术严谨与可解释性</span>
       <h3>关注：RAG 接地、安全规则、实验对照与隐私</h3>
       <ul>
-        <li>45 条合规科普知识库 + Stage-2 重排 + 含极性反转/编造数值校验的逐句接地检查（<code>retrieval.ts</code>）</li>
-        <li>60 题（45/45 覆盖）× 7 路 RAG A/B 脚本对比 Recall@1/3 &amp; MRR（<code>rag-ab.ts</code>，Stage-2 达 78.3% / 90.0%）</li>
-        <li>5 类红线不经 LLM 短路 + <code>SAFE_NEGATION_PREFIX</code> 防误杀 + Grounded 循证 Reviewer（<code>red-flag.ts</code> / <code>reviewer.ts</code>）</li>
-        <li>三方隐私模型：原文不出设备 + 医生端 403 越权拦截 <code>DOCTOR_DENIED</code> 审计（<code>DoctorPatientService</code>）</li>
+        <li>45 条合规科普知识库 + Stage-1 同义扩展 + Stage-2 重排 + 接地校验（<code>retrieval.ts</code>）</li>
+        <li>60 题（45/45 覆盖）× 7 路 RAG A/B 脚本对比 Recall@1/3 &amp; MRR（<code>rag-ab.ts</code>，达 90.0% / 96.7%）</li>
+        <li>7 类红线短路（含 <code>self_harm</code>/<code>anaphylaxis</code> 与子句阴性排除）+ Grounded Reviewer（<code>red-flag.ts</code> / <code>reviewer.ts</code>）</li>
+        <li>三方隐私模型：<code>name</code> 姓名与 OCR 全字段脱敏 + 医生端 403 <code>DOCTOR_DENIED</code> 审计（<code>DoctorPatientService</code>）</li>
       </ul>
     </div>
     <div class="jcard" data-role="enterprise" onclick="filterByRole('enterprise', this)">
@@ -208,32 +208,31 @@
           <td><strong>1. 大模型集成质量</strong></td><td class="wt">8%</td>
           <td>选型合理、Prompt 精巧、输出稳定可控</td>
           <td><code>frontend/server/llm/client.ts</code><br/><code>frontend/server/agents/llm-impl.ts</code></td>
-          <td>Vercel AI SDK（<code>generateObject</code>/<code>generateText</code>）统一出口，支持 DeepSeek / OpenAI / Qwen / Moonshot / Ollama 五家 OpenAI 兼容协议；已用 <code>deepseek / deepseek-flash</code> 实测跑通（<code>verify:llm</code> 1151ms 4/4），<code>RETRIEVAL_TIMEOUT_MS</code> 30s 预算 + <code>rewrite</code> 8s / <code>synthesize</code> 15s 分调用 <code>withGuard</code>，坏输出/无 Key 自动返回 <code>null</code> 并走规则路径。</td>
+          <td>Vercel AI SDK（<code>generateObject</code>/<code>generateText</code>/<code>streamText</code>）统一出口，支持 DeepSeek / OpenAI / Qwen / Moonshot / Ollama 五家 OpenAI 兼容协议；已用 <code>deepseek / deepseek-flash</code> 实测跑通（<code>verify:llm</code> 7929ms 4/4），<code>RETRIEVAL_TIMEOUT_MS</code> 30s 预算 + <code>rewrite</code> 8s / <code>synthesize</code> 15s（走 <code>askTextStream</code> 真流式）分调用 <code>withGuard</code>，坏输出/无 Key 自动返回 <code>null</code> 并走规则路径。</td>
         </tr>
         <tr data-dim="ai" data-roles="ai teacher">
           <td><strong>2. Agent/工作流设计</strong></td><td class="wt">8%</td>
           <td>规划、工具调用、自主决策与复杂工作流</td>
           <td><code>frontend/server/agents/supervisor.ts</code><br/><code>frontend/server/agents/triage.ts</code><br/><code>frontend/server/agents/scheduler.ts</code><br/><code>frontend/server/routes/chat.ts</code></td>
-          <td>自研五智能体状态机（Supervisor → Triage / Retrieval / Scheduler → Reviewer）：<code>routeByRules</code> 与 LLM 计划校验双轨、分诊阶段 <code>Reviewer + Scheduler</code> 并行、Reviewer 低分 1 轮闭环重试、<code>memory.window</code>（近 3 轮/6 条脱敏记忆，切换话题清空）与门控后分句渐进流式（<code>emitAnswerStreamed</code>）、<code>MAX_CLARIFY_ROUNDS=3</code> 追问上限、调度只预览不替人下单。</td>
+          <td>自研五智能体状态机（Supervisor → Triage / Retrieval / Scheduler → Reviewer）：<code>routeByRules</code> 与 LLM 计划校验双轨、分诊阶段 <code>Reviewer + Scheduler</code> 并行、Reviewer 低分 1 轮闭环重试、3 轮滑窗 + 超出压缩进 <code>memory.summary</code>（≤240 字，换话题清空）与门控后分句渐进流式（<code>emitAnswerStreamed</code>）、<code>MAX_CLARIFY_ROUNDS=3</code> 追问上限。</td>
         </tr>
         <tr data-dim="ai" data-roles="teacher ai">
           <td><strong>3. RAG 技术应用</strong></td><td class="wt">6%</td>
           <td>RAG 架构、检索策略合理、生成质量显著提升</td>
           <td><code>frontend/server/rag/kb.ts</code><br/><code>frontend/server/rag/embed.ts</code><br/><code>frontend/server/rag/search.ts</code><br/><code>frontend/server/agents/retrieval.ts</code></td>
-          <td><strong>45 条合规科普知识库</strong>（<code>kb-001..kb-045</code>）；<code>embedWithFallback</code> 接入云端真嵌入并在无 Key/超时自动回落 512 维 FNV-1a 哈希；BM25+向量 RRF(k=60) + Stage-2 启发式重排 <code>rerankHits</code>（Recall@1 78.3% / Recall@3 90.0% / MRR@3 0.839，仅 0.13ms）；<code>groundingCheck</code> 含极性反转与编造数值校验，不足则回落抽取式。</td>
+          <td><strong>45 条合规科普知识库</strong>（<code>kb-001..kb-045</code>）；<code>embedWithFallback</code> 接入云端真嵌入并在无 Key/超时自动回落 512 维 FNV-1a 哈希；Stage-1 <code>searchWithSynonyms</code> 同义扩展 + RRF(k=60) + Stage-2 启发式重排 <code>rerankHits</code>（Recall@1 90.0% / Recall@3 96.7% / MRR@3 0.931，0.18ms）；<code>groundingCheck</code> 含极性反转与编造数值校验，不足则回落抽取式。</td>
         </tr>
         <tr data-dim="ai" data-roles="ai">
           <td><strong>4. 多模态能力</strong></td><td class="wt">5%</td>
           <td>集成多种模态且融合自然流畅</td>
-          <td><code>frontend/src/hooks/useSpeechInput.ts</code><br/><code>frontend/src/hooks/useTts.ts</code><br/><code>frontend/server/ocr/recognize.ts</code></td>
-          <td>文本 + 语音（Web Speech 识别后本机脱敏 + TTS 手势触发播报）+ 图像（VLM 识别 8 类检查报告：化验单抽指标与参考范围，影像/心电抽所见与结论）；识别结果立刻走 <code>redact()</code>，不接收未转图片的扫描件 PDF。</td>
+          <td><code>frontend/src/hooks/useSpeechInput.ts</code><br/><code>frontend/src/hooks/useTts.ts</code><br/><code>frontend/server/routes/ocr.ts</code><br/><code>frontend/src/lib/health/term-explainer.ts</code></td>
+          <td>文本 + 语音（Web Speech 识别后本机脱敏 + TTS 手势触发播报）+ 图像（VLM 提示词忽略患者页眉，<code>POST /api/ocr/report</code> 对 <code>title</code>/<code>findings</code>/<code>conclusion</code>/<code>items</code>/<code>params</code>/<code>rawText</code> 全量结构化脱敏）；<code>term-explainer.ts</code> 收窄 <code>JUDGEMENT_RE</code> 误杀并加 128 条 LRU 缓存；拒绝未转图片扫描件 PDF。</td>
         </tr>
         <tr data-dim="ai" data-roles="teacher ai enterprise">
           <td><strong>5. AI 安全与可控性</strong></td><td class="wt">4%</td>
           <td>输出安全、可解释、内容过滤与兜底</td>
           <td><code>frontend/server/agents/rules/red-flag.ts</code><br/><code>frontend/server/agents/reviewer.ts</code><br/><code>frontend/server/agents/rules/injection.ts</code></td>
-          <td><strong>5 类红线</strong>（胸痛/卒中/呼吸困难/意识改变/大出血）确定性正则前置短路，<strong>全程不经 LLM</strong>；Reviewer 坚持「<strong>规则优先于分数</strong>」，<code>SAFE_NEGATION_PREFIX</code> + <code>allowNegatedWarning</code> 保留「不要自行停药/增减剂量」等合规警示同时拦截真实停换药/混合不安全句；<code>judgeViaLlm</code> 升级为传入 <code>userQuery</code> 与至多 5 条证据的 Grounded LLM-as-Judge，低分触发 1 轮自纠重试，<code>lowScoreStreak</code> 连续 3 次熔断。</td>
-        </tr>
+          <td><strong>7 类红线</strong>（胸痛/卒中/呼吸困难/意识改变/大出血/<code>anaphylaxis</code>/<code>self_harm</code> + 12356 热线）确定性正则前置短路，<strong>全程不经 LLM</strong>；躯体红线子句内阴性排除且优先审 <code>question ?? text</code>；补充 4 类英文提示词注入规则与 <code>sanitizeContextAgainstInjection</code> 档案间接注入清洗；Reviewer 坚持「规则优先于分数」+ <code>SAFE_NEGATION_PREFIX</code> + Grounded LLM-as-Judge 闭环重试。</td>
         <tr data-dim="ai" data-roles="ai enterprise">
           <td><strong>6. MCP/工具集成</strong></td><td class="wt">4%</td>
           <td>通过 MCP 或 Function Calling 集成外部工具</td>
@@ -266,7 +265,7 @@
           <td><strong>10. 前端代码质量</strong></td><td class="wt">4%</td>
           <td>TS 规范、结构清晰、无明显 Bug</td>
           <td><code>frontend/tsconfig.json</code><br/><code>frontend/eslint.config.js</code><br/><code>frontend/src/types/events.ts</code></td>
-          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；63 个 Vitest 测试文件 / 938 用例通过（另 5 条 pgvector 需库用例跳过）。</td>
+          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；64 个 Vitest 测试文件 / 963 用例通过（另 5 条 pgvector 需库用例跳过）。</td>
         </tr>
         <tr data-dim="eng" data-roles="enterprise">
           <td><strong>11. 组件化与架构设计</strong></td><td class="wt">3%</td>
@@ -336,7 +335,7 @@
   <p class="sub">全部验证均有对应源码脚本与断言保护，评审可离线查看结构化报文或现场复跑。</p>
   <div class="grid2">
     <div class="card">
-      <h3>1. 大模型连通与红线短路（<code>pnpm verify:llm</code>）<span class="badge ok">4/4 通过 · 1151ms</span></h3>
+      <h3>1. 大模型连通与红线短路（<code>pnpm verify:llm</code>）<span class="badge ok">4/4 通过 · 7929ms</span></h3>
       <p style="margin:0;font-size:12.5px;color:var(--muted)"><code>deepseek / deepseek-flash</code> 实测四关全过（配置读取、连通性、结构化输出、<code>chest_pain</code> 红线在 LLM 之前短路）：</p>
       <pre>• 胸痛红线实测 SSE：「我爸突然胸口疼得厉害，还出冷汗」
   → event: emergency → speech → done（无 plan 事件，证明未调 LLM）
@@ -346,11 +345,11 @@
     <div class="card">
       <h3>2. RAG 7 路策略 A/B 对比（<code>pnpm rag:ab</code>）<span class="badge">60 题（45/45 覆盖）</span></h3>
       <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖精确术语(20) / 同义口语改写(24) / 症状分诊(16)，实测离线 4 路结果（3 路云端真嵌入未设 Key 规范跳过）：</p>
-      <pre>• BM25 单路                  Recall@1 75.0% · Recall@3 90.0% · MRR@3 0.817 · 0.09ms
-• 哈希向量单路(512维)        Recall@1 46.7% · Recall@3 60.0% · MRR@3 0.525 · 0.03ms
-• BM25 + 哈希 RRF(k=60)      Recall@1 66.7% · Recall@3 88.3% · MRR@3 0.758 · 0.06ms
-• BM25 + 哈希 RRF + Stage-2  Recall@1 78.3% · Recall@3 90.0% · MRR@3 0.839 · 0.13ms
-  （分类 R@3：精确术语 100.0% / 同义改写 79.2% / 症状分诊 93.8%）</pre>
+      <pre>• BM25 单路                            Recall@1 75.0% · Recall@3 90.0% · MRR@3 0.817 · 0.09ms
+• 哈希向量单路(512维)                  Recall@1 46.7% · Recall@3 60.0% · MRR@3 0.525 · 0.03ms
+• BM25 + 哈希 RRF(k=60)                Recall@1 66.7% · Recall@3 88.3% · MRR@3 0.758 · 0.06ms
+• BM25(同义扩展) + 哈希 RRF + Stage-2  Recall@1 90.0% · Recall@3 96.7% · MRR@3 0.931 · 0.18ms
+  （分类 R@3：精确术语 100.0% / 同义改写 95.8% / 症状分诊 93.8%；8/8 同义案例进 Top-3）</pre>
     </div>
     <div class="card">
       <h3>3. 标准 MCP 握手实测（<code>pnpm verify:mcp</code>）<span class="badge ok">2024-11-05</span></h3>
@@ -361,9 +360,9 @@
 ④ tools/call (list_hospitals) → content[0].text JSON；另 /api/kb 实测 HTTP 200（45 条/12 科）</pre>
     </div>
     <div class="card">
-      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">1068 通过 · 前后端全绿</span></h3>
-      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖规则、自审闭环重试、MCP、离线补发队列、适配器故障注入与医生端 403 审计：</p>
-      <pre>• 前端 Vitest：63 个测试文件，938 通过 | 5 跳过（共 943 用例；tsc 0 errors，lint 0 errors 0 warnings）
+      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">1093 通过 · 前后端全绿</span></h3>
+      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖 7 类红线/注入/话题（65 规则用例）、自审闭环、MCP、离线补发队列、适配器与医生端 403 审计：</p>
+      <pre>• 前端 Vitest：64 个测试文件，963 通过 | 5 跳过（共 968 用例；tsc 0 errors，lint 0 errors 0 warnings）
 • 后端 JUnit 5：13 个测试类，130 通过（含 HttpHospitalAdapterTest 与 DoctorBriefAndPrivacyTest DOCTOR_DENIED 审计）
 • 真模型 E2E 全绿：e2e:prod 13/13（PORT 5199）· e2e:multiturn 19/19（PORT 5198）· e2e:regressions 9/9</pre>
     </div>
@@ -422,13 +421,13 @@ cd backend && mvn -B test</pre>
 
       <rect x="28" y="136" width="302" height="82" rx="9" fill="#ffffff" stroke="#0f766e" stroke-width="1.5" />
       <text x="40" y="157" font-size="12.5" font-weight="700" fill="#0f766e">端侧脱敏单一出口 composeOutbound()</text>
-      <text x="40" y="177" font-size="11.5" fill="#475569">• 规则引擎 redact.ts（证件/手机/住址）</text>
+      <text x="40" y="177" font-size="11.5" fill="#475569">• 规则引擎 redact.ts（证件/手机/住址/姓名）</text>
       <text x="40" y="194" font-size="11.5" fill="#475569">• ONNX NER ner.ts（人名/机构补充召回）</text>
-      <text x="40" y="210" font-size="11" fill="#b45309">• 仅拍照 VLM 识图先上传图像再立即走 redact()</text>
+      <text x="40" y="210" font-size="11" fill="#b45309">• VLM 识图全字段脱敏 + 忽略页眉</text>
 
       <rect x="28" y="234" width="302" height="76" rx="9" fill="#fef2f2" stroke="#fca5a5" />
       <text x="40" y="255" font-size="12" font-weight="700" fill="#b91c1c">红线前置短路（不经 LLM）</text>
-      <text x="40" y="274" font-size="11.5" fill="#7f1d1d">5 类高危（胸痛/卒中/呼吸困难/意识/大出血）</text>
+      <text x="40" y="274" font-size="11.5" fill="#7f1d1d">7 类高危（含严重过敏/自伤+子句阴性排除）</text>
       <text x="40" y="292" font-size="11.5" fill="#7f1d1d">直接下发 EmergencyCard + 120 急救播报</text>
 
       <!-- 隔离带 -->
@@ -443,7 +442,7 @@ cd backend && mvn -B test</pre>
       <text x="508" y="37" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">① 去之前 · 预问诊与备诊</text>
       <text x="416" y="74" font-size="12" font-weight="700" fill="#0f172a">五智能体协同（Node BFF）</text>
       <text x="416" y="95" font-size="11.5" fill="#475569">• Supervisor 路由 + Triage 追问 Chip</text>
-      <text x="416" y="114" font-size="11.5" fill="#475569">• RAG（45 条 + RRF + 二阶重排）</text>
+      <text x="416" y="114" font-size="11.5" fill="#475569">• RAG（45 条 + 同义扩展 + 二阶重排）</text>
       <text x="416" y="133" font-size="11.5" fill="#475569">• 逐句接地 + 闭环重试 Reviewer</text>
       <text x="416" y="160" font-size="12" font-weight="700" fill="#0f172a">生成式 UI 7 类卡片输出</text>
       <text x="416" y="180" font-size="11.5" fill="#475569">• 科室推荐 + 理由 + 就诊准备清单</text>
