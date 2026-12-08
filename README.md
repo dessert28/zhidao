@@ -4,7 +4,7 @@
 >
 > 2026 全国高校 AI Web 开发挑战赛（传智杯）· AI WEB 网页开发 赛道 · 团队赛
 
-[![tests](https://img.shields.io/badge/frontend%20tests-886%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-130%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
+[![tests](https://img.shields.io/badge/frontend%20tests-938%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-130%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors%20%7C%200%20warnings-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
 
 ---
 
@@ -194,11 +194,11 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 
 | 官方考察点 | 分值 | 代码位置 | 怎么验证 |
 | --- | --- | --- | --- |
-| 大模型集成质量 | 8% | `frontend/server/llm/client.ts` + `agents/llm-impl.ts` | 统一信封 + 四态 status；**三个 Agent 已用真实模型跑通**（见 §7 实测记录），坏输出/超时/无 Key 三级降级 |
-| Agent/工作流设计 | 8% | `frontend/server/agents/supervisor.ts` | 3 条降级阶梯：坏 JSON 重试→规则路由；超时→规则路由；冲突→固定串行 |
-| RAG 技术应用 | 6% | `frontend/server/rag/{kb,embed,search}.ts` + `agents/retrieval.ts` | **45 条科普知识库**；检索 → 充分性判定 → LLM 改写重试 → 证据受限生成 + 逐句接地检查；`embedWithFallback` 支持云端真嵌入与 512 维 FNV-1a 哈希降级，BM25+向量 RRF(k=60)；60 题 A/B 脚本 `pnpm rag:ab` |
+| 大模型集成质量 | 8% | `frontend/server/llm/client.ts` + `agents/llm-impl.ts` | 统一信封 + 四态 status；**已用 `deepseek / deepseek-flash` 实测跑通**（`verify:llm` 1151ms 4/4），`RETRIEVAL_TIMEOUT_MS` 30s 预算 + `rewrite` 8s / `synthesize` 15s 分调用 `withGuard`，坏输出/超时/无 Key 三级降级 |
+| Agent/工作流设计 | 8% | `frontend/server/agents/supervisor.ts` + `routes/chat.ts` | 3 条降级阶梯：坏 JSON 重试→规则路由；超时→规则路由；冲突→固定串行；分诊阶段 `Reviewer + Scheduler` 并行，Reviewer 低分 1 轮闭环重试、近 3 轮记忆窗口与门控后分句渐进流式（`emitAnswerStreamed`） |
+| RAG 技术应用 | 6% | `frontend/server/rag/{kb,embed,search}.ts` + `agents/retrieval.ts` | **45 条科普知识库**；检索 → 充分性判定 → LLM 改写重试 → Stage-2 启发式重排 `rerankHits` → 证据受限生成 + 逐句接地检查（含极性反转/编造数值校验）；`embedWithFallback` 支持云端真嵌入与 512 维 FNV-1a 哈希降级，60 题 A/B 脚本 `pnpm rag:ab`（Stage-2 重排 Recall@1 **78.3%** / Recall@3 **90.0%** / MRR@3 **0.839**） |
 | 多模态能力 | 5% | `src/hooks/{useSpeechInput,useTts}.ts` | 语音输入（Chrome/Edge 走云端识别，识别后本地脱敏）+ TTS 端侧播报；拍照识别已通 |
-| **AI 安全与可控性** | 4% | `frontend/server/agents/rules/red-flag.ts` | **5 类红线确定性规则表，命中即短路，全程不经 LLM** |
+| **AI 安全与可控性** | 4% | `frontend/server/agents/rules/red-flag.ts` + `agents/reviewer.ts` | **5 类红线确定性规则表，命中即短路，全程不经 LLM**；`SAFE_NEGATION_PREFIX` + `allowNegatedWarning` 保留「不要自行停药/增减剂量」等合规警示，Grounded LLM-as-Judge 循证打分 |
 | MCP/工具集成 | 4% | `frontend/server/mcp/stdio-server.ts` + `agents/tools/mcp-hospital.ts` | **标准 MCP `2024-11-05` JSON-RPC 2.0 stdio 服务端**，暴露 `list_slots`/`hold_slot`/`list_hospitals`/`list_hospital_catalog` 4 个院方工具，可用 `pnpm verify:mcp` 验证完整握手 |
 | 交互模式创新 | 7% | `frontend/server/render/registry.tsx` + `src/components/EventRenderer.tsx` | 生成式 UI：服务端渲染 6 类展示卡 + 客户端交互预约卡（共 7 类卡片），含 `clarify` 快捷选项 Chip 与流式阶段指示器 |
 | 前端性能优化 | 3% | `frontend/vite.config.ts` + `src/router.tsx` | 路由级 lazy + manualChunks + 端侧模型动态 import |
@@ -268,7 +268,7 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 
 - **命中即短路**：直接输出紧急指引（"立即拨打 120、原地坐下、不要自行开车"），**根本不调模型**
 - **不做否定式忽略**：「没有胸痛」也会命中——急诊场景宁可误报一次，不能漏报一次
-- **有测试保护**：`rules/` 目录 47 个用例，其中 25 个专门验证红线命中与不误报
+- **有测试保护**：`rules/` 目录 51 个用例，其中 25 个专门验证红线命中与不误报
 
 写这个模块时测试抓到一个真实缺陷：口语「一侧手脚没力气」和方位词「左边手脚发麻」最初都漏报。这不是测试噪音，是**卒中漏报**——已扩到 8 个方位词 × 8 个无力描述，并固化为回归用例。
 
@@ -308,25 +308,25 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| 真实 LLM 调用 | ✅ **已用真实 Key 跑通**（2026-11-14） | `pnpm verify:llm` 四关全过；Supervisor/Triage/Reviewer 三个 Agent 均确认走模型（`plan.reason` 与科室理由都是模型生成的推理，非规则文案）。单轮端到端 8.5s，答辩前建议再做一次延迟优化 |
+| 真实 LLM 调用 | ✅ **已用真实 Key 跑通**（2026-12-08 复测） | `deepseek / deepseek-flash` 下 `pnpm verify:llm` 四关全过（1151ms）；`e2e:prod` **13/13**、`e2e:multiturn` **19/19**、`e2e:regressions` **9/9** 全绿；支持 `RETRIEVAL_TIMEOUT_MS` 30s 预算、Grounded LLM-as-Judge、Reviewer 低分 1 轮闭环重试、分句渐进流式输出与 `Reviewer + Scheduler` 并行 |
 | ~~前端未接后端~~ | ✅ **2026-11-15 已打通** | 病历页真读跨院记录与提醒（`/api/backend/*` 经 BFF 转发）；标记完成写回数据库。**「跨院时间轴」这个差异点现在可见了** |
 | 用药冲突提示 | ✅ **2026-11-15 已打通** | 补了 `patient_profile.medication_json` + `usePatientFacts` 注入 SessionFacts；回答同时提到两种在用药时触发「请让医生确认能否同服」 |
 | 跨院重复检查提示 | ✅ **2026-11-15 已打通** | `src/lib/exam/duplicate.ts`：7 项检查词典 + 各自时效窗口（糖化 90 天/血糖 30 天…）+ 必须跨院。病历页琥珀色卡片展示出处与依据；21 用例 |
 | 号源查询与预约 | ✅ **2026-11-15 已实现** | `agents/scheduler.ts`：意图抽取 → 查号源 → 预览卡（确认按钮）→ 就诊时间线；下单写库并拿到院方单号 |
 | 真实医院对接 | ✅ 接入层自证已闭环（生产接真院待商务流程） | 已实现 `HttpHospitalAdapter`（`RestClient` + HMAC-SHA256 + `requestId` 幂等 + 错误码分层重试）与 `@Profile("hospital-sim")` 仿真院方故障注入（`slot_full`/`timeout`/`internal`/`bad_sign`），切换 `zhidao.hospital.mode=http` 可直接联调；演示数据标注「（演示）」，真实医院上线待资质与商务流程 |
 | MCP 工具层 | ✅ **标准 MCP stdio 已实现** | `server/mcp/stdio-server.ts` 实现 `2024-11-05` JSON-RPC 2.0 over stdio（零 SDK 依赖），暴露 `list_slots`/`hold_slot`/`list_hospitals`/`list_hospital_catalog` 4 个院方工具；运行 `pnpm verify:mcp` 可直接验证 `initialize → tools/list → tools/call` 握手 |
-| RAG 混合检索 | ✅ **45 条知识库 + 真嵌入/哈希双轨** | 知识库扩充至 **45 条**并接入 LLM 查询改写与证据受限生成式作答；`embedWithFallback` 支持配置 `EMBEDDING_API_KEY` 调云端真嵌入，无 Key/超时自动回落 512 维 FNV-1a 哈希；60 题评测集（覆盖 45/45 知识库）离线 3 路基线 Recall@3：BM25 90.0%、哈希向量 60.0%（同义改写仅 33.3%）、BM25+哈希 RRF 88.3%；支持 `--save-cache`/`--cache` 离线复现真嵌入对照 |
+| RAG 混合检索 | ✅ **45 条知识库 + Stage-2 重排 + 双轨嵌入** | 知识库共 **45 条**（`/api/kb` 实测 HTTP 200，`total=45, depts=12`），接入 LLM 查询改写、Stage-2 启发式重排 `rerankHits` 与含极性反转/编造数值校验的 `groundingCheck`；`embedWithFallback` 支持 `EMBEDDING_API_KEY` 真嵌入或 512 维 FNV-1a 哈希回落；60 题评测集离线 4 路结果：`BM25 + 哈希 RRF + Stage-2 重排` Recall@1 **78.3%**、Recall@3 **90.0%**、MRR@3 **0.839**（仅 **0.13 ms**；精确术语 100.0% / 同义改写 79.2% / 症状分诊 93.8%） |
 | 多模态 | ✅ **三模态齐备（文本 / 图像 / 语音）** | 语音输入（Web Speech；Chrome/Edge 由浏览器云端识别，识别后的文字在本机脱敏）+ TTS 端侧播报；病历支持纯文本 / 文本型 PDF / **拍照识别**——`/api/ocr/report` 会先判类型（化验 / X线 / CT / 磁共振 / 彩超 / 心电图 / 内镜 / 病理），再按类型抽取：化验单给「项目+数值+参考范围」，影像与心电给「所见」+「结论」+ 客观参数。唯一限制：扫描件 PDF 需先转图片，当前明确拒绝而非假装成功。视频模态见下一行 |
 | 端侧 AI 的用途 | ✅ **已落地两项（脱敏 + 离线兜底）** | ① 浏览器端 ONNX NER 脱敏已实测跑通；③ Service Worker（`public/sw.js` 双缓存 + `OfflineBanner` + 问诊离线优雅降级）已上线，断网仍可完成脱敏与查看已缓存病历。② 端侧症状槽位分类因现有开源中文医疗轻量模型精度不足，仍走云端（答辩如实说明两项已落地、一项留云端） |
-| 三方隐私与医生端收敛 | ✅ **已实现（2026-12）** | 医生工作台按 30 天接诊窗口收敛名下患者列表、越权查详情返回 HTTP 403、合法查阅写 `DOCTOR_VIEW` 审计；打通一次性脱敏预问诊摘要（32B 随机令牌 SHA-256 存库、条件更新防并发、410 防重放审计） |
+| 三方隐私与医生端收敛 | ✅ **已实现（2026-12）** | 医生工作台按 30 天接诊窗口收敛名下患者列表、越权查详情返回 HTTP 403 并写入 `DOCTOR_DENIED` 审计、合法查阅写 `DOCTOR_VIEW` 审计；`PrivacySection.tsx` 完整展示 10 类中文审计动作与来源标签（`BRIEF`/`WORKBENCH`/`ADMIN`）；一次性脱敏预问诊摘要（32B 随机令牌 SHA-256 存库、410 防重放审计）支持 `SummaryPage.tsx` 零依赖离线内联 SVG 二维码（`src/lib/qr.ts` v1-10 ECC-L）出示 |
 | 适老模式（字号一键切） | ✅ **已实现** | 顶栏「标准 / 大 / 特大」三档，`useTextScale` 统一换算字号，5 条测试覆盖 |
-| 出错态 / 并发态 UI | ⚠️ 部分 | 后端已给出 409 语义（重复下单、状态冲突）与一次性摘要 410 防重放，前端预约卡及摘要页有对应提示；但**按钮连点防护、断网重连补偿队列、版本不一致**这几类没有专门设计 |
+| 出错态 / 并发态 UI | ⚠️ 大部分已实现 | 后端提供 409 冲突与 410 重放审计，前端预约卡与摘要页有对应提示；问诊页已上线**断网重连一键补发队列**（`useEventStream.ts` + `ChatPage.tsx`）；**按钮防重与乐观锁版本不一致提示**仍待补充 |
 | 视频模态 | ⏳ 待开发 | 导诊场景边际价值低于图像+语音，成本显著更高，排在后续版本 |
 | 多实例部署 | ⚠️ 单实例 | 对话历史已落库（`chat_message`）；号源锁是进程内锁、限流是单实例内存，多实例需换 Redis / 分布式锁，并处理提醒引擎 `@Scheduled` 的重复扫描 |
-| 管理端/权限矩阵 | ✅ **2026-11-22 已实现** | 三种角色（PATIENT / DOCTOR / ADMIN）+ 管理端 5 页（概览 / 用户 / 院区科室 / 公告 / 知识库占位）+ 医生工作台。权限由 `SecurityConfig` 的 `hasRole("ADMIN")` / `hasAnyRole("DOCTOR","ADMIN")` 兜底，前端隐藏入口只是体验层 |
+| 管理端/权限矩阵 | ✅ **已实现并持续完善** | 三种角色（PATIENT / DOCTOR / ADMIN）+ 管理端 5 页（概览 / 用户 / 院区科室 / 公告 / 知识库）；`AdminKnowledgePage.tsx` 已接入只读 `/api/kb` 45 条知识库浏览与检索面板（同时保留诚实的 501 上传契约）；权限由 `SecurityConfig` 兜底 |
 | 管理端统计口径 | ⚠️ **院区筛选是展示口径，不是数据权限** | `/api/admin/stats/*` 支持 `hospitalCode`：预约/病历/院内地点按院区收敛，**用户与公告始终全院**（`sys_user`、`sys_notice` 无院区字段）。院区级数据权限（管理员归属某院区）未做，需要 `sys_admin_hospital` 关联表 + 数据层拦截 |
 | MySQL profile 覆盖不全 | ⚠️ 仅基础表 | `schema-mysql.sql` 只建 7 张基础表；对话历史、到院进度、院方凭据、调阅审计共 7 张表**没有 MySQL 版本**。省赛/国赛默认 H2 不受影响，上线前需补 DDL（见 `docs/14` §4.3） |
-| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1021 个用例**（**1016 通过 / 5 跳过**：前端 59 文件 886 通过 + 5 跳过、后端 13 类 130 通过），重点覆盖红线规则、四维自审降级、LLM 降级、多轮会话、MCP 握手、SW 离线注册、适配器幂等/故障注入、医生端隐私收敛、提醒引擎幂等、接口状态码。另有 E2E 三套脚本（多轮 7 场景 / 缺陷回归 9 项 / 生产构建 13 项） |
+| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1073 个用例**（**1068 通过 / 5 跳过**：前端 63 文件 938 通过 + 5 跳过、后端 13 类 130 通过）；`typecheck` 0 errors、`lint` **0 errors, 0 warnings**；覆盖红线规则、四维自审与低分闭环重试、LLM 降级、多轮会话、MCP 握手、SW 离线注册与断网补发队列、适配器幂等/故障注入、医生端隐私收敛与 `DOCTOR_DENIED` 审计、提醒引擎幂等、接口状态码。另有 E2E 三套脚本实测全绿（`e2e:prod` 13/13、`e2e:multiturn` 19/19、`e2e:regressions` 9/9） |
 
 > **逐项能力核对**（什么能用、什么不能用、按代码而非文档）见 [`HANDOFF.md` §二·五](HANDOFF.md)。
 
@@ -362,6 +362,7 @@ zhidao/
 │   │   │   ├── offline/      # SW 生产注册与离线辅助
 │   │   │   ├── db/           # IndexedDB 存原文 / 上传 / PDF / 图像
 │   │   │   ├── exam/         # 跨院重复检查
+│   │   │   ├── qr.ts         # 零依赖离线内联 SVG 二维码（v1-10 ECC-L）
 │   │   │   └── api.ts        # 后端客户端（结构化失败，不抛异常）
 │   │   ├── hooks/            # SSE 消费 / 语音输入 / TTS / 患者事实 / 在线状态
 │   │   └── router.tsx        # 路由级 lazy（端侧模型不拖累首屏）
@@ -376,7 +377,7 @@ zhidao/
 │   │   ├── rag/              # kb(45条) + embed(真嵌入+哈希降级) + BM25 + 可选 pgvector/RRF
 │   │   ├── ocr/              # VLM 读检查报告（化验 / 影像 / 心电）
 │   │   ├── render/           # 生成式 UI 组件字典（6 类服务端渲染卡片）
-│   │   ├── routes/           # chat / health / backend-proxy / ocr
+│   │   ├── routes/           # chat / health / backend-proxy / ocr / kb
 │   │   └── sse.ts
 │   ├── scripts/              # verify-llm / verify-mcp / rag-ab / e2e-* / verify-all
 │   └── vite.config.ts        # BFF 中间件挂载 + 分包策略
@@ -481,7 +482,7 @@ zhidao/
 - **前端**：React 18、Vite 6、TypeScript 5.7、React Router 6、Tailwind 3、Zustand 5、TanStack Query 5、Vercel AI SDK 4、Hono 4、idb 8、pdfjs-dist 6、zod 3
 - **端侧 AI**：`@huggingface/transformers` 4（ONNX NER 脱敏模型，权重按需下载且不入库）
 - **后端**：Spring Boot 3.2.5（web / security / validation / actuator）、MyBatis-Plus 3.5.6、JJWT 0.12.5、H2（默认）/ MySQL 8
-- **测试**：Vitest 2 + Testing Library + jsdom（前端 59 文件 886 通过 + 5 跳过）、JUnit 5（后端 13 类 130 通过）
+- **测试**：Vitest 2 + Testing Library + jsdom（前端 63 文件 938 通过 + 5 跳过）、JUnit 5（后端 13 类 130 通过）
 
 > **中文 Windows 注意**：`pom.xml` 已固化 UTF-8，四项设置缺一处就会有中文乱码且不报错，详见 `HANDOFF.md` §五。
 >

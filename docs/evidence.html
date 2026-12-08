@@ -136,7 +136,7 @@
     <p>2026 第九届传智杯 · AI WEB 网页开发挑战赛（B 组）｜把一次就诊拆成「去之前 — 在院内 — 回家后」三段，原文不出设备、契约驱动五智能体协同</p>
     <div class="kpi-row">
       <div class="kpi"><strong>100% 权重对齐</strong><span>6 大维度 · 19 项官方细则逐一落位</span></div>
-      <div class="kpi"><strong>1016 通过 / 5 跳过</strong><span>前端 Vitest 886 + 后端 JUnit 130 全绿</span></div>
+      <div class="kpi"><strong>1068 通过 / 5 跳过</strong><span>前端 Vitest 938 + 后端 JUnit 130 全绿</span></div>
       <div class="kpi"><strong>零 Key 可演示</strong><span>无密钥自动降级规则路由 + 本地哈希向量</span></div>
       <div class="kpi"><strong>file:// 零依赖直开</strong><span>无任何外链 CSS / JS / 字体 / CDN</span></div>
     </div>
@@ -149,10 +149,10 @@
       <span class="tag">高校教师 · 学术严谨与可解释性</span>
       <h3>关注：RAG 接地、安全规则、实验对照与隐私</h3>
       <ul>
-        <li>45 条合规科普知识库 + 逐句 bigram 接地检查（<code>retrieval.ts</code>）</li>
-        <li>60 题（45/45 覆盖）× 5 路 RAG A/B 脚本对比 Recall@1/3 &amp; MRR（<code>rag-ab.ts</code>）</li>
-        <li>5 类红线不经 LLM 短路 + 规则优先于分数的 Reviewer（<code>red-flag.ts</code> / <code>reviewer.ts</code>）</li>
-        <li>三方隐私模型：原文不出设备 + 医生端 403 越权拦截与审计（<code>DoctorBriefService</code>）</li>
+        <li>45 条合规科普知识库 + Stage-2 重排 + 含极性反转/编造数值校验的逐句接地检查（<code>retrieval.ts</code>）</li>
+        <li>60 题（45/45 覆盖）× 7 路 RAG A/B 脚本对比 Recall@1/3 &amp; MRR（<code>rag-ab.ts</code>，Stage-2 达 78.3% / 90.0%）</li>
+        <li>5 类红线不经 LLM 短路 + <code>SAFE_NEGATION_PREFIX</code> 防误杀 + Grounded 循证 Reviewer（<code>red-flag.ts</code> / <code>reviewer.ts</code>）</li>
+        <li>三方隐私模型：原文不出设备 + 医生端 403 越权拦截 <code>DOCTOR_DENIED</code> 审计（<code>DoctorPatientService</code>）</li>
       </ul>
     </div>
     <div class="jcard" data-role="enterprise" onclick="filterByRole('enterprise', this)">
@@ -169,10 +169,10 @@
       <span class="tag">AI 行业从业者 · Agent / MCP / 端侧与 GenUI</span>
       <h3>关注：多智能体、MCP 协议、生成式 UI 与端侧推理</h3>
       <ul>
-        <li>五智能体自研状态机 + 三级降级阶梯 + 连续低分熔断（<code>supervisor.ts</code>）</li>
+        <li>五智能体自研状态机 + <code>Reviewer + Scheduler</code> 并行 + 低分 1 轮闭环重试 + 分句渐进流式（<code>chat.ts</code>）</li>
         <li>生成式 UI 组件字典：7 类展示/交互卡片 + <code>clarify</code> 快捷 Chip + 流式阶段指示</li>
         <li>标准 MCP <code>2024-11-05</code> JSON-RPC 2.0 stdio 服务端与握手脚本（<code>stdio-server.ts</code>）</li>
-        <li>浏览器端 ONNX NER 脱敏 + 云端真嵌入/哈希自动降级（<code>ner.ts</code> / <code>embed.ts</code>）</li>
+        <li>浏览器端 ONNX NER 脱敏 + 云端真嵌入/哈希自动降级 + <code>rerankHits</code> 重排（<code>ner.ts</code> / <code>embed.ts</code>）</li>
       </ul>
     </div>
   </section>
@@ -208,19 +208,19 @@
           <td><strong>1. 大模型集成质量</strong></td><td class="wt">8%</td>
           <td>选型合理、Prompt 精巧、输出稳定可控</td>
           <td><code>frontend/server/llm/client.ts</code><br/><code>frontend/server/agents/llm-impl.ts</code></td>
-          <td>Vercel AI SDK（<code>generateObject</code>/<code>generateText</code>）统一出口，支持 DeepSeek / OpenAI / Qwen / Moonshot / Ollama 五家 OpenAI 兼容协议；12s 单次硬超时，坏输出/无 Key 自动返回 <code>null</code> 并走规则路径。</td>
+          <td>Vercel AI SDK（<code>generateObject</code>/<code>generateText</code>）统一出口，支持 DeepSeek / OpenAI / Qwen / Moonshot / Ollama 五家 OpenAI 兼容协议；已用 <code>deepseek / deepseek-flash</code> 实测跑通（<code>verify:llm</code> 1151ms 4/4），<code>RETRIEVAL_TIMEOUT_MS</code> 30s 预算 + <code>rewrite</code> 8s / <code>synthesize</code> 15s 分调用 <code>withGuard</code>，坏输出/无 Key 自动返回 <code>null</code> 并走规则路径。</td>
         </tr>
         <tr data-dim="ai" data-roles="ai teacher">
           <td><strong>2. Agent/工作流设计</strong></td><td class="wt">8%</td>
           <td>规划、工具调用、自主决策与复杂工作流</td>
           <td><code>frontend/server/agents/supervisor.ts</code><br/><code>frontend/server/agents/triage.ts</code><br/><code>frontend/server/agents/scheduler.ts</code><br/><code>frontend/server/routes/chat.ts</code></td>
-          <td>自研五智能体状态机（Supervisor → Triage / Retrieval / Scheduler → Reviewer）：<code>routeByRules</code> 与 LLM 计划校验双轨、30s 预算、<code>MAX_CLARIFY_ROUNDS=3</code> 追问上限、置信度 &lt; 0.5 给 Top3 科室不硬猜、调度只预览不替人下单。</td>
+          <td>自研五智能体状态机（Supervisor → Triage / Retrieval / Scheduler → Reviewer）：<code>routeByRules</code> 与 LLM 计划校验双轨、分诊阶段 <code>Reviewer + Scheduler</code> 并行、Reviewer 低分 1 轮闭环重试、<code>memory.window</code>（近 3 轮/6 条脱敏记忆，切换话题清空）与门控后分句渐进流式（<code>emitAnswerStreamed</code>）、<code>MAX_CLARIFY_ROUNDS=3</code> 追问上限、调度只预览不替人下单。</td>
         </tr>
         <tr data-dim="ai" data-roles="teacher ai">
           <td><strong>3. RAG 技术应用</strong></td><td class="wt">6%</td>
           <td>RAG 架构、检索策略合理、生成质量显著提升</td>
           <td><code>frontend/server/rag/kb.ts</code><br/><code>frontend/server/rag/embed.ts</code><br/><code>frontend/server/rag/search.ts</code><br/><code>frontend/server/agents/retrieval.ts</code></td>
-          <td><strong>45 条合规科普知识库</strong>（<code>kb-001..kb-045</code>）；<code>embedWithFallback</code> 接入云端真嵌入并在无 Key/超时自动回落 512 维 FNV-1a 哈希；BM25+向量 RRF(k=60)；证据不足（&lt;2 篇或最高分 &lt;0.75）触发 <code>rewriteQueryViaLlm</code>（最多 2 轮）；<code>synthesizeRagAnswerViaLlm</code> 经 <code>groundingCheck</code> 逐句核验后不足则回落抽取式。</td>
+          <td><strong>45 条合规科普知识库</strong>（<code>kb-001..kb-045</code>）；<code>embedWithFallback</code> 接入云端真嵌入并在无 Key/超时自动回落 512 维 FNV-1a 哈希；BM25+向量 RRF(k=60) + Stage-2 启发式重排 <code>rerankHits</code>（Recall@1 78.3% / Recall@3 90.0% / MRR@3 0.839，仅 0.13ms）；<code>groundingCheck</code> 含极性反转与编造数值校验，不足则回落抽取式。</td>
         </tr>
         <tr data-dim="ai" data-roles="ai">
           <td><strong>4. 多模态能力</strong></td><td class="wt">5%</td>
@@ -232,7 +232,7 @@
           <td><strong>5. AI 安全与可控性</strong></td><td class="wt">4%</td>
           <td>输出安全、可解释、内容过滤与兜底</td>
           <td><code>frontend/server/agents/rules/red-flag.ts</code><br/><code>frontend/server/agents/reviewer.ts</code><br/><code>frontend/server/agents/rules/injection.ts</code></td>
-          <td><strong>5 类红线</strong>（胸痛/卒中/呼吸困难/意识改变/大出血）确定性正则前置短路，<strong>全程不经 LLM</strong>；Reviewer 坚持「<strong>规则优先于分数</strong>」，<code>applySafetyRules</code> 硬改写/拦截诊断、开药、剂量、停换药，四维评分取规则与 judge 更低值，连续低分 3 次熔断，附过敏/用药冲突交叉检查与强制免责声明。</td>
+          <td><strong>5 类红线</strong>（胸痛/卒中/呼吸困难/意识改变/大出血）确定性正则前置短路，<strong>全程不经 LLM</strong>；Reviewer 坚持「<strong>规则优先于分数</strong>」，<code>SAFE_NEGATION_PREFIX</code> + <code>allowNegatedWarning</code> 保留「不要自行停药/增减剂量」等合规警示同时拦截真实停换药/混合不安全句；<code>judgeViaLlm</code> 升级为传入 <code>userQuery</code> 与至多 5 条证据的 Grounded LLM-as-Judge，低分触发 1 轮自纠重试，<code>lowScoreStreak</code> 连续 3 次熔断。</td>
         </tr>
         <tr data-dim="ai" data-roles="ai enterprise">
           <td><strong>6. MCP/工具集成</strong></td><td class="wt">4%</td>
@@ -266,13 +266,13 @@
           <td><strong>10. 前端代码质量</strong></td><td class="wt">4%</td>
           <td>TS 规范、结构清晰、无明显 Bug</td>
           <td><code>frontend/tsconfig.json</code><br/><code>frontend/eslint.config.js</code><br/><code>frontend/src/types/events.ts</code></td>
-          <td>TypeScript <code>strict</code> 零报错、ESLint 0 errors；前后端共享 14 类 SSE 事件与信封契约；59 个 Vitest 测试文件 / 886 用例通过（另 5 条 pgvector 需库用例跳过）。</td>
+          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；63 个 Vitest 测试文件 / 938 用例通过（另 5 条 pgvector 需库用例跳过）。</td>
         </tr>
         <tr data-dim="eng" data-roles="enterprise">
           <td><strong>11. 组件化与架构设计</strong></td><td class="wt">3%</td>
           <td>组件划分合理、状态管理、模块解耦</td>
           <td><code>frontend/src/hooks/useEventStream.ts</code><br/><code>frontend/src/lib/offline/register-sw.ts</code><br/><code>frontend/src/components/OfflineBanner.tsx</code></td>
-          <td>Zustand（本地态）+ TanStack Query（服务端态）+ 手写 SSE Hook（保障非 token 结构化事件无损到达）；仅在生产环境注册 <code>/sw.js</code>，离线状态条与问诊短路互不耦合。</td>
+          <td>Zustand（本地态）+ TanStack Query（服务端态）+ 手写 SSE Hook（保障非 token 结构化事件无损到达，并支持断网重连一键补发队列）；仅在生产环境注册 <code>/sw.js</code>，离线状态条与问诊短路互不耦合。</td>
         </tr>
         <tr data-dim="eng" data-roles="enterprise">
           <td><strong>12. 前端性能优化</strong></td><td class="wt">3%</td>
@@ -299,14 +299,14 @@
         <tr data-dim="ux" data-roles="enterprise ai">
           <td><strong>15a. UI 设计与视觉表现</strong></td><td class="wt">4%</td>
           <td>界面美观、响应式与设计系统统一</td>
-          <td><code>frontend/src/pages/TodayPage.tsx</code><br/><code>frontend/src/pages/SummaryPage.tsx</code></td>
-          <td>医疗青蓝低干扰视觉系统，高饱和红色严格收敛至 <code>EmergencyCard</code>；内置「标准 / 大 / 特大」三档适老字号切换；「给医生的一页纸」支持打印与一键生成脱敏分享链接。</td>
+          <td><code>frontend/src/pages/TodayPage.tsx</code><br/><code>frontend/src/pages/SummaryPage.tsx</code><br/><code>frontend/src/lib/qr.ts</code></td>
+          <td>医疗青蓝低干扰视觉系统，高饱和红色严格收敛至 <code>EmergencyCard</code>；内置「标准 / 大 / 特大」三档适老字号切换；「给医生的一页纸」支持打印、脱敏分享链接及零依赖离线内联 SVG 二维码（<code>qr.ts</code> v1-10 ECC-L）；管理端补齐 <code>/api/kb</code> 45 条只读检索面板（保留 501 上传契约）。</td>
         </tr>
         <tr data-dim="ux" data-roles="ai enterprise">
           <td><strong>15b. 前端交互体验</strong></td><td class="wt">3%</td>
           <td>路由流畅、反馈及时、离线与状态优雅</td>
-          <td><code>frontend/src/components/EventRenderer.tsx</code><br/><code>frontend/src/components/OfflineBanner.tsx</code><br/><code>frontend/src/pages/DoctorBriefPage.tsx</code></td>
-          <td>追问卡片支持点选快捷 Chip（仅最新未忙轮次可点击）；断网显示 <code>role="status"</code> 离线横幅并平滑阻断云端请求；医生摘要页支持 StrictMode 防误消费与清晰的 404/410 失效态反馈。</td>
+          <td><code>frontend/src/components/EventRenderer.tsx</code><br/><code>frontend/src/components/OfflineBanner.tsx</code><br/><code>frontend/src/pages/ChatPage.tsx</code></td>
+          <td>追问卡片支持点选快捷 Chip（仅最新未忙轮次可点击）；断网显示 <code>role="status"</code> 离线横幅并支持重连后一键补发消息队列；医生摘要页支持 StrictMode 防误消费、离线二维码出示与清晰的 404/410 失效态反馈。</td>
         </tr>
         <tr data-dim="ux" data-roles="ai">
           <td><strong>15c. AI 交互体验</strong></td><td class="wt">3%</td>
@@ -319,8 +319,8 @@
         <tr data-dim="soc" data-roles="teacher enterprise">
           <td><strong>16a. 社会价值与隐私保护</strong></td><td class="wt">5%</td>
           <td>社会意义、公平包容与数据合规</td>
-          <td><code>backend/.../service/DoctorPatientService.java</code><br/><code>backend/.../service/DoctorBriefService.java</code><br/><code>backend/.../controller/PatientBriefShareController.java</code></td>
-          <td>严格落实《个人信息保护法》敏感信息规范：原文留本机 IndexedDB；医生工作台按 30 天接诊关系收敛列表、越权访问返回 HTTP 403 拦截，合法查阅写 <code>DOCTOR_VIEW</code> 审计；线上分享采用 32B 令牌 SHA-256 存库、条件更新一次性消费、410 重放审计。</td>
+          <td><code>backend/.../service/DoctorPatientService.java</code><br/><code>backend/.../service/DoctorBriefService.java</code><br/><code>frontend/src/components/PrivacySection.tsx</code></td>
+          <td>严格落实《个人信息保护法》敏感信息规范：原文留本机 IndexedDB；医生工作台按 30 天接诊关系收敛列表、越权访问返回 HTTP 403 并写入 <code>DOCTOR_DENIED</code> 审计，合法查阅写 <code>DOCTOR_VIEW</code> 审计；<code>PrivacySection.tsx</code> 完整展示 10 类中文审计动作与来源标签（<code>BRIEF</code>/<code>WORKBENCH</code>/<code>ADMIN</code>）；线上分享采用 32B 令牌 SHA-256 存库、410 防重放审计。</td>
         </tr>
         <tr data-dim="soc" data-roles="enterprise">
           <td><strong>16b. 商业潜力与可持续性</strong></td><td class="wt">5%</td>
@@ -336,20 +336,21 @@
   <p class="sub">全部验证均有对应源码脚本与断言保护，评审可离线查看结构化报文或现场复跑。</p>
   <div class="grid2">
     <div class="card">
-      <h3>1. 大模型连通与红线短路（<code>pnpm verify:llm</code>）<span class="badge ok">4 关自检</span></h3>
-      <p style="margin:0;font-size:12.5px;color:var(--muted)">逐级排查「配置缺失 / 鉴权失败 / 网络不可达 / Schema 违规」，第 4 关强制断言急症红线绕过模型直接短路：</p>
+      <h3>1. 大模型连通与红线短路（<code>pnpm verify:llm</code>）<span class="badge ok">4/4 通过 · 1151ms</span></h3>
+      <p style="margin:0;font-size:12.5px;color:var(--muted)"><code>deepseek / deepseek-flash</code> 实测四关全过（配置读取、连通性、结构化输出、<code>chest_pain</code> 红线在 LLM 之前短路）：</p>
       <pre>• 胸痛红线实测 SSE：「我爸突然胸口疼得厉害，还出冷汗」
   → event: emergency → speech → done（无 plan 事件，证明未调 LLM）
 • 分诊闭环实测 SSE：「肚子疼三天了，是胀痛」
-  → event: plan → department_card → token → review_trace → caveat → done</pre>
+  → event: plan → department_card → token（分句流式）→ review_trace → caveat → done</pre>
     </div>
     <div class="card">
-      <h3>2. RAG 5 路策略 A/B 对比（<code>pnpm rag:ab</code>）<span class="badge">60 题（45/45 覆盖）</span></h3>
-      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖精确术语(20) / 同义口语改写(24) / 症状分诊(16)，以下为实测离线 3 路基线数据：</p>
-      <pre>• BM25 单路            Recall@1 75.0% · Recall@3 90.0% · MRR@3 0.817 · 0.09ms（同义 79.2%）
-• 哈希向量单路(512维)  Recall@1 46.7% · Recall@3 60.0% · MRR@3 0.525 · 0.03ms（同义 33.3%）
-• BM25 + 哈希 RRF(k=60) Recall@1 66.7% · Recall@3 88.3% · MRR@3 0.758 · 0.07ms（同义 79.2%）
-• 真嵌入单路 / BM25+真嵌入：待配 EMBEDDING_API_KEY 一键补跑并 --save-cache 离线复现</pre>
+      <h3>2. RAG 7 路策略 A/B 对比（<code>pnpm rag:ab</code>）<span class="badge">60 题（45/45 覆盖）</span></h3>
+      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖精确术语(20) / 同义口语改写(24) / 症状分诊(16)，实测离线 4 路结果（3 路云端真嵌入未设 Key 规范跳过）：</p>
+      <pre>• BM25 单路                  Recall@1 75.0% · Recall@3 90.0% · MRR@3 0.817 · 0.09ms
+• 哈希向量单路(512维)        Recall@1 46.7% · Recall@3 60.0% · MRR@3 0.525 · 0.03ms
+• BM25 + 哈希 RRF(k=60)      Recall@1 66.7% · Recall@3 88.3% · MRR@3 0.758 · 0.06ms
+• BM25 + 哈希 RRF + Stage-2  Recall@1 78.3% · Recall@3 90.0% · MRR@3 0.839 · 0.13ms
+  （分类 R@3：精确术语 100.0% / 同义改写 79.2% / 症状分诊 93.8%）</pre>
     </div>
     <div class="card">
       <h3>3. 标准 MCP 握手实测（<code>pnpm verify:mcp</code>）<span class="badge ok">2024-11-05</span></h3>
@@ -357,15 +358,14 @@
       <pre>① initialize → protocolVersion: "2024-11-05", serverInfo: zhidao-hospital-mcp
 ② notifications/initialized（通知无响应）
 ③ tools/list → [list_slots, hold_slot, list_hospitals, list_hospital_catalog]
-④ tools/call (list_hospitals) → content[0].text JSON（后端未起时返回 isError:true）</pre>
+④ tools/call (list_hospitals) → content[0].text JSON；另 /api/kb 实测 HTTP 200（45 条/12 科）</pre>
     </div>
     <div class="card">
-      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">前后端全绿</span></h3>
-      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖规则、状态机、MCP、离线缓存、适配器故障注入与医生端隐私收敛：</p>
-      <pre>• 前端 Vitest：59 个测试文件，886 用例通过（另 5 条 pgvector 需库用例跳过）
-• 后端 JUnit 5：13 个测试类，130 用例通过（含 HttpHospitalAdapterTest 幂等/故障注入
-  与 DoctorBriefAndPrivacyTest 一次性消费 / 410 重放审计 / 403 越权拦截）
-• 三套 E2E：e2e:multiturn（7 场景）/ e2e:regressions（线上回归）/ e2e:prod（生产包）</pre>
+      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">1068 通过 · 前后端全绿</span></h3>
+      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖规则、自审闭环重试、MCP、离线补发队列、适配器故障注入与医生端 403 审计：</p>
+      <pre>• 前端 Vitest：63 个测试文件，938 通过 | 5 跳过（共 943 用例；tsc 0 errors，lint 0 errors 0 warnings）
+• 后端 JUnit 5：13 个测试类，130 通过（含 HttpHospitalAdapterTest 与 DoctorBriefAndPrivacyTest DOCTOR_DENIED 审计）
+• 真模型 E2E 全绿：e2e:prod 13/13（PORT 5199）· e2e:multiturn 19/19（PORT 5198）· e2e:regressions 9/9</pre>
     </div>
   </div>
 
@@ -443,8 +443,8 @@ cd backend && mvn -B test</pre>
       <text x="508" y="37" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">① 去之前 · 预问诊与备诊</text>
       <text x="416" y="74" font-size="12" font-weight="700" fill="#0f172a">五智能体协同（Node BFF）</text>
       <text x="416" y="95" font-size="11.5" fill="#475569">• Supervisor 路由 + Triage 追问 Chip</text>
-      <text x="416" y="114" font-size="11.5" fill="#475569">• RAG（45 条知识库 + 双路 RRF）</text>
-      <text x="416" y="133" font-size="11.5" fill="#475569">• 逐句接地检查 + 规则前置 Reviewer</text>
+      <text x="416" y="114" font-size="11.5" fill="#475569">• RAG（45 条 + RRF + 二阶重排）</text>
+      <text x="416" y="133" font-size="11.5" fill="#475569">• 逐句接地 + 闭环重试 Reviewer</text>
       <text x="416" y="160" font-size="12" font-weight="700" fill="#0f172a">生成式 UI 7 类卡片输出</text>
       <text x="416" y="180" font-size="11.5" fill="#475569">• 科室推荐 + 理由 + 就诊准备清单</text>
       <text x="416" y="199" font-size="11.5" fill="#475569">• ReviewTrace 四维质检 + 免责卡</text>
@@ -470,8 +470,8 @@ cd backend && mvn -B test</pre>
       <text x="872" y="114" font-size="11.5" fill="#475569">• 用药冲突「只提示不判断」</text>
       <text x="872" y="133" font-size="11.5" fill="#475569">• ReminderEngine 幂等复查提醒</text>
       <text x="872" y="160" font-size="12" font-weight="700" fill="#0f172a">医生端收敛与一次性摘要</text>
-      <text x="872" y="180" font-size="11.5" fill="#475569">• 30 天接诊收敛 + 403 越权拦截</text>
-      <text x="872" y="199" font-size="11.5" fill="#475569">• 32B 一次性脱敏链接（410 防重放）</text>
+      <text x="872" y="180" font-size="11.5" fill="#475569">• 30 天接诊 + 403 DOCTOR_DENIED 审计</text>
+      <text x="872" y="199" font-size="11.5" fill="#475569">• 32B 一次性链接 + 离线 SVG 二维码</text>
       <text x="872" y="232" font-size="11.5" fill="#0f172a">→ 产出：全生命周期闭环可控可审计</text>
 
       <line x1="330" y1="175" x2="398" y2="175" stroke="#0f766e" stroke-width="2" marker-end="url(#arr)" />

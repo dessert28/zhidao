@@ -17,8 +17,8 @@
 
   <Box style={{ flexDirection: 'row', gap: 54, marginTop: 34 }}>
     <Box style={{ width: 400, flexDirection: 'column', paddingTop: 4 }}>
-      <Text style={{ fontSize: 132, fontWeight: 700, color: '#0E3B3A', lineHeight: 0.95, letterSpacing: -2 }}>1021</Text>
-      <Text style={{ fontSize: 15, color: '#6B6459', marginTop: 6 }}>条自动化用例 · 前端 886 + 后端 130（5 跳过）</Text>
+      <Text style={{ fontSize: 132, fontWeight: 700, color: '#0E3B3A', lineHeight: 0.95, letterSpacing: -2 }}>1068</Text>
+      <Text style={{ fontSize: 15, color: '#6B6459', marginTop: 6 }}>条自动化用例通过 · 前端 938 + 后端 130（5 跳过）</Text>
       <Box style={{ width: 360, height: 1, background: 'rgba(20,17,15,0.12)', marginTop: 26 }} />
       <Box style={{ flexDirection: 'row', gap: 30, marginTop: 22 }}>
         <Box>
@@ -57,7 +57,7 @@
         <Box style={{ flexDirection: 'row', gap: 16, paddingBottom: 12, borderBottom: '1px solid rgba(20,17,15,0.10)' }}>
           <Text style={{ fontSize: 13, color: '#6B6459', width: 20 }}>03</Text>
           <Text style={{ fontSize: 16, color: '#14110F', lineHeight: 1.6 }}>
-            院方知识库上传（/api/admin/knowledge）预留 501 契约
+            已上线 /api/kb 45 条只读检索，上传（/api/admin/knowledge）保留 501 契约
           </Text>
         </Box>
         <Box style={{ flexDirection: 'row', gap: 16 }}>

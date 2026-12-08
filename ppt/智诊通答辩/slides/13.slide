@@ -36,7 +36,7 @@
         <Text style={{ fontSize: 15, color: '#14110F' }}>React 18 + Vite 6</Text>
         <Text style={{ fontSize: 14, color: '#6B6459' }}>端侧脱敏 ONNX</Text>
         <Text style={{ fontSize: 14, color: '#6B6459' }}>IndexedDB 原文</Text>
-        <Text style={{ fontSize: 14, color: '#6B6459' }}>语音 · SW 离线</Text>
+        <Text style={{ fontSize: 14, color: '#6B6459' }}>语音 · SW 离线 · 重连队列</Text>
       </Box>
     </Box>
 
@@ -64,7 +64,7 @@
               <Text style={{ fontSize: 13, color: '#F7F3EA' }}>Triage 分诊</Text>
             </Box>
             <Box style={{ padding: '7px 12px', background: 'rgba(247,243,234,0.07)', border: '1px solid rgba(247,243,234,0.20)' }}>
-              <Text style={{ fontSize: 13, color: '#F7F3EA' }}>Retrieval 检索</Text>
+              <Text style={{ fontSize: 13, color: '#F7F3EA' }}>Retrieval 检索 · 二阶重排</Text>
             </Box>
             <Box style={{ padding: '7px 12px', background: 'rgba(247,243,234,0.07)', border: '1px solid rgba(247,243,234,0.20)' }}>
               <Text style={{ fontSize: 13, color: '#F7F3EA' }}>Scheduler 排程</Text>
@@ -73,16 +73,16 @@
           <Text style={{ fontSize: 15, color: 'rgba(247,243,234,0.6)' }}>→</Text>
           <Box style={{ width: 132, padding: '12px 14px', background: 'rgba(176,81,46,0.22)', border: '1px solid rgba(176,81,46,0.6)' }}>
             <Text style={{ fontSize: 14, color: '#FFFCF5', fontWeight: 700 }}>Reviewer</Text>
-            <Text style={{ fontSize: 11, color: 'rgba(247,243,234,0.75)', marginTop: 4 }}>四维自评 · 回退</Text>
+            <Text style={{ fontSize: 11, color: 'rgba(247,243,234,0.75)', marginTop: 4 }}>循证自评 · 闭环重试</Text>
           </Box>
           <Box style={{ flex: 1, flexDirection: 'column', gap: 6 }}>
-            <Text style={{ fontSize: 11, color: 'rgba(247,243,234,0.55)' }}>三级降级</Text>
+            <Text style={{ fontSize: 11, color: 'rgba(247,243,234,0.55)' }}>降级与并发</Text>
             <Text style={{ fontSize: 12, color: 'rgba(247,243,234,0.82)', lineHeight: 1.7 }}>
-              坏 JSON 重试
+              坏 JSON 重试 · 低分闭环重答
               <br />
-              超时回规则路由
+              超时回规则 · 分句渐进流式
               <br />
-              冲突固定串行
+              分诊并行审评排程 · 冲突串行
             </Text>
           </Box>
         </Box>
