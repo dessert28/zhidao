@@ -12,7 +12,7 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseFrames, restoreTurns, useEventStream } from './useEventStream';
+import { compressHistoryEvicted, parseFrames, restoreTurns, useEventStream } from './useEventStream';
 import type { ChatHistoryItem } from '../lib/api';
 
 const mockGetChatHistory = vi.fn<() => Promise<{ ok: true; data: ChatHistoryItem[] }>>();
@@ -33,6 +33,7 @@ interface ChatRequestBody {
   round: number;
   lowScoreStreak: number;
   history: Array<{ role: 'user' | 'assistant'; text: string; ts: number }>;
+  memorySummary?: string;
 }
 
 /** 构造返回 SSE 帧流的假 Response */
@@ -283,6 +284,80 @@ describe('useEventStream', () => {
     ]);
   });
 
+  it('第 5 轮请求携带 6 条窗口与脱敏后的被淘汰 memorySummary，reset() 后清空省略该字段', async () => {
+    for (let i = 1; i <= 6; i += 1) {
+      fetchMock.mockResolvedValueOnce(
+        createSseResponse(
+          encodeEvents([
+            { type: 'token', text: `回复${i}：建议按需完善检查` },
+            { type: 'done', turnId: `t${i}`, elapsedMs: 10, degraded: false },
+          ]),
+        ),
+      );
+    }
+
+    const { result } = renderHook(() => useEventStream());
+
+    // 第 1 轮带未脱敏 PII 与健康档案 context，完成 4 轮后共 8 条记录 -> 最早 2 条被挤出到 memorySummary
+    await act(async () => {
+      await result.current.send({
+        text: '我叫张三，电话13812345678，头疼',
+        context: '【我的健康档案】30岁；慢病：高血压',
+      });
+    });
+
+    for (let i = 2; i <= 4; i += 1) {
+      await act(async () => {
+        await result.current.send({ text: `第${i}轮症状` });
+      });
+    }
+
+    // 前 4 轮发出时窗口尚未满 6 条（第 4 轮发出时正好 6 条），尚未触发淘汰
+    expect(parseChatBody(fetchMock.mock.calls[3] ?? []).memorySummary).toBeUndefined();
+
+    // 完成 4 轮后发下一轮，携带 6 条最近窗口与第 1 轮淘汰后的脱敏 memorySummary
+    await act(async () => {
+      await result.current.send({ text: '第5轮症状' });
+    });
+
+    const afterEvictReq = parseChatBody(fetchMock.mock.calls[4] ?? []);
+    expect(afterEvictReq.history).toHaveLength(6);
+    expect(afterEvictReq.memorySummary).toBeTruthy();
+    expect(afterEvictReq.memorySummary!.length).toBeLessThanOrEqual(240);
+    expect(afterEvictReq.memorySummary).toContain('头疼');
+    expect(afterEvictReq.memorySummary).toContain('回复1');
+    expect(afterEvictReq.memorySummary).not.toContain('张三');
+    expect(afterEvictReq.memorySummary).not.toContain('13812345678');
+    expect(afterEvictReq.memorySummary).not.toContain('我的健康档案');
+
+    // reset() 后清空 summaryRef，下一轮请求不再携带 memorySummary
+    act(() => {
+      result.current.reset();
+    });
+
+    await act(async () => {
+      await result.current.send({ text: '重置后的新问题' });
+    });
+
+    const afterResetReq = parseChatBody(fetchMock.mock.calls[5] ?? []);
+    expect(afterResetReq.history).toEqual([]);
+    expect(afterResetReq.memorySummary).toBeUndefined();
+    expect('memorySummary' in afterResetReq).toBe(false);
+  });
+
+  it('compressHistoryEvicted 裁剪单条长度并在超过 240 字时淘汰最旧摘要片段', () => {
+    const longEvicted = Array.from({ length: 10 }, (_, idx) => ({
+      role: (idx % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+      text: `片段${idx}：${'内容'.repeat(30)}`,
+      ts: idx,
+    }));
+
+    const summary = compressHistoryEvicted('患者：最旧问句', longEvicted);
+    expect(summary.length).toBeLessThanOrEqual(240);
+    expect(summary).not.toContain('最旧问句');
+    expect(summary).toContain('片段9');
+  });
+
   it('离线时暂存脱敏后的消息到 pendingOffline，联网后调用 resendOffline 发送并清空', async () => {
     online = false;
     const { result } = renderHook(() => useEventStream());
@@ -422,5 +497,6 @@ describe('useEventStream', () => {
     expect(req.round).toBe(0);
     expect(req.lowScoreStreak).toBe(0);
     expect(req.history).toEqual([]);
+    expect(req.memorySummary).toBeUndefined();
   });
 });

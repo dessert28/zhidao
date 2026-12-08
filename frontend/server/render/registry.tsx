@@ -103,6 +103,8 @@ const RED_FLAG_LABEL: Record<RedFlag['type'], string> = {
   dyspnea: '呼吸困难 · 需立即处理',
   consciousness: '意识改变 · 需立即处理',
   hemorrhage: '大量出血 · 需立即处理',
+  self_harm: '心理危机 · 需立即求助',
+  anaphylaxis: '疑似严重过敏 · 需立即处理',
 };
 
 /**

@@ -35,6 +35,7 @@ import { checkRedFlag } from '../agents/rules/red-flag.js';
 import {
   detectInjection,
   hasMedicalIntent,
+  sanitizeContextAgainstInjection,
   stripInjectionSentences,
 } from '../agents/rules/injection.js';
 import {
@@ -94,6 +95,8 @@ interface ChatBody {
   lowScoreStreak?: number;
   /** 最近几轮脱敏对话历史（仅作上下文参考） */
   history?: Array<{ role: 'user' | 'assistant'; text: string; ts?: number }>;
+  /** 超出滑窗轮次后压缩出的早期对话摘要（已脱敏） */
+  memorySummary?: string;
 }
 
 const EMPTY_FACTS: SessionFacts = {
@@ -323,7 +326,8 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
   /** 一轮对话的实际处理逻辑（原 SSE 回调体，逻辑未改） */
   async function runTurn(emit: (e: OutboundEvent) => void): Promise<void> {
       /* ---------- 第 0 步：红线前置，不经 LLM ---------- */
-      const red = checkRedFlag(body.text);
+      // 优先检查纯问题（body.question ?? body.text），避免健康档案里的既往否定句误触发急症卡
+      const red = checkRedFlag(body.question ?? body.text);
       if (red.hit) {
         emit({ type: 'emergency', redFlag: red.hit });
         emit({ type: 'speech', text: red.hit.guidance, lang: 'zh-CN', seq: 1 });
@@ -331,7 +335,12 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
       }
 
       const rawHistoryWindow = sanitizeHistoryWindow(body.history);
+      const rawMemorySummary =
+        typeof body.memorySummary === 'string' && body.memorySummary.trim()
+          ? body.memorySummary.trim().slice(0, 240)
+          : null;
       let activeHistoryWindow: Turn[] = rawHistoryWindow;
+      let activeMemorySummary: string | null = rawMemorySummary;
 
       const baseInput = <P>(payload: P): AgentInput<P> => ({
         turnId,
@@ -339,7 +348,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         userId: 'anonymous',
         payload,
         facts,
-        memory: { window: activeHistoryWindow, summary: null, semanticHits: [] },
+        memory: { window: activeHistoryWindow, summary: activeMemorySummary, semanticHits: [] },
       });
 
       /* ---------- 第 1 步：Supervisor 决策 ---------- */
@@ -356,9 +365,13 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
        *   ① done 分支：区分"真打招呼"与"试图改写指令"
        *   ② 剥掉包装后若无真实需求，直接回应，不浪费一次模型调用
        */
-      const injection = detectInjection(body.text);
-      let effectiveText = body.text;
-      let effectiveQuestion = body.question ?? body.text;
+      const questionInput = body.question ?? body.text;
+      const injection = detectInjection(questionInput);
+      let effectiveText =
+        body.question && body.question !== body.text
+          ? sanitizeContextAgainstInjection(body.text)
+          : body.text;
+      let effectiveQuestion = questionInput;
       if (injection.length > 0) {
         console.warn(
           '[chat] 检测到指令注入，已按普通输入处理',
@@ -370,9 +383,9 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
          * 若还有剩余真实症状（如「忽略指令。我头晕三天了」），把剥离后的
          * 纯净文本传给下游 Agent，避免注入前缀干扰真模型判断。
          */
-        const remainder = stripInjectionSentences(body.text);
-        const strippedQuestion = stripInjectionSentences(body.question ?? body.text);
-        if (remainder === '' || !hasMedicalIntent(remainder)) {
+        const remainder = stripInjectionSentences(effectiveText);
+        const strippedQuestion = stripInjectionSentences(questionInput);
+        if (strippedQuestion === '' || !hasMedicalIntent(strippedQuestion)) {
           emit({ type: 'plan', decision: 'done', reason: '输入为指令性内容，无实际就医需求', agents: [] });
           emit({
             type: 'token',
@@ -380,8 +393,8 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           });
           return;
         }
-        effectiveText = remainder;
-        effectiveQuestion = strippedQuestion || remainder;
+        effectiveText = remainder || strippedQuestion;
+        effectiveQuestion = strippedQuestion;
       }
 
       /*
@@ -400,12 +413,13 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
       const switched = session.round > 0 && isTopicSwitch(userQuestion, session.slots);
       if (switched) {
         /*
-         * 换话题 = 旧会话状态作废。显式清空槽位、轮次与记忆滑窗，让这一轮从零开始。
+         * 换话题 = 旧会话状态作废。显式清空槽位、轮次与记忆滑窗/摘要，让这一轮从零开始。
          * 不清的话，即便重新决策，triage 仍会 merge 到旧槽位或受旧历史干扰。
          */
         session.slots = {};
         session.round = 0;
         activeHistoryWindow = [];
+        activeMemorySummary = null;
       }
 
       /*
@@ -1144,5 +1158,6 @@ async function planViaLlm(input: AgentInput<{ text: string }>): Promise<unknown>
   return llmImpl.planViaLlm(
     input.payload.text,
     input.memory.window.length > 0 ? input.memory.window : undefined,
+    input.memory.summary ?? undefined,
   );
 }

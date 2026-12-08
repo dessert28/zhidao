@@ -291,6 +291,7 @@ export interface RetrievalDeps {
     sources: Array<{ docId: string; title: string; content: string }>;
     facts: SessionFacts;
     history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+    memorySummary?: string | null;
   }): Promise<string | null>;
 }
 
@@ -414,6 +415,7 @@ export function makeRetrieval(deps: RetrievalDeps = {}) {
             })),
             facts: input.facts,
             history: input.memory.window,
+            memorySummary: input.memory.summary ?? undefined,
           }),
           SYNTHESIZE_GUARD_MS,
         );

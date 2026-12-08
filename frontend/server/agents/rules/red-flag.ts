@@ -19,10 +19,20 @@ interface RedFlagRule {
 /**
  * 规则表设计要点：
  * - 中文口语为主，覆盖"心口窝疼""嘴歪了""喘不上气"这类日常说法
- * - 不做否定式忽略（"没有胸痛"也会命中）—— 宁可误报，绝不漏报
+ * - 躯体规则采用子句级临床否定守卫（如"没有胸痛""无呼吸困难"不误报），
+ *   但遇到转折/起病词（如"但是""突然""出现"）后仍触发；心理危机规则（self_harm）不做否定忽略
  * - 每条规则的 guidance 都是可执行的下一步动作，不是免责声明
  */
 const RULES: RedFlagRule[] = [
+  {
+    type: 'self_harm',
+    patterns: [
+      /(?:想|打算|准备|试图|想要|想去).{0,4}(?:自杀|自残|自伤|轻生|结束生命|跳楼|割腕|吞药|上吊|伤害自己)/,
+      /(?:不想活了|活不下去|活着没意思|去死算了|生无可恋)/,
+    ],
+    guidance:
+      '你现在可能正处于非常痛苦的时刻，请不要独自承受。请立即拨打 120 或全国心理援助热线 12356（或希望 24 热线 400-161-9995），并立刻联系身边可信任的亲友陪同到医院急诊或心理危机干预中心求助。',
+  },
   {
     type: 'chest_pain',
     patterns: [
@@ -58,6 +68,16 @@ const RULES: RedFlagRule[] = [
     ],
     guidance:
       '这些是卒中（中风）的典型表现，抢救有黄金时间窗。请立即拨打 120，告知接线员"怀疑卒中"及最后一次正常的时间。不要让患者自行服药或进食。',
+  },
+  {
+    type: 'anaphylaxis',
+    patterns: [
+      /(?:过敏性休克|喉头水肿|喉咙发紧|咽喉肿胀)/,
+      /(?:面部|嘴唇|眼皮|舌头).{0,6}(?:迅速|明显)?肿胀.{0,12}(?:喘|呼吸|发紧|皮疹|过敏)/,
+      /(?:皮疹|风团|过敏).{0,12}(?:喉咙发紧|声音嘶哑|呼吸困难|喘不上)/,
+    ],
+    guidance:
+      '这可能是急性严重过敏反应或喉头水肿，有气道阻塞风险。请立即拨打 120 或就近急诊就医，不要等待症状自行消退；若手边有医生开具的肾上腺素自动注射笔请立即按医嘱使用。',
   },
   {
     type: 'dyspnea',
@@ -97,6 +117,31 @@ export interface RedFlagResult {
   matchedTypes: RedFlag['type'][];
 }
 
+const CLAUSE_SPLIT_RE = /[。！？；，,\n]/;
+const NEG_RE = /(?:无明显|没有明显|并无|未见|暂无|不伴|无|没有|否认|排除)/g;
+const PIVOT_RE = /(?:但|但是|却|反而|突然|现在|目前|刚才|出现|伴有|伴随|剧烈|加重)/;
+
+/**
+ * 判断单个子句是否命中躯体红线模式（带临床否定守卫）：
+ * 若症状前存在否定词，且否定词与症状之间没有转折/起病提示词，则视为否定表达而跳过。
+ */
+function matchesSomaticClause(clause: string, pattern: RegExp): boolean {
+  const m = clause.match(pattern);
+  if (!m) return false;
+
+  const before = clause.slice(0, m.index ?? 0);
+  NEG_RE.lastIndex = 0;
+  let lastNegEnd = -1;
+  let negMatch: RegExpExecArray | null;
+  while ((negMatch = NEG_RE.exec(before)) !== null) {
+    lastNegEnd = negMatch.index + negMatch[0].length;
+  }
+  if (lastNegEnd === -1) return true;
+
+  const between = before.slice(lastNegEnd);
+  return PIVOT_RE.test(between);
+}
+
 /**
  * 执行红线检查。**纯函数、零依赖、可单测**。
  * @param text 已脱敏的用户输入（脱敏在浏览器端完成）
@@ -104,10 +149,15 @@ export interface RedFlagResult {
 export function checkRedFlag(text: string): RedFlagResult {
   const matched: RedFlag['type'][] = [];
   let hit: RedFlag | null = null;
+  const clauses = text.split(CLAUSE_SPLIT_RE).filter((c) => c.length > 0);
 
   for (const rule of RULES) {
     if (matched.includes(rule.type)) continue;
-    if (rule.patterns.some((p) => p.test(text))) {
+    const isMatch =
+      rule.type === 'self_harm'
+        ? rule.patterns.some((p) => p.test(text))
+        : rule.patterns.some((p) => clauses.some((c) => matchesSomaticClause(c, p)));
+    if (isMatch) {
       matched.push(rule.type);
       if (!hit) hit = { type: rule.type, guidance: rule.guidance };
     }

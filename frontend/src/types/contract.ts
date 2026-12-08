@@ -117,7 +117,14 @@ export interface Department {
 
 /** 红线症状：非 null 直接短路，不经 LLM */
 export interface RedFlag {
-  type: 'chest_pain' | 'stroke' | 'dyspnea' | 'consciousness' | 'hemorrhage';
+  type:
+    | 'chest_pain'
+    | 'stroke'
+    | 'dyspnea'
+    | 'consciousness'
+    | 'hemorrhage'
+    | 'self_harm'
+    | 'anaphylaxis';
   guidance: string;
 }
 

@@ -20,25 +20,37 @@ import type {
   SymptomSlots,
   SupervisorPayload,
 } from '@shared/types/contract';
-import { askObject, askText } from '../llm/client.js';
+import { askObject, askText, askTextStream } from '../llm/client.js';
 
 export type LlmHistoryItem = { role: 'user' | 'assistant'; text: string };
 
 /**
- * 将最近多轮对话整理为紧凑上下文块（最多保留最近 6 条、每条截断至 200 字）。
- * 历史为空时返回空串。
+ * 将更早对话摘要与最近多轮对话整理为紧凑上下文块（摘要最多 240 字，窗口最多保留最近 6 条、每条截断至 200 字）。
+ * 摘要与历史均为空时返回空串。
  */
-function formatHistoryBlock(history?: ReadonlyArray<LlmHistoryItem>): string {
-  if (!history || history.length === 0) return '';
-  const lines = history
+function formatHistoryBlock(
+  history?: ReadonlyArray<LlmHistoryItem>,
+  memorySummary?: string | null,
+): string {
+  const summary = memorySummary?.trim().slice(0, 240) ?? '';
+  const lines = (history ?? [])
     .filter((item) => item.text.trim().length > 0)
     .slice(-6)
     .map((item) => {
       const speaker = item.role === 'user' ? '患者' : '助手';
       return `${speaker}：${item.text.trim().slice(0, 200)}`;
     });
-  if (lines.length === 0) return '';
-  return ['最近对话参考（仅作上下文，以本轮最新提问为准）：', ...lines].join('\n');
+
+  if (!summary && lines.length === 0) return '';
+
+  const parts: string[] = [];
+  if (summary) {
+    parts.push(`更早对话摘要：${summary}`);
+  }
+  if (lines.length > 0) {
+    parts.push('最近对话参考（仅作上下文，以本轮最新提问为准）：', ...lines);
+  }
+  return parts.join('\n');
 }
 
 /* ============================ 通用约束 ============================ */
@@ -113,8 +125,9 @@ reason 是给人看的一句话，说明你为什么这么分。**不要复述�
 export async function planViaLlm(
   text: string,
   history?: LlmHistoryItem[],
+  memorySummary?: string | null,
 ): Promise<SupervisorPayload | null> {
-  const historyBlock = formatHistoryBlock(history);
+  const historyBlock = formatHistoryBlock(history, memorySummary);
   const promptParts = [
     ...(historyBlock ? [historyBlock, ''] : []),
     `用户这句话该交给谁处理？\n\n「${text}」`,
@@ -182,6 +195,7 @@ export interface TriageLlmInput {
   known: SymptomSlots;
   round: number;
   history?: LlmHistoryItem[];
+  memorySummary?: string | null;
 }
 
 /**
@@ -197,7 +211,7 @@ export async function analyzeViaLlm(
     .filter(([, v]) => v)
     .map(([k, v]) => `${k}=${v}`)
     .join('，');
-  const historyBlock = formatHistoryBlock(input.history);
+  const historyBlock = formatHistoryBlock(input.history, input.memorySummary);
   const promptParts = [
     ...(historyBlock ? [historyBlock, ''] : []),
     `患者这一轮说：「${input.text}」`,
@@ -358,6 +372,8 @@ export async function synthesizeRagAnswerViaLlm(input: {
   sources: Array<{ docId: string; title: string; content: string }>;
   facts?: SessionFacts;
   history?: LlmHistoryItem[];
+  memorySummary?: string | null;
+  onDelta?: (delta: string) => void;
 }): Promise<string | null> {
   if (input.sources.length === 0) return null;
 
@@ -376,7 +392,7 @@ export async function synthesizeRagAnswerViaLlm(input: {
     factLines.push(`当前用药：${input.facts.currentMedications.join('、')}`);
   }
   const factsBlock = factLines.length > 0 ? factLines.join('；') : '无';
-  const historyBlock = formatHistoryBlock(input.history);
+  const historyBlock = formatHistoryBlock(input.history, input.memorySummary);
   const promptParts = [
     ...(historyBlock ? [historyBlock, ''] : []),
     `患者问题：「${input.query}」`,
@@ -388,11 +404,12 @@ export async function synthesizeRagAnswerViaLlm(input: {
     '请严格基于以上参考资料，直接给出简明、患者友好的回答：',
   ];
 
-  const out = await askText({
+  const out = await askTextStream({
     system: SYNTHESIS_SYSTEM,
     prompt: promptParts.join('\n'),
     temperature: 0.2,
     maxTokens: 400,
+    onDelta: input.onDelta,
   });
 
   const cleaned = out?.trim() ?? '';

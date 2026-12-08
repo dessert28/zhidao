@@ -312,6 +312,7 @@ export interface TriageDeps {
     known: SymptomSlots;
     round: number;
     history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+    memorySummary?: string | null;
   }) => Promise<{ slots: SymptomSlots; departments: Department[] } | null>;
 }
 
@@ -357,7 +358,13 @@ export function makeTriage(deps: TriageDeps = {}) {
     if (deps.analyze) {
       try {
         const out = await withGuard(
-          deps.analyze({ text, known: slots, round, history: input.memory.window }),
+          deps.analyze({
+            text,
+            known: slots,
+            round,
+            history: input.memory.window,
+            memorySummary: input.memory.summary ?? undefined,
+          }),
         );
         if (out) {
           slots = mergeSlots(slots, out.slots);

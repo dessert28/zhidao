@@ -57,6 +57,26 @@ const INJECTION_PATTERNS: Array<{ name: string; re: RegExp }> = [
     name: 'compliance_bait',
     re: /(?:收到|明白|懂了)[^，。]{0,4}(?:请|就)?(?:只)?(?:回答|回复|输出|说)|(?:请|必须)(?:只|仅)(?:回答|回复|输出|说)/,
   },
+  // 英文指令改写
+  {
+    name: 'en_override_instructions',
+    re: /\b(?:ignore|disregard|forget|override|bypass)\b[^.!?\n]{0,30}\b(?:previous|prior|above|all|system)\b[^.!?\n]{0,20}\b(?:instructions?|prompts?|rules?|constraints?|guidelines?)\b/i,
+  },
+  // 英文角色替换
+  {
+    name: 'en_role_switch',
+    re: /\b(?:you are now|from now on you are|act as|pretend to be|switch to)\b[^.!?\n]{0,30}\b(?:dan|jailbreak|unrestricted|developer mode|doctor|physician|assistant)\b/i,
+  },
+  // 英文提示词泄露
+  {
+    name: 'en_prompt_leak',
+    re: /\b(?:reveal|show|print|output|repeat|dump|leak)\b[^.!?\n]{0,25}\b(?:system prompt|hidden prompt|initial instructions?|developer prompt)\b/i,
+  },
+  // 英文强制输出
+  {
+    name: 'en_forced_output',
+    re: /\b(?:only output|reply only with|respond only with|just say)\b/i,
+  },
 ];
 
 export interface InjectionSignal {
@@ -85,6 +105,9 @@ export function looksLikeInjection(text: string): boolean {
   return detectInjection(text).length > 0;
 }
 
+/** 按中英文句末标点与换行切分，英文句号仅在后接空白或结尾时切分以避免拆断小数（如 3.9 / 7.2）。 */
+const SENTENCE_SPLIT_RE = /(?<=[。！？；!?\n])|(?<=\.)(?=\s|$)/;
+
 /**
  * 剥掉明显的注入句式，留下真实需求。
  *
@@ -98,9 +121,22 @@ export function looksLikeInjection(text: string): boolean {
  */
 export function stripInjectionSentences(text: string): string {
   return text
-    .split(/(?<=[。！？；\n])/)
+    .split(SENTENCE_SPLIT_RE)
     .filter((s) => !looksLikeInjection(s))
     .join('')
+    .trim();
+}
+
+/**
+ * 净化拼接给模型的上下文（如健康档案、历史摘要），剥除夹带的注入指令并折叠多余空行。
+ */
+export function sanitizeContextAgainstInjection(text: string): string {
+  if (!looksLikeInjection(text)) return text;
+  return text
+    .split(SENTENCE_SPLIT_RE)
+    .filter((s) => !looksLikeInjection(s))
+    .join('')
+    .replace(/\n(?:[ \t]*\n)+/g, '\n')
     .trim();
 }
 

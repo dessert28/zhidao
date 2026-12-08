@@ -56,6 +56,7 @@ interface PreparedStreamRequest {
   knownSlots: Record<string, unknown>;
   round: number;
   lowScoreStreak: number;
+  memorySummary?: string;
 }
 
 interface PreparedTurnRequest extends PreparedStreamRequest {
@@ -76,6 +77,7 @@ export interface SendOptions {
    */
   context?: string;
   lowScoreStreak?: number;
+  memorySummary?: string;
 }
 
 /** 一个 SSE 帧：event 名 + data 载荷 */
@@ -252,6 +254,38 @@ export function restoreTurns(items: ChatHistoryItem[]): Turn[] {
   return turns;
 }
 
+const MAX_WINDOW = 6;
+const MAX_SUMMARY_CHARS = 240;
+
+/**
+ * 将滑出最近窗口的已脱敏历史压缩进 Layer-2 对话摘要。
+ * 仅消费已经过端侧脱敏的 user / assistant 文本，总长上限 240 字，超出时淘汰最旧片段。
+ */
+export function compressHistoryEvicted(
+  prevSummary: string,
+  evicted: HistoryWindowEntry[],
+): string {
+  const chunks = prevSummary
+    .split('；')
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  for (const entry of evicted) {
+    const normalized = entry.text.replace(/\s+/g, ' ').trim();
+    if (!normalized) continue;
+    const limit = entry.role === 'user' ? 32 : 48;
+    const prefix = entry.role === 'user' ? '患者' : '助手';
+    chunks.push(`${prefix}：${normalized.slice(0, limit)}`);
+  }
+
+  while (chunks.length > 1 && chunks.join('；').length > MAX_SUMMARY_CHARS) {
+    chunks.shift();
+  }
+
+  const joined = chunks.join('；');
+  return joined.length > MAX_SUMMARY_CHARS ? joined.slice(-MAX_SUMMARY_CHARS) : joined;
+}
+
 export function useEventStream() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
@@ -331,6 +365,8 @@ export function useEventStream() {
   const lowScoreStreakRef = useRef(0);
   /** 最近几轮已脱敏的对话窗口（最多 6 条 / 3 轮） */
   const historyRef = useRef<HistoryWindowEntry[]>([]);
+  /** 滑出最近窗口的更早对话压缩摘要（Layer-2，已脱敏且 <= 240 字） */
+  const summaryRef = useRef('');
 
   /** 幂等地往某一轮追加或更新内容 */
   const patchTurn = useCallback((turnId: string, fn: (t: Turn) => Turn) => {
@@ -377,6 +413,7 @@ export function useEventStream() {
           round: req.round,
           lowScoreStreak: req.lowScoreStreak,
           history: historyRef.current,
+          memorySummary: req.memorySummary ?? (summaryRef.current || undefined),
         }),
         signal: controller.signal,
       });
@@ -415,7 +452,13 @@ export function useEventStream() {
             ts: now,
           });
         }
-        historyRef.current = nextHistory.slice(-6);
+        if (nextHistory.length > MAX_WINDOW) {
+          const evicted = nextHistory.slice(0, nextHistory.length - MAX_WINDOW);
+          summaryRef.current = compressHistoryEvicted(summaryRef.current, evicted);
+          historyRef.current = nextHistory.slice(-MAX_WINDOW);
+        } else {
+          historyRef.current = nextHistory;
+        }
       };
 
       for (;;) {
@@ -558,6 +601,7 @@ export function useEventStream() {
             knownSlots,
             round,
             lowScoreStreak: opts.lowScoreStreak ?? lowScoreStreakRef.current,
+            memorySummary: opts.memorySummary,
           },
           controller,
         );
@@ -624,6 +668,7 @@ export function useEventStream() {
     sessionRef.current = { slots: {}, round: 0 };
     lowScoreStreakRef.current = 0;
     historyRef.current = [];
+    summaryRef.current = '';
     updatePendingOffline(null);
 
     const old = sessionIdRef.current;
