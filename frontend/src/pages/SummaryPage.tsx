@@ -42,6 +42,7 @@ import { buildCheckupSuggestions } from '../lib/health/checkups';
 import { buildSummaryText, genderLabel } from '../lib/health/summary-text';
 import { SubPageHeader } from '../components/ui/SubPageHeader';
 import { Clamp } from '../components/ui/Fold';
+import { encodeQrMatrix, qrToSvgPath } from '../lib/qr';
 
 interface State {
   loading: boolean;
@@ -169,6 +170,20 @@ export default function SummaryPage() {
     () => new Set(state.records.map((r) => r.hospitalCode)).size,
     [state.records],
   );
+
+  const shareQr = useMemo(() => {
+    if (share.phase !== 'ready') return null;
+    const shareUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${share.sharePath}`
+        : share.sharePath;
+    try {
+      const qr = qrToSvgPath(encodeQrMatrix(shareUrl));
+      return { shareUrl, qr };
+    } catch {
+      return { shareUrl, qr: null };
+    }
+  }, [share]);
 
   /** 复制成纯文本，方便在线问诊时粘贴给医生 */
   const copyText = async () => {
@@ -361,36 +376,56 @@ export default function SummaryPage() {
             )}
           </div>
 
-          {share.phase === 'ready' ? (
+          {share.phase === 'ready' && shareQr ? (
             <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
-              <div className="text-2xs text-gray-500">
-                一次性摘要链接（请复制发送给医生，本人切勿提前打开以免消费作废）
-              </div>
-              <div className="mt-1 select-all break-all rounded border border-gray-200 bg-surface px-2.5 py-1.5 font-mono text-xs text-gray-800">
-                {typeof window !== 'undefined'
-                  ? `${window.location.origin}${share.sharePath}`
-                  : share.sharePath}
-              </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-2xs tabular-nums text-gray-500">
-                  有效期至：{share.expiresAt}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void copyShareUrl()}
-                    className="rounded-lg bg-action px-3 py-1 text-xs font-medium text-white hover:bg-action-hover"
-                  >
-                    {share.copiedLink ? '已复制链接' : '复制链接'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void revokeBriefShare()}
-                    disabled={share.revoking}
-                    className="rounded-lg border border-gray-300 bg-surface px-3 py-1 text-xs text-gray-600 hover:border-red-300 hover:text-red-700 disabled:opacity-50"
-                  >
-                    {share.revoking ? '撤销中…' : '立即作废'}
-                  </button>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                {shareQr.qr ? (
+                  <div className="flex shrink-0 flex-col items-center gap-1.5 sm:w-32">
+                    <svg
+                      viewBox={`0 0 ${shareQr.qr.size} ${shareQr.qr.size}`}
+                      shapeRendering="crispEdges"
+                      className="h-28 w-28 shrink-0 rounded border border-gray-200 bg-white p-1"
+                      role="img"
+                      aria-label="医生一次性摘要二维码"
+                    >
+                      <rect width={shareQr.qr.size} height={shareQr.qr.size} fill="#ffffff" />
+                      <path d={shareQr.qr.path} fill="#111827" />
+                    </svg>
+                    <span className="text-center text-3xs leading-snug text-gray-500">
+                      医生手机扫码直达脱敏摘要（仅一次有效）
+                    </span>
+                  </div>
+                ) : null}
+
+                <div className="min-w-0 flex-1">
+                  <div className="text-2xs text-gray-500">
+                    一次性摘要链接（请复制或让医生扫码打开，本人切勿提前打开以免消费作废）
+                  </div>
+                  <div className="mt-1 select-all break-all rounded border border-gray-200 bg-surface px-2.5 py-1.5 font-mono text-xs text-gray-800">
+                    {shareQr.shareUrl}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-2xs tabular-nums text-gray-500">
+                      有效期至：{share.expiresAt}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void copyShareUrl()}
+                        className="rounded-lg bg-action px-3 py-1 text-xs font-medium text-white hover:bg-action-hover"
+                      >
+                        {share.copiedLink ? '已复制链接' : '复制链接'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void revokeBriefShare()}
+                        disabled={share.revoking}
+                        className="rounded-lg border border-gray-300 bg-surface px-3 py-1 text-xs text-gray-600 hover:border-red-300 hover:text-red-700 disabled:opacity-50"
+                      >
+                        {share.revoking ? '撤销中…' : '立即作废'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

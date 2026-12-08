@@ -20,6 +20,7 @@ public class AccessAudit {
     public static final String ACTION_VIEW_DETAIL = "VIEW_REPORT_DETAIL";
     public static final String ACTION_ARCHIVED = "ARCHIVED";
     public static final String ACTION_DOCTOR_VIEW = "DOCTOR_VIEW";
+    public static final String ACTION_DOCTOR_DENIED = "DOCTOR_DENIED";
     public static final String ACTION_BRIEF_VIEW_OK = "BRIEF_VIEW_OK";
     public static final String ACTION_BRIEF_VIEW_EXPIRED = "BRIEF_VIEW_EXPIRED";
     public static final String ACTION_BRIEF_VIEW_REPLAY = "BRIEF_VIEW_REPLAY";

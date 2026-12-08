@@ -108,6 +108,7 @@ public class DoctorPatientService {
         CallerContext caller = currentCaller();
         if (caller.isScopedDoctor()) {
             if (caller.userId() == null || !hasActiveWindow(caller.userId(), userId)) {
+                recordDoctorDeniedAudit(caller, userId, clientIp);
                 throw new BizException(40301, "无权查阅非本人接诊窗口内的患者档案");
             }
         }
@@ -179,25 +180,34 @@ public class DoctorPatientService {
 
     private void recordDoctorViewAudit(CallerContext caller, long patientId,
                                        List<DoctorPatientView.RecordItem> records, String clientIp) {
+        List<Long> ids = records.stream().map(DoctorPatientView.RecordItem::id).toList();
+        insertDoctorAudit(caller, patientId, AccessAudit.ACTION_DOCTOR_VIEW, ids, clientIp);
+    }
+
+    private void recordDoctorDeniedAudit(CallerContext caller, long patientId, String clientIp) {
+        insertDoctorAudit(caller, patientId, AccessAudit.ACTION_DOCTOR_DENIED, List.of(), clientIp);
+    }
+
+    private void insertDoctorAudit(CallerContext caller, long patientId, String action,
+                                   List<Long> recordIds, String clientIp) {
         try {
             Long callerId = caller.userId();
             String hospitalCode = resolveHospitalCode(caller, patientId);
-            List<Long> ids = records.stream().map(DoctorPatientView.RecordItem::id).toList();
 
             AccessAudit audit = new AccessAudit();
             audit.setDoctorId(callerId);
             audit.setUserId(patientId);
             audit.setHospitalCode(hospitalCode);
             audit.setAppKey(callerId != null ? "DOCTOR:" + callerId : "DOCTOR:UNKNOWN");
-            audit.setAction(AccessAudit.ACTION_DOCTOR_VIEW);
+            audit.setAction(action);
             audit.setVisitDate(LocalDate.now());
-            audit.setItemCount(ids.size());
-            audit.setRecordIds(ids.isEmpty() ? null : joinIds(ids));
+            audit.setItemCount(recordIds.size());
+            audit.setRecordIds(recordIds.isEmpty() ? null : joinIds(recordIds));
             audit.setArchived(false);
             audit.setClientIp(clientIp);
             auditMapper.insert(audit);
         } catch (RuntimeException e) {
-            log.error("[doctor-workbench] 写入 DOCTOR_VIEW 审计失败 userId={}", patientId, e);
+            log.error("[doctor-workbench] 写入 {} 审计失败 userId={}", action, patientId, e);
         }
     }
 

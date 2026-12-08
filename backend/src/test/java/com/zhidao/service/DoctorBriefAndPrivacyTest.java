@@ -217,12 +217,19 @@ class DoctorBriefAndPrivacyTest {
         assertThat(records.toString()).contains(String.valueOf(demoUserId));
         assertThat(records.toString()).doesNotContain("无关患者");
 
-        // 越权查看无关患者 -> 403 + 40301
+        // 越权查看无关患者 -> 403 + 40301 + DOCTOR_DENIED 审计
         String forbiddenBody = mvc.perform(get("/api/doctor/patients/" + unrelated.getId())
                         .header("Authorization", "Bearer " + doctorToken))
                 .andExpect(status().isForbidden())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(json.readTree(forbiddenBody).path("code").asInt()).isEqualTo(40301);
+
+        List<AccessAudit> deniedAudits = auditMapper.selectList(new LambdaQueryWrapper<AccessAudit>()
+                .eq(AccessAudit::getUserId, unrelated.getId())
+                .eq(AccessAudit::getDoctorId, doctorUserId)
+                .eq(AccessAudit::getAction, AccessAudit.ACTION_DOCTOR_DENIED));
+        assertThat(deniedAudits).isNotEmpty();
+        assertThat(deniedAudits.get(deniedAudits.size() - 1).getItemCount()).isZero();
 
         // 合法查看绑定患者 -> 200 + DOCTOR_VIEW 审计
         mvc.perform(get("/api/doctor/patients/" + demoUserId)

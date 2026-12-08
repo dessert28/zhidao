@@ -21,6 +21,7 @@ import { backendRoutes } from './routes/backend-proxy.js';
 import { ocrRoutes } from './routes/ocr.js';
 import { llmConfigRoutes } from './routes/llm-config.js';
 import { reportRoutes } from './routes/report.js';
+import { kbRoutes } from './routes/kb.js';
 
 loadEnv();
 
@@ -87,6 +88,13 @@ export function createApp(opts: AppOptions = {}) {
    * 词库没有覆盖到的词 —— 所以它可以不配 Key 也能整页可用。
    */
   app.route('/api/report', reportRoutes);
+  /*
+   * 内置循证知识库只读浏览：/api/kb
+   *
+   * 把 /api/chat RAG 实际使用的 45 条内置循证条目暴露为只读检索端点，
+   * 供管理端知识库页浏览与按科室/关键词检索。
+   */
+  app.route('/api/kb', kbRoutes);
   /*
    * 模型文件代理。路径刻意与 HuggingFace 保持一致
    * （/{repo}/resolve/main/{file}），这样 transformers.js 只要把

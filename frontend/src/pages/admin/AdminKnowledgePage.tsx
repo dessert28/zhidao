@@ -19,7 +19,7 @@
  * 单开一次 fetch 比在通用客户端上加一个"别压错误"的开关更干净。
  * ------------------------------------------------------------------ */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AdminShell } from '../../components/admin/AdminShell';
 import { Button } from '../../components/ui/Button';
 import { Callout } from '../../components/ui/Callout';
@@ -56,6 +56,40 @@ interface ErrorBody {
   message?: string;
 }
 
+interface KbDocItem {
+  docId: string;
+  source: string;
+  title: string;
+  content: string;
+  departments: string[];
+  tags: string[];
+}
+
+interface KbApiResponse {
+  total: number;
+  count: number;
+  departments: string[];
+  docs: KbDocItem[];
+}
+
+interface KbExplorerState {
+  loading: boolean;
+  error: string | null;
+  total: number;
+  count: number;
+  departments: string[];
+  docs: KbDocItem[];
+}
+
+const INITIAL_KB_STATE: KbExplorerState = {
+  loading: true,
+  error: null,
+  total: 0,
+  count: 0,
+  departments: [],
+  docs: [],
+};
+
 /** 从响应体里取 message；不是 JSON 就把原文截一段，别把整页 HTML 打出来 */
 function readMessage(text: string): string {
   if (!text) return '（响应体为空）';
@@ -70,6 +104,53 @@ function readMessage(text: string): string {
 
 export default function AdminKnowledgePage() {
   const [probe, setProbe] = useState<Probe>({ phase: 'idle' });
+  const [kbQuery, setKbQuery] = useState('');
+  const [kbDepartment, setKbDepartment] = useState('');
+  const [kbState, setKbState] = useState<KbExplorerState>(INITIAL_KB_STATE);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setKbState((prev) => ({ ...prev, loading: true, error: null }));
+        try {
+          const params = new URLSearchParams();
+          const trimmedQ = kbQuery.trim();
+          if (trimmedQ) params.set('q', trimmedQ);
+          if (kbDepartment) params.set('department', kbDepartment);
+          const qs = params.toString();
+          const res = await fetch(qs ? `/api/kb?${qs}` : '/api/kb', {
+            signal: controller.signal,
+            headers: { Accept: 'application/json' },
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = (await res.json()) as KbApiResponse;
+          setKbState({
+            loading: false,
+            error: null,
+            total: data.total,
+            count: data.count,
+            departments: data.departments,
+            docs: data.docs,
+          });
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          setKbState((prev) => ({
+            ...prev,
+            loading: false,
+            error: '无法读取内置知识库（请确认前端 BFF 服务已运行）。',
+          }));
+        }
+      })();
+    }, 120);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [kbQuery, kbDepartment]);
 
   async function check() {
     setProbe({ phase: 'testing' });
@@ -172,6 +253,129 @@ export default function AdminKnowledgePage() {
           <li>4. 患者问「抽血前要空腹吗」时先查索引，查不到就直接说不知道，
             而不是让模型自由发挥。</li>
         </ul>
+      </Card>
+
+      <Card className="mt-3">
+        <SectionTitle count={kbState.total > 0 ? `当前显示 ${kbState.count} / ${kbState.total} 条` : undefined}>
+          {`当前内置循证知识库（只读 · ${kbState.total > 0 ? kbState.total : '…'} 条）`}
+        </SectionTitle>
+        <p className="text-xs leading-relaxed text-gray-500">
+          以下为当前实际支撑 <code className="text-gray-700">/api/chat</code> RAG 检索的内置{' '}
+          {kbState.total > 0 ? kbState.total : 45}{' '}
+          条公开循证科普条目，仅支持只读浏览与检索；院方动态文档上传与切块仍以上方 501 契约为准。
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={kbQuery}
+            onChange={(e) => setKbQuery(e.target.value)}
+            placeholder="按标题、正文、标签或编号（如 kb-001、血糖）检索…"
+            aria-label="搜索内置循证知识库"
+            className="h-9 min-w-[220px] flex-1 rounded-lg border border-gray-200 bg-surface px-3 text-xs text-gray-900 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none"
+          />
+          {kbQuery || kbDepartment ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setKbQuery('');
+                setKbDepartment('');
+              }}
+            >
+              重置筛选
+            </Button>
+          ) : null}
+        </div>
+
+        {kbState.departments.length > 0 ? (
+          <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="按科室筛选">
+            <button
+              type="button"
+              onClick={() => setKbDepartment('')}
+              className={
+                'rounded-full px-2.5 py-1 text-2xs font-medium transition-colors ' +
+                (kbDepartment === ''
+                  ? 'bg-brand-600 text-white'
+                  : 'border border-gray-200 bg-surface text-gray-600 hover:border-brand-300')
+              }
+            >
+              全部
+            </button>
+            {kbState.departments.map((dept) => {
+              const active = kbDepartment === dept;
+              return (
+                <button
+                  key={dept}
+                  type="button"
+                  onClick={() => setKbDepartment(active ? '' : dept)}
+                  className={
+                    'rounded-full px-2.5 py-1 text-2xs font-medium transition-colors ' +
+                    (active
+                      ? 'bg-brand-600 text-white'
+                      : 'border border-gray-200 bg-surface text-gray-600 hover:border-brand-300')
+                  }
+                >
+                  {dept}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {kbState.error ? (
+          <Callout tone="critical" dense className="mt-3">
+            {kbState.error}
+          </Callout>
+        ) : kbState.loading && kbState.docs.length === 0 ? (
+          <div className="mt-3 space-y-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-20 animate-pulse rounded-xl bg-gray-100" />
+            ))}
+          </div>
+        ) : kbState.docs.length === 0 ? (
+          <div className="mt-3 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center text-xs text-gray-500">
+            没有匹配当前关键词或科室筛选的条目。
+          </div>
+        ) : (
+          <ul className="mt-3 space-y-2.5">
+            {kbState.docs.map((doc) => (
+              <li
+                key={doc.docId}
+                className="rounded-xl border border-gray-200 bg-surface p-3.5"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-2xs text-gray-600">
+                    {doc.docId}
+                  </span>
+                  <span className="text-sm font-semibold text-gray-900">{doc.title}</span>
+                  <div className="ml-auto flex flex-wrap gap-1">
+                    {doc.departments.map((dept) => (
+                      <span
+                        key={dept}
+                        className="rounded bg-brand-50 px-1.5 py-0.5 text-2xs font-medium text-brand-700"
+                      >
+                        {dept}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-gray-700">{doc.content}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {doc.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-2xs text-gray-600"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                  <span className="ml-auto text-3xs text-gray-400">来源：{doc.source}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
     </AdminShell>
   );

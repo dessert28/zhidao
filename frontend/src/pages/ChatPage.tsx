@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEventStream } from '../hooks/useEventStream';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useSpeechInput, SPEECH_PRIVACY_NOTICE } from '../hooks/useSpeechInput';
 import { usePatientFacts } from '../hooks/usePatientFacts';
 import { useRedaction } from '../hooks/useRedaction';
@@ -24,7 +25,9 @@ const EXAMPLES = [
 ] as const;
 
 export default function ChatPage() {
-  const { turns, busy, send, stop, reset } = useEventStream();
+  const { turns, busy, send, stop, reset, pendingOffline, resendOffline, dismissOffline } =
+    useEventStream();
+  const online = useOnlineStatus();
   const [input, setInput] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -263,6 +266,49 @@ export default function ChatPage() {
         */}
         {speech.support === 'supported' ? (
           <p className="mb-2 text-2xs leading-relaxed text-gray-400">{SPEECH_PRIVACY_NOTICE}</p>
+        ) : null}
+
+        {pendingOffline ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className={
+              'mb-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ' +
+              (online
+                ? 'border-brand-200 bg-brand-50 text-brand-900'
+                : 'border-amber-200 bg-amber-50 text-amber-900')
+            }
+          >
+            <span className="min-w-0 flex-1 leading-relaxed">
+              {online
+                ? '网络已恢复，可一键重发刚才离线暂存的咨询'
+                : '已暂存脱敏后的描述，恢复联网后可一键重发'}
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {online ? (
+                <button
+                  type="button"
+                  onClick={() => void resendOffline()}
+                  disabled={busy}
+                  className="rounded-md bg-action px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-gray-300"
+                >
+                  立即发送
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={dismissOffline}
+                className={
+                  'text-xs underline ' +
+                  (online
+                    ? 'text-brand-700 hover:text-brand-900'
+                    : 'text-amber-700 hover:text-amber-900')
+                }
+              >
+                取消
+              </button>
+            </div>
+          </div>
         ) : null}
 
         <div className="flex items-end gap-2">
