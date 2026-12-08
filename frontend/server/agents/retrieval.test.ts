@@ -11,10 +11,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_EXPAND_ROUNDS,
+  RETRIEVAL_TIMEOUT_MS,
   expandQuery,
   groundingCheck,
   makeRetrieval,
 } from './retrieval';
+import { KB_DOCS } from '../rag/kb';
 import type { AgentInput, EvidenceRef, RetrievalPayload } from '@shared/types/contract';
 
 /** 构造最小合法输入 */
@@ -79,6 +81,53 @@ describe('接地检查', () => {
     expect(r.answer).toContain('空腹血糖');
     expect(r.answer).not.toContain('糖尿病晚期');
     expect(r.removed).toBe(1);
+  });
+
+  it('极性反转拦截：证据要求"不要自行开车"，断言"可以自行开车"被删除', () => {
+    const driveSources = [
+      {
+        docId: 'kb-036',
+        title: '散瞳检查',
+        snippet: '注意散瞳后数小时内会有视近模糊和畏光，就诊当天不要自行开车。',
+        score: 1,
+      },
+    ];
+    const r = groundingCheck('散瞳后数小时内会有视近模糊，就诊当天可以自行开车', driveSources);
+    expect(r.removed).toBe(1);
+    expect(r.answer).not.toContain('可以自行开车');
+  });
+
+  it('忠实保留带否定词的禁止建议（如"请不要自行停药"）', () => {
+    const medSources = [
+      {
+        docId: 'kb-002',
+        title: '血压偏高',
+        snippet: '是否调整用药由医生根据记录判断，不要自行增减剂量或停药。',
+        score: 1,
+      },
+    ];
+    const r = groundingCheck('请不要自行停药', medSources);
+    expect(r.removed).toBe(0);
+    expect(r.answer).toContain('不要自行停药');
+  });
+
+  it('编造数值量纲被拦截：证据仅有 3.9–6.1 mmol/L 时删除 15.8 mmol/L', () => {
+    const r = groundingCheck(
+      '空腹血糖的正常参考范围通常是 3.9–6.1 mmol/L。空腹血糖超过 15.8 mmol/L 属于危急值',
+      sources,
+    );
+    expect(r.removed).toBe(1);
+    expect(r.answer).toContain('3.9–6.1 mmol/L');
+    expect(r.answer).not.toContain('15.8');
+  });
+
+  it('全量 45 条知识库原文自身经 groundingCheck 不误删', () => {
+    for (const doc of KB_DOCS) {
+      const r = groundingCheck(doc.content, [
+        { docId: doc.docId, title: doc.title, snippet: doc.content, score: 1 },
+      ]);
+      expect(r.removed, `误删了 ${doc.docId} 原文句子`).toBe(0);
+    }
   });
 });
 
@@ -238,9 +287,41 @@ describe('LLM 生成式作答与接地降级', () => {
     expect(p.answer).toBe(baseAnswer);
     expect(p.answer).not.toContain('火星');
   });
+  it('synthesize 接收到 memory.window 作为 history', async () => {
+    const synthesize = vi.fn().mockResolvedValue('空腹血糖的正常参考范围通常是 3.9–6.1 mmol/L。');
+    const req = input('空腹血糖偏高怎么办');
+    req.memory.window = [
+      { role: 'user', text: '我最近体检了', ts: 1 },
+      { role: 'assistant', text: '请问哪项指标偏高？', ts: 2 },
+    ];
+    await makeRetrieval({ synthesize })(req);
+    const callArg = synthesize.mock.calls[0]?.[0];
+    expect(callArg.history).toEqual(req.memory.window);
+  });
+
+  it('synthesize 超时时通过 withGuard 退回抽取式作答', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseline = await makeRetrieval()(input('空腹血糖偏高'));
+      const baseAnswer = (baseline.payload as RetrievalPayload).answer;
+
+      const neverResolve = vi.fn(() => new Promise<string | null>(() => {}));
+      const promise = makeRetrieval({ synthesize: neverResolve })(input('空腹血糖偏高'));
+      await vi.advanceTimersByTimeAsync(15_001);
+      const out = await promise;
+      expect(out.status).toBe('ok');
+      expect((out.payload as RetrievalPayload).answer).toBe(baseAnswer);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
-describe('降级', () => {
+describe('超时配置与降级', () => {
+  it('RETRIEVAL_TIMEOUT_MS 至少为 30 秒以留足 LLM 合成余量', () => {
+    expect(RETRIEVAL_TIMEOUT_MS).toBeGreaterThanOrEqual(30_000);
+  });
+
   it('内部异常不抛出，转成 failed', async () => {
     // 用超时 0 逼出超时分支
     const out = await makeRetrieval()(input('空腹血糖'));

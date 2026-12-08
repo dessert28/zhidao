@@ -3,12 +3,14 @@
  *
  * 依据：docs/17-国赛精进计划.md §2.1
  *
- * 对比全量 45 条知识库、同一组 60 条医疗导诊查询下五种检索策略的表现：
+ * 对比全量 45 条知识库、同一组 60 条医疗导诊查询下检索策略的表现：
  *   1. BM25 单路
  *   2. 哈希向量单路（FNV-1a 中文 bigram，512 维）
  *   3. BM25 + 哈希向量 (RRF k=60)
- *   4. 真嵌入单路（OpenAI 兼容 Embedding API 或 --cache 预计算向量）
- *   5. BM25 + 真嵌入 (RRF k=60)
+ *   4. BM25 + 哈希 RRF + Stage-2 重排
+ *   5. 真嵌入单路（OpenAI 兼容 Embedding API 或 --cache 预计算向量）
+ *   6. BM25 + 真嵌入 (RRF k=60)
+ *   7. BM25 + 真嵌入 RRF + Stage-2 重排
  *
  * 用法：
  *   cd frontend
@@ -21,6 +23,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { resolve } from 'node:path';
+import type { SearchHit } from '../server/rag/search.js';
 
 type QueryCategory = 'exact' | 'synonym' | 'triage_prep';
 
@@ -671,6 +674,7 @@ async function main(): Promise<number> {
   const { KB_DOCS } = await import('../server/rag/kb.js');
   const {
     search,
+    rerankHits,
     formatDocForEmbedding,
     VECTOR_MIN_SIMILARITY_HASH,
     VECTOR_MIN_SIMILARITY_API,
@@ -687,6 +691,7 @@ async function main(): Promise<number> {
 
   // 校验所有 expectedDocIds 均存在于 KB_DOCS
   const validDocIds = new Set(KB_DOCS.map((d) => d.docId));
+  const docById = new Map(KB_DOCS.map((d) => [d.docId, d]));
   const docTitleById = new Map(KB_DOCS.map((d) => [d.docId, d.title]));
   for (const q of EVAL_QUERIES) {
     for (const id of q.expectedDocIds) {
@@ -695,6 +700,32 @@ async function main(): Promise<number> {
       }
     }
   }
+
+  const buildRrfCandidates = (bm25Hits: SearchHit[], vecHits: RankedHit[]): SearchHit[] => {
+    if (vecHits.length === 0) return bm25Hits;
+    const fused = fuseRrf(
+      {
+        bm25: bm25Hits.map((h) => ({ docId: h.doc.docId, score: h.score })),
+        vector: vecHits,
+      },
+      rrfK,
+    );
+    const byId = new Map<string, SearchHit>();
+    for (const h of bm25Hits) byId.set(h.doc.docId, h);
+    for (const v of vecHits) {
+      if (!byId.has(v.docId)) {
+        const doc = docById.get(v.docId);
+        if (doc) {
+          byId.set(v.docId, {
+            doc,
+            score: Number(Math.max(0, v.score).toFixed(2)),
+            matchedTerms: [],
+          });
+        }
+      }
+    }
+    return fused.map((f) => byId.get(f.docId)).filter((h): h is SearchHit => Boolean(h));
+  };
 
   const rrfK = opts.rrfK ?? RRF_K;
   const hashThreshold = opts.hashThreshold ?? VECTOR_MIN_SIMILARITY_HASH;
@@ -729,6 +760,22 @@ async function main(): Promise<number> {
       return fuseRrf({ bm25: bm25Hits, vector: vecHits }, rrfK).map((f) => ({
         docId: f.docId,
         score: f.rrfScore,
+      }));
+    },
+  );
+
+  // 3b. BM25 + 哈希 RRF + Stage-2 重排
+  const bm25HashRerankMetrics = evaluateStrategy(
+    'BM25 + 哈希 RRF + Stage-2 重排',
+    EVAL_QUERIES,
+    (q) => {
+      const bm25Hits = search(q.query, 8);
+      const qVec = embed(q.query);
+      const vecHits = rankByVector(qVec, hashDocVecs, cosine, hashThreshold, 8);
+      const candidates = buildRrfCandidates(bm25Hits, vecHits);
+      return rerankHits(q.query, candidates, 8).map((h) => ({
+        docId: h.doc.docId,
+        score: h.score,
       }));
     },
   );
@@ -807,6 +854,7 @@ async function main(): Promise<number> {
 
   let realSingleMetrics: StrategyMetrics;
   let bm25RealRrfMetrics: StrategyMetrics;
+  let bm25RealRerankMetrics: StrategyMetrics;
 
   if (realDocVecs && realQueryVecById) {
     const docVecsRef = realDocVecs;
@@ -837,18 +885,39 @@ async function main(): Promise<number> {
     if (remoteApiAvgEmbedMs > 0) {
       bm25RealRrfMetrics.avgLatencyMs += remoteApiAvgEmbedMs;
     }
+
+    bm25RealRerankMetrics = evaluateStrategy(
+      'BM25 + 真嵌入 RRF + Stage-2 重排',
+      EVAL_QUERIES,
+      (q) => {
+        const bm25Hits = search(q.query, 8);
+        const qVec = queryVecsRef.get(q.id)!;
+        const vecHits = rankByVector(qVec, docVecsRef, cosine, apiThreshold, 8);
+        const candidates = buildRrfCandidates(bm25Hits, vecHits);
+        return rerankHits(q.query, candidates, 8).map((h) => ({
+          docId: h.doc.docId,
+          score: h.score,
+        }));
+      },
+    );
+    if (remoteApiAvgEmbedMs > 0) {
+      bm25RealRerankMetrics.avgLatencyMs += remoteApiAvgEmbedMs;
+    }
   } else {
     const reason = realSkipReason ?? '未启用真嵌入';
     realSingleMetrics = makeSkippedMetrics('真嵌入单路', reason);
     bm25RealRrfMetrics = makeSkippedMetrics(`BM25 + 真嵌入 (RRF k=${rrfK})`, reason);
+    bm25RealRerankMetrics = makeSkippedMetrics('BM25 + 真嵌入 RRF + Stage-2 重排', reason);
   }
 
   const allStrategies: StrategyMetrics[] = [
     bm25Metrics,
     hashMetrics,
     bm25HashRrfMetrics,
+    bm25HashRerankMetrics,
     realSingleMetrics,
     bm25RealRrfMetrics,
+    bm25RealRerankMetrics,
   ];
 
   // ---------- 输出 Markdown 评测报告 ----------
@@ -898,12 +967,12 @@ async function main(): Promise<number> {
   const hasReal = !realSingleMetrics.skippedReason;
   if (hasReal) {
     console.log(
-      '| 查询 | 期望文档 | BM25 单路 | 哈希向量单路 | BM25+哈希 RRF | 真嵌入单路 | BM25+真嵌入 RRF |',
+      '| 查询 | 期望文档 | BM25 单路 | 哈希向量单路 | BM25+哈希 RRF | BM25+哈希+重排 | 真嵌入单路 | BM25+真嵌入 RRF | BM25+真嵌入+重排 |',
     );
-    console.log('| --- | --- | --- | --- | --- | --- | --- |');
+    console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   } else {
-    console.log('| 查询 | 期望文档 | BM25 单路 | 哈希向量单路 | BM25+哈希 RRF |');
-    console.log('| --- | --- | --- | --- | --- |');
+    console.log('| 查询 | 期望文档 | BM25 单路 | 哈希向量单路 | BM25+哈希 RRF | BM25+哈希+重排 |');
+    console.log('| --- | --- | --- | --- | --- | --- |');
   }
 
   for (const id of CASE_STUDY_IDS) {
@@ -916,15 +985,19 @@ async function main(): Promise<number> {
     const cBm25 = formatTop3(bm25Metrics.results.get(q.id), q.expectedDocIds);
     const cHash = formatTop3(hashMetrics.results.get(q.id), q.expectedDocIds);
     const cBm25Hash = formatTop3(bm25HashRrfMetrics.results.get(q.id), q.expectedDocIds);
+    const cBm25HashRerank = formatTop3(bm25HashRerankMetrics.results.get(q.id), q.expectedDocIds);
 
     if (hasReal) {
       const cReal = formatTop3(realSingleMetrics.results.get(q.id), q.expectedDocIds);
       const cBm25Real = formatTop3(bm25RealRrfMetrics.results.get(q.id), q.expectedDocIds);
+      const cBm25RealRerank = formatTop3(bm25RealRerankMetrics.results.get(q.id), q.expectedDocIds);
       console.log(
-        `| ${queryLabel} | ${expLabel} | ${cBm25} | ${cHash} | ${cBm25Hash} | ${cReal} | ${cBm25Real} |`,
+        `| ${queryLabel} | ${expLabel} | ${cBm25} | ${cHash} | ${cBm25Hash} | ${cBm25HashRerank} | ${cReal} | ${cBm25Real} | ${cBm25RealRerank} |`,
       );
     } else {
-      console.log(`| ${queryLabel} | ${expLabel} | ${cBm25} | ${cHash} | ${cBm25Hash} |`);
+      console.log(
+        `| ${queryLabel} | ${expLabel} | ${cBm25} | ${cHash} | ${cBm25Hash} | ${cBm25HashRerank} |`,
+      );
     }
   }
 

@@ -34,12 +34,34 @@ import type { AgentEvent } from '@shared/types/events';
 import { emptyOutput, safeRun } from './safe-run.js';
 import { hybridSearch, isEvidenceSufficient, type SearchHit } from '../rag/search.js';
 
-export const RETRIEVAL_TIMEOUT_MS = 8000;
+export const RETRIEVAL_TIMEOUT_MS = 30_000;
 /** docs/05 §4：expand_query 最多 2 轮 */
 export const MAX_EXPAND_ROUNDS = 2;
 /** docs/05 §4：证据充分性阈值 */
 export const EVIDENCE_TOP_SCORE = 0.75;
 export const EVIDENCE_MIN_DOCS = 2;
+
+const REWRITE_GUARD_MS = 8_000;
+const SYNTHESIZE_GUARD_MS = 15_000;
+
+/**
+ * 为异步依赖调用加独立超时保护，并在 resolve / reject 时清理定时器。
+ */
+function withGuard<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Operation timed out after ${ms}ms`)), ms);
+    p.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 /* ============================ 查询改写 ============================ */
 
@@ -130,14 +152,93 @@ function composeAnswer(picked: Array<{ text: string; docId: string }>): string {
 
 /* ============================ 接地检查 ============================ */
 
+const PROHIBITION_RE =
+  /(?:不要|不应|不可|切勿|切忌|禁止|避免|严禁|勿|请勿)(?:自行|擅自|盲目|急于|立即|长期|连续)*([\u4e00-\u9fa5A-Za-z0-9]{2,8})/g;
+const NEGATION_MARKER_RE =
+  /(?:不要|不应|不可|切勿|切忌|禁止|避免|严禁|勿|请勿|不宜|不能|不建议|别|切莫)/;
+const DOCTOR_CONDITIONAL_RE = /是否|由[^，,；;]{0,6}(?:医生|医师|大夫|药师|麻醉师)|遵医嘱/;
+const PROHIBITION_STOP_WORDS = new Set([
+  '同时',
+  '因为',
+  '一次',
+  '必要',
+  '过度',
+  '随意',
+  '这样',
+  '那样',
+  '其他',
+  '以下',
+  '上述',
+  '任何',
+  '所有',
+  '有些',
+  '只凭',
+]);
+const NUMERIC_UNIT_RE =
+  /(\d+(?:\.\d+)?)\s*(mmol\/L|mmHg|μmol\/L|℃|mg|ml|小时|天|周|个月|分钟)/gi;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractProhibitedTargets(corpus: string): string[] {
+  const targets = new Set<string>();
+  PROHIBITION_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PROHIBITION_RE.exec(corpus)) !== null) {
+    const raw = match[1];
+    if (!raw) continue;
+    for (const part of raw.split(/[或与及]/)) {
+      const target = part.trim();
+      if (target.length < 2 || PROHIBITION_STOP_WORDS.has(target)) continue;
+      targets.add(target);
+    }
+  }
+  return [...targets];
+}
+
+function hasPolarityFlip(sentence: string, prohibitedTargets: string[]): boolean {
+  if (prohibitedTargets.length === 0) return false;
+  const subClauses = sentence.split(/[，,；;]/);
+  for (const subClause of subClauses) {
+    if (!subClause.trim() || DOCTOR_CONDITIONAL_RE.test(subClause)) continue;
+    for (const target of prohibitedTargets) {
+      const idx = subClause.indexOf(target);
+      if (idx === -1) continue;
+      const prefix = subClause.slice(0, idx);
+      if (!NEGATION_MARKER_RE.test(prefix)) return true;
+    }
+  }
+  return false;
+}
+
+function hasFabricatedMeasurement(sentence: string, corpus: string): boolean {
+  NUMERIC_UNIT_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = NUMERIC_UNIT_RE.exec(sentence)) !== null) {
+    const numStr = match[1];
+    const unit = match[2];
+    if (!numStr || !unit) continue;
+    const pairedRe = new RegExp(
+      `(?<![\\d.])${escapeRegExp(numStr)}(?:[^。；，,;、\\n]{0,15})?${escapeRegExp(unit)}`,
+      'i',
+    );
+    if (!pairedRe.test(corpus)) return true;
+  }
+  return false;
+}
+
+function stripForOverlap(text: string): string {
+  return text.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').toLowerCase();
+}
+
 /**
  * 逐句接地检查（docs/05 §4 第 ⑤ 步）。
  *
- * 判据：这句话里的关键词能在证据片段里找到，就算有依据。
- * 找不到的句子**删除**，并在返回里报告删了几句。
- *
- * 真实实现会是 embedding 相似度或 NLI，但逻辑一致：
- * 有依据才保留。规则版的价值是零延迟且判定可复现。
+ * 判据（三层防护）：
+ *   1. 极性反转拦截：证据中的禁止项（如"不要自行开车"）在无否定词子句中出现则删除
+ *   2. 数值量纲接地：带单位的数值必须能在证据中找到对应数值与单位配对
+ *   3. 内容 bigram 覆盖率：去除标点与空白后的 2-gram 重合率 ≥ 0.45
  */
 export function groundingCheck(
   answer: string,
@@ -145,21 +246,27 @@ export function groundingCheck(
 ): { answer: string; removed: number } {
   const sentences = answer.split('。').filter((s) => s.trim().length > 0);
   const corpus = sources.map((s) => s.snippet).join('');
+  const prohibitedTargets = extractProhibitedTargets(corpus);
+  const strippedCorpus = stripForOverlap(corpus);
 
   const kept: string[] = [];
   let removed = 0;
 
   for (const s of sentences) {
-    // 从句子中取 2 字滑窗，看有多少能在证据里找到
+    if (hasPolarityFlip(s, prohibitedTargets) || hasFabricatedMeasurement(s, corpus)) {
+      removed++;
+      continue;
+    }
+
+    const clean = stripForOverlap(s);
     const grams: string[] = [];
-    for (let i = 0; i < s.length - 1; i++) grams.push(s.slice(i, i + 2));
+    for (let i = 0; i < clean.length - 1; i++) grams.push(clean.slice(i, i + 2));
     if (grams.length === 0) {
       kept.push(s);
       continue;
     }
-    const found = grams.filter((g) => corpus.includes(g)).length;
-    // 超过 50% 的 bigram 能在证据里找到，认为这句有依据
-    if (found / grams.length >= 0.5) {
+    const found = grams.filter((g) => strippedCorpus.includes(g)).length;
+    if (found / grams.length >= 0.45) {
       kept.push(s);
     } else {
       removed++;
@@ -183,6 +290,7 @@ export interface RetrievalDeps {
     query: string;
     sources: Array<{ docId: string; title: string; content: string }>;
     facts: SessionFacts;
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   }): Promise<string | null>;
 }
 
@@ -213,9 +321,9 @@ export function makeRetrieval(deps: RetrievalDeps = {}) {
       let next: string | null = null;
       if (deps.rewrite) {
         try {
-          next = await deps.rewrite(query, roundsUsed);
+          next = await withGuard(deps.rewrite(query, roundsUsed), REWRITE_GUARD_MS);
         } catch {
-          next = null; // LLM 改写失败 → 规则改写
+          next = null; // LLM 改写失败或超时 → 规则改写
         }
       }
       const expanded = next ?? expandQuery(query, roundsUsed);
@@ -296,15 +404,19 @@ export function makeRetrieval(deps: RetrievalDeps = {}) {
     if (deps.synthesize) {
       let synth: string | null = null;
       try {
-        synth = await deps.synthesize({
-          query: input.payload.text,
-          sources: hits.map((h) => ({
-            docId: h.doc.docId,
-            title: h.doc.title,
-            content: h.doc.content,
-          })),
-          facts: input.facts,
-        });
+        synth = await withGuard(
+          deps.synthesize({
+            query: input.payload.text,
+            sources: hits.map((h) => ({
+              docId: h.doc.docId,
+              title: h.doc.title,
+              content: h.doc.content,
+            })),
+            facts: input.facts,
+            history: input.memory.window,
+          }),
+          SYNTHESIZE_GUARD_MS,
+        );
       } catch {
         synth = null;
       }

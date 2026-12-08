@@ -15,7 +15,8 @@
  * 判定标准写在每个 check 里，失败会打印实际值，不做"看起来对"的判断。
  */
 
-const BASE = 'http://localhost:5173/api/chat';
+const BFF = (process.env.BFF_BASE_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+const BASE = `${BFF}/api/chat`;
 
 interface TurnResult {
   events: Array<{ type: string; [k: string]: unknown }>;

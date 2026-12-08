@@ -18,6 +18,7 @@ import {
   getVectorMinSimilarity,
   hybridSearch,
   isEvidenceSufficient,
+  rerankHits,
   search,
   tokenize,
 } from './search';
@@ -243,9 +244,31 @@ describe('混合检索阈值与内存向量路', () => {
       vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) }),
     );
 
-    const fallbackHits = await hybridSearch('空腹血糖偏高', 5);
+    const fallbackHits = await hybridSearch('空腹血糖偏高', 5, { rerank: false });
     const bm25Hits = search('空腹血糖偏高', 5);
     expect(fallbackHits.map((h) => h.doc.docId)).toEqual(bm25Hits.map((h) => h.doc.docId));
+
+    const rerankedFallbackHits = await hybridSearch('空腹血糖偏高', 5);
+    expect(rerankedFallbackHits[0]?.doc.docId).toBe('kb-001');
     warnSpy.mockRestore();
+  });
+});
+
+describe('Stage-2 重排 (rerankHits)', () => {
+  it('口语同义词与科室/标签命中能将正确文档提升至首位', () => {
+    const bm25 = search('体检单上葡萄糖指标偏高要不要去内分泌科', 8);
+    const reranked = rerankHits('体检单上葡萄糖指标偏高要不要去内分泌科', bm25, 3);
+    expect(reranked).toHaveLength(3);
+    expect(reranked[0]?.doc.docId).toBe('kb-001');
+    expect(reranked[0]?.score).toBeGreaterThanOrEqual(0.75);
+    expect(reranked[0]?.matchedTerms).toContain('血糖');
+  });
+
+  it('空列表与单条候选边界处理稳定，且严格遵守 limit', () => {
+    expect(rerankHits('空腹血糖', [], 5)).toEqual([]);
+    const single = search('空腹血糖', 1);
+    expect(rerankHits('空腹血糖', single, 5)).toEqual(single);
+    const many = search('血糖', 5);
+    expect(rerankHits('血糖', many, 2)).toHaveLength(2);
   });
 });

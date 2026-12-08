@@ -319,6 +319,123 @@ export async function searchVectorInMemory(
   return { hits: hits.slice(0, limit), source };
 }
 
+/**
+ * 领域口语 ↔ 临床医学同义词表（供 Stage-2 重排扩展使用，不修改纯 BM25 基线）。
+ */
+export const RERANK_SYNONYMS: ReadonlyArray<[RegExp, string]> = [
+  [/拉肚子|拉稀/g, '腹泻'],
+  [/高压/g, '收缩压 血压'],
+  [/低压/g, '舒张压 血压'],
+  [/抽风|惊厥/g, '抽搐'],
+  [/小孩|宝宝|婴儿/g, '儿童'],
+  [/睡不着|早醒|天没亮就醒/g, '失眠'],
+  [/葡萄糖/g, '血糖'],
+  [/拍片|B\s*超/gi, 'CT 超声'],
+  [/别的医院|换家医院/g, '外院 跨院'],
+  [/眼干/g, '干眼'],
+  [/摔倒|滑倒/g, '跌倒'],
+  [/心慌|心跳乱跳/g, '心悸 心慌'],
+  [/打喷嚏|流鼻涕|流清涕/g, '鼻炎 过敏性鼻炎'],
+  [/大便黑|黑糊糊.*大便|柏油.*便/g, '黑便'],
+  [/起.{0,4}疙瘩|红疹/g, '皮疹 荨麻疹'],
+  [/降压片/g, '降压药'],
+  [/大便带血/g, '血便'],
+  [/头疼/g, '头痛'],
+  [/肚子疼|胃疼|胃口.{0,3}疼/g, '腹痛 胃痛'],
+  [/抗生素|消炎药/g, '抗生素'],
+  [/化验单|体检单/g, '化验 检查'],
+  [/发高?烧/g, '发热'],
+];
+
+function expandForRerank(query: string): string {
+  const extra: string[] = [];
+  for (const [pattern, clinical] of RERANK_SYNONYMS) {
+    pattern.lastIndex = 0;
+    if (pattern.test(query)) {
+      extra.push(clinical);
+    }
+  }
+  return extra.length > 0 ? `${query} ${extra.join(' ')}` : query;
+}
+
+/**
+ * Stage-2 确定性重排器：综合 Stage-1 分数/排名、标签命中率、标题 bigram 覆盖与科室显式匹配。
+ */
+export function rerankHits(
+  query: string,
+  candidates: SearchHit[],
+  limit = candidates.length,
+): SearchHit[] {
+  if (candidates.length === 0 || limit <= 0) return [];
+  if (candidates.length === 1) return candidates.slice(0, limit);
+
+  const expanded = expandForRerank(query);
+  const expandedLower = expanded.toLowerCase();
+  const qTokenSet = new Set(tokenize(expanded));
+
+  const scored = candidates.map((hit, idx) => {
+    const rankNorm = 1 - idx / (candidates.length - 1);
+    const rawStage1 = Math.max(0, Math.min(1, hit.score));
+    const stage1Score = 0.45 * rankNorm + 0.55 * rawStage1;
+
+    const matchedExtra: string[] = [];
+
+    let tagHitSum = 0;
+    for (const tag of hit.doc.tags) {
+      if (expandedLower.includes(tag.toLowerCase())) {
+        tagHitSum += 1;
+        matchedExtra.push(tag);
+        continue;
+      }
+      const tagTokens = tokenize(tag);
+      if (tagTokens.length > 0) {
+        const overlap = tagTokens.filter((t) => qTokenSet.has(t)).length;
+        if (overlap / tagTokens.length >= 0.5) {
+          tagHitSum += 0.6 * (overlap / tagTokens.length);
+          matchedExtra.push(tag);
+        }
+      }
+    }
+    const tagScore =
+      hit.doc.tags.length > 0 ? Math.min(1, tagHitSum / Math.min(hit.doc.tags.length, 2.5)) : 0;
+
+    const titleTokens = Array.from(new Set(tokenize(hit.doc.title)));
+    const titleHits = titleTokens.filter((t) => qTokenSet.has(t));
+    const titleScore = titleTokens.length > 0 ? titleHits.length / titleTokens.length : 0;
+    matchedExtra.push(...titleHits);
+
+    const deptMatch = hit.doc.departments.some(
+      (dept) =>
+        expandedLower.includes(dept.toLowerCase()) ||
+        (dept === '全科医学科' && expandedLower.includes('全科')),
+    );
+    const deptScore = deptMatch ? 1 : 0;
+
+    const combined = 0.5 * stage1Score + 0.25 * tagScore + 0.15 * titleScore + 0.1 * deptScore;
+    return { hit, idx, combined, matchedExtra };
+  });
+
+  scored.sort((a, b) => b.combined - a.combined || a.idx - b.idx);
+  const top = scored.slice(0, limit);
+  const maxCombined = top[0]?.combined ?? 1;
+
+  return top.map((item) => {
+    const normScore =
+      maxCombined > 1e-9
+        ? Number(Math.min(1, Math.max(0, item.combined / maxCombined)).toFixed(2))
+        : item.hit.score;
+    const mergedTerms = Array.from(new Set([...item.hit.matchedTerms, ...item.matchedExtra])).slice(
+      0,
+      8,
+    );
+    return {
+      doc: item.hit.doc,
+      score: normScore,
+      matchedTerms: mergedTerms,
+    };
+  });
+}
+
 export interface HybridSearchOptions {
   /** 覆盖向量相似度阈值（默认按来源自动选择 HASH=0.08 / API=0.35） */
   minSimilarity?: number;
@@ -328,6 +445,8 @@ export interface HybridSearchOptions {
   queryVector?: number[];
   /** 预计算向量的来源类型，用于自动选阈值（默认 'api'） */
   vectorSource?: EmbedSource;
+  /** 是否启用 Stage-2 确定性重排（默认 true） */
+  rerank?: boolean;
 }
 
 export async function hybridSearch(
@@ -336,8 +455,8 @@ export async function hybridSearch(
   options?: HybridSearchOptions,
 ): Promise<SearchHit[]> {
   // 单路 BM25 始终先跑：它是基线，也是降级路径
-  const bm25 = search(query, Math.max(limit, 8));
   const candidateLimit = Math.max(limit, 8);
+  const bm25 = search(query, candidateLimit);
 
   let vectorHits: VectorHit[] = [];
 
@@ -383,31 +502,39 @@ export async function hybridSearch(
     }
   }
 
+  let candidates: SearchHit[];
+
   // 没有向量结果 → 退化为纯 BM25（这就是未配置任何向量后端时的默认路径）
-  if (vectorHits.length === 0) return bm25.slice(0, limit);
+  if (vectorHits.length === 0) {
+    candidates = bm25;
+  } else {
+    const { fuseRrf } = await import('./rrf.js');
+    const fused = fuseRrf({
+      bm25: bm25.map((h) => ({ docId: h.doc.docId, score: h.score })),
+      vector: vectorHits.map((h) => ({ docId: h.doc.docId, score: h.similarity })),
+    });
 
-  const { fuseRrf } = await import('./rrf.js');
-  const fused = fuseRrf({
-    bm25: bm25.map((h) => ({ docId: h.doc.docId, score: h.score })),
-    vector: vectorHits.map((h) => ({ docId: h.doc.docId, score: h.similarity })),
-  });
-
-  // 融合后要回到 SearchHit 结构，供上层原样使用
-  const byId = new Map<string, SearchHit>();
-  for (const h of bm25) byId.set(h.doc.docId, h);
-  for (const v of vectorHits) {
-    if (!byId.has(v.doc.docId)) {
-      byId.set(v.doc.docId, {
-        doc: v.doc,
-        // 只被向量召回的文档没有 BM25 分，用相似度作展示分
-        score: Number(Math.max(0, v.similarity).toFixed(2)),
-        matchedTerms: [],
-      });
+    // 融合后要回到 SearchHit 结构，供上层原样使用
+    const byId = new Map<string, SearchHit>();
+    for (const h of bm25) byId.set(h.doc.docId, h);
+    for (const v of vectorHits) {
+      if (!byId.has(v.doc.docId)) {
+        byId.set(v.doc.docId, {
+          doc: v.doc,
+          // 只被向量召回的文档没有 BM25 分，用相似度作展示分
+          score: Number(Math.max(0, v.similarity).toFixed(2)),
+          matchedTerms: [],
+        });
+      }
     }
+
+    candidates = fused
+      .map((f) => byId.get(f.docId))
+      .filter((h): h is SearchHit => Boolean(h));
   }
 
-  return fused
-    .slice(0, limit)
-    .map((f) => byId.get(f.docId))
-    .filter((h): h is SearchHit => Boolean(h));
+  if (options?.rerank !== false && candidates.length > 1) {
+    return rerankHits(query, candidates, limit);
+  }
+  return candidates.slice(0, limit);
 }
