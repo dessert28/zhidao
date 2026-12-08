@@ -20,6 +20,7 @@ import {
   isEvidenceSufficient,
   rerankHits,
   search,
+  searchWithSynonyms,
   tokenize,
 } from './search';
 
@@ -270,5 +271,22 @@ describe('Stage-2 重排 (rerankHits)', () => {
     expect(rerankHits('空腹血糖', single, 5)).toEqual(single);
     const many = search('血糖', 5);
     expect(rerankHits('血糖', many, 2)).toHaveLength(2);
+  });
+
+  it('Stage-1 同义扩展召回：难口语表达可进入 Top-3 候选不再被漏掉', async () => {
+    const cases: Array<[string, string]> = [
+      ['小孩发高烧突然抽风惊厥怎么办', 'kb-015'],
+      ['以前打青霉素起红疹喘不上气，看病时怎么跟医生说', 'kb-007'],
+      ['老是觉得喘气发闷、心跳乱跳扑通扑通的挂什么科', 'kb-019'],
+    ];
+    for (const [q, expectedId] of cases) {
+      const synHits = searchWithSynonyms(q, 10);
+      expect(synHits.some((h) => h.doc.docId === expectedId), `syn:${q}`).toBe(true);
+      const hybridHits = await hybridSearch(q, 3);
+      expect(
+        hybridHits.slice(0, 3).some((h) => h.doc.docId === expectedId),
+        `hybrid:${q} -> ${hybridHits.map((h) => h.doc.docId).join(',')}`,
+      ).toBe(true);
+    }
   });
 });

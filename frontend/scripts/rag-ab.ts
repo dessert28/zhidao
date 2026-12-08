@@ -674,6 +674,7 @@ async function main(): Promise<number> {
   const { KB_DOCS } = await import('../server/rag/kb.js');
   const {
     search,
+    searchWithSynonyms,
     rerankHits,
     formatDocForEmbedding,
     VECTOR_MIN_SIMILARITY_HASH,
@@ -764,14 +765,14 @@ async function main(): Promise<number> {
     },
   );
 
-  // 3b. BM25 + 哈希 RRF + Stage-2 重排
+  // 3b. BM25(同义扩展) + 哈希 RRF + Stage-2 重排
   const bm25HashRerankMetrics = evaluateStrategy(
-    'BM25 + 哈希 RRF + Stage-2 重排',
+    'BM25(同义扩展) + 哈希 RRF + Stage-2 重排',
     EVAL_QUERIES,
     (q) => {
-      const bm25Hits = search(q.query, 8);
+      const bm25Hits = searchWithSynonyms(q.query, 10);
       const qVec = embed(q.query);
-      const vecHits = rankByVector(qVec, hashDocVecs, cosine, hashThreshold, 8);
+      const vecHits = rankByVector(qVec, hashDocVecs, cosine, hashThreshold, 10);
       const candidates = buildRrfCandidates(bm25Hits, vecHits);
       return rerankHits(q.query, candidates, 8).map((h) => ({
         docId: h.doc.docId,
@@ -887,12 +888,12 @@ async function main(): Promise<number> {
     }
 
     bm25RealRerankMetrics = evaluateStrategy(
-      'BM25 + 真嵌入 RRF + Stage-2 重排',
+      'BM25(同义扩展) + 真嵌入 RRF + Stage-2 重排',
       EVAL_QUERIES,
       (q) => {
-        const bm25Hits = search(q.query, 8);
+        const bm25Hits = searchWithSynonyms(q.query, 10);
         const qVec = queryVecsRef.get(q.id)!;
-        const vecHits = rankByVector(qVec, docVecsRef, cosine, apiThreshold, 8);
+        const vecHits = rankByVector(qVec, docVecsRef, cosine, apiThreshold, 10);
         const candidates = buildRrfCandidates(bm25Hits, vecHits);
         return rerankHits(q.query, candidates, 8).map((h) => ({
           docId: h.doc.docId,
@@ -907,7 +908,7 @@ async function main(): Promise<number> {
     const reason = realSkipReason ?? '未启用真嵌入';
     realSingleMetrics = makeSkippedMetrics('真嵌入单路', reason);
     bm25RealRrfMetrics = makeSkippedMetrics(`BM25 + 真嵌入 (RRF k=${rrfK})`, reason);
-    bm25RealRerankMetrics = makeSkippedMetrics('BM25 + 真嵌入 RRF + Stage-2 重排', reason);
+    bm25RealRerankMetrics = makeSkippedMetrics('BM25(同义扩展) + 真嵌入 RRF + Stage-2 重排', reason);
   }
 
   const allStrategies: StrategyMetrics[] = [

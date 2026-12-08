@@ -320,34 +320,45 @@ export async function searchVectorInMemory(
 }
 
 /**
- * 领域口语 ↔ 临床医学同义词表（供 Stage-2 重排扩展使用，不修改纯 BM25 基线）。
+ * 领域口语 ↔ 临床医学同义词表（供 Stage-1 同义扩展召回与 Stage-2 重排共用，不修改纯 BM25 基线）。
  */
 export const RERANK_SYNONYMS: ReadonlyArray<[RegExp, string]> = [
-  [/拉肚子|拉稀/g, '腹泻'],
-  [/高压/g, '收缩压 血压'],
-  [/低压/g, '舒张压 血压'],
-  [/抽风|惊厥/g, '抽搐'],
-  [/小孩|宝宝|婴儿/g, '儿童'],
-  [/睡不着|早醒|天没亮就醒/g, '失眠'],
-  [/葡萄糖/g, '血糖'],
-  [/拍片|B\s*超/gi, 'CT 超声'],
-  [/别的医院|换家医院/g, '外院 跨院'],
-  [/眼干/g, '干眼'],
-  [/摔倒|滑倒/g, '跌倒'],
-  [/心慌|心跳乱跳/g, '心悸 心慌'],
-  [/打喷嚏|流鼻涕|流清涕/g, '鼻炎 过敏性鼻炎'],
-  [/大便黑|黑糊糊.*大便|柏油.*便/g, '黑便'],
-  [/起.{0,4}疙瘩|红疹/g, '皮疹 荨麻疹'],
-  [/降压片/g, '降压药'],
-  [/大便带血/g, '血便'],
+  [/拉肚子|拉稀|水样便/g, '腹泻 口服补液'],
+  [/高压/g, '收缩压 血压 高血压'],
+  [/低压/g, '舒张压 血压 高血压'],
+  [/抽风|惊厥/g, '抽搐 发热'],
+  [/小孩|宝宝|小儿|婴儿|孩子/g, '儿童 儿科'],
+  [/发高?烧|高烧/g, '高热 发热'],
+  [/睡不着|早醒|天没亮就醒/g, '失眠 入睡困难 睡眠'],
+  [/葡萄糖|血糖仪/g, '空腹血糖 血糖'],
+  [/坏胆固醇/g, '低密度脂蛋白 LDL 血脂 胆固醇'],
+  [/拍片|B\s*超|彩超/gi, 'CT 超声 检查'],
+  [/别的医院|换家医院|外地医院/g, '外院 跨院 重复检查'],
+  [/眼睛.*干|眼干/g, '干眼 眼科'],
+  [/黑虫|飘来飘去|黑影/g, '飞蚊症 眼前黑影 眼科'],
+  [/摔倒|滑倒/g, '跌倒 老年人 骨折'],
+  [/喘气|喘不上|发闷/g, '胸闷 呼吸困难 心慌'],
+  [/心跳.{0,4}跳|扑通|心慌/g, '心悸 心慌 胸闷 心血管'],
+  [/打喷嚏|流鼻涕|流清涕/g, '鼻炎 过敏性鼻炎 流清涕'],
+  [/大便黑|黑糊糊.*大便|柏油.*便/g, '黑便 消化'],
+  [/起.{0,4}疙瘩|风疙瘩|红疹|风团/g, '皮疹 过敏 荨麻疹 风团'],
+  [/青霉素|药物过敏/g, '过敏 过敏史 用药安全'],
+  [/水泡|火烧/g, '带状疱疹 水疱'],
+  [/降压片/g, '降压药 血压'],
+  [/大便带血/g, '血便 腹泻'],
   [/头疼/g, '头痛'],
   [/肚子疼|胃疼|胃口.{0,3}疼/g, '腹痛 胃痛'],
-  [/抗生素|消炎药/g, '抗生素'],
+  [/消炎药/g, '抗生素'],
   [/化验单|体检单/g, '化验 检查'],
-  [/发高?烧/g, '发热'],
+  [/血色素/g, '血红蛋白 贫血'],
+  [/肝上油多|脂肪浸润/g, '脂肪肝'],
+  [/小石头|小肉疙瘩/g, '胆囊结石 胆囊息肉'],
+  [/大姨妈/g, '月经 痛经'],
+  [/嗡嗡响|听不清/g, '耳鸣 听力下降'],
+  [/小便.{0,6}(?:刺痛|烧灼)|潜血/g, '尿频 尿痛 血尿 尿常规'],
 ];
 
-function expandForRerank(query: string): string {
+export function expandQuerySynonyms(query: string): string {
   const extra: string[] = [];
   for (const [pattern, clinical] of RERANK_SYNONYMS) {
     pattern.lastIndex = 0;
@@ -356,6 +367,50 @@ function expandForRerank(query: string): string {
     }
   }
   return extra.length > 0 ? `${query} ${extra.join(' ')}` : query;
+}
+
+/**
+ * 同义扩展后的词法召回：合并原查询 BM25（精准优先）与医学同义词扩展 BM25（弥补口语表达缺口）。
+ */
+export function searchWithSynonyms(query: string, limit = 10): SearchHit[] {
+  const rawHits = search(query, limit);
+  const expanded = expandQuerySynonyms(query);
+  if (expanded === query) return rawHits;
+
+  const expHits = search(expanded, limit);
+  if (expHits.length === 0) return rawHits;
+
+  const byId = new Map<string, { doc: KbDoc; score: number; terms: Set<string> }>();
+  for (const h of rawHits) {
+    byId.set(h.doc.docId, {
+      doc: h.doc,
+      score: Math.min(1, h.score + 0.05),
+      terms: new Set(h.matchedTerms),
+    });
+  }
+  for (const h of expHits) {
+    const scaled = Number((h.score * 0.9).toFixed(2));
+    const existing = byId.get(h.doc.docId);
+    if (existing) {
+      existing.score = Math.min(1, Math.max(existing.score, scaled));
+      for (const t of h.matchedTerms) existing.terms.add(t);
+    } else {
+      byId.set(h.doc.docId, {
+        doc: h.doc,
+        score: scaled,
+        terms: new Set(h.matchedTerms),
+      });
+    }
+  }
+
+  return [...byId.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => ({
+      doc: x.doc,
+      score: Number(x.score.toFixed(2)),
+      matchedTerms: [...x.terms].slice(0, 8),
+    }));
 }
 
 /**
@@ -369,7 +424,7 @@ export function rerankHits(
   if (candidates.length === 0 || limit <= 0) return [];
   if (candidates.length === 1) return candidates.slice(0, limit);
 
-  const expanded = expandForRerank(query);
+  const expanded = expandQuerySynonyms(query);
   const expandedLower = expanded.toLowerCase();
   const qTokenSet = new Set(tokenize(expanded));
 
@@ -454,9 +509,12 @@ export async function hybridSearch(
   limit = 5,
   options?: HybridSearchOptions,
 ): Promise<SearchHit[]> {
-  // 单路 BM25 始终先跑：它是基线，也是降级路径
-  const candidateLimit = Math.max(limit, 8);
-  const bm25 = search(query, candidateLimit);
+  // 单路 BM25 始终先跑：它是基线，也是降级路径（默认带 Stage-1 同义扩展以提高口语召回）
+  const candidateLimit = Math.max(limit, 10);
+  const bm25 =
+    options?.rerank !== false
+      ? searchWithSynonyms(query, candidateLimit)
+      : search(query, Math.max(limit, 8));
 
   let vectorHits: VectorHit[] = [];
 
