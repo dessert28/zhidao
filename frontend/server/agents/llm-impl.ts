@@ -22,6 +22,25 @@ import type {
 } from '@shared/types/contract';
 import { askObject, askText } from '../llm/client.js';
 
+export type LlmHistoryItem = { role: 'user' | 'assistant'; text: string };
+
+/**
+ * 将最近多轮对话整理为紧凑上下文块（最多保留最近 6 条、每条截断至 200 字）。
+ * 历史为空时返回空串。
+ */
+function formatHistoryBlock(history?: ReadonlyArray<LlmHistoryItem>): string {
+  if (!history || history.length === 0) return '';
+  const lines = history
+    .filter((item) => item.text.trim().length > 0)
+    .slice(-6)
+    .map((item) => {
+      const speaker = item.role === 'user' ? '患者' : '助手';
+      return `${speaker}：${item.text.trim().slice(0, 200)}`;
+    });
+  if (lines.length === 0) return '';
+  return ['最近对话参考（仅作上下文，以本轮最新提问为准）：', ...lines].join('\n');
+}
+
 /* ============================ 通用约束 ============================ */
 
 /**
@@ -91,11 +110,19 @@ reason 是给人看的一句话，说明你为什么这么分。**不要复述�
  * 再校验一遍 —— 模型即使返回了格式正确但语义越界的内容（比如 agents 里
  * 混进 supervisor），也会被拦下来。
  */
-export async function planViaLlm(text: string): Promise<SupervisorPayload | null> {
+export async function planViaLlm(
+  text: string,
+  history?: LlmHistoryItem[],
+): Promise<SupervisorPayload | null> {
+  const historyBlock = formatHistoryBlock(history);
+  const promptParts = [
+    ...(historyBlock ? [historyBlock, ''] : []),
+    `用户这句话该交给谁处理？\n\n「${text}」`,
+  ];
   const out = await askObject({
     schema: PlanSchema,
     system: SUPERVISOR_SYSTEM,
-    prompt: `用户这句话该交给谁处理？\n\n「${text}」`,
+    prompt: promptParts.join('\n'),
     temperature: 0.1,
   });
   return out as SupervisorPayload | null;
@@ -154,6 +181,7 @@ export interface TriageLlmInput {
   text: string;
   known: SymptomSlots;
   round: number;
+  history?: LlmHistoryItem[];
 }
 
 /**
@@ -169,17 +197,20 @@ export async function analyzeViaLlm(
     .filter(([, v]) => v)
     .map(([k, v]) => `${k}=${v}`)
     .join('，');
+  const historyBlock = formatHistoryBlock(input.history);
+  const promptParts = [
+    ...(historyBlock ? [historyBlock, ''] : []),
+    `患者这一轮说：「${input.text}」`,
+    knownLine ? `已经问到的槽位：${knownLine}（不要重复抽这几个，但可以在原值上补充细节）` : '这是第一轮，还没有任何槽位。',
+    `这是第 ${input.round + 1} 次交互。`,
+    '',
+    '抽出这一轮能确定的槽位，并给出建议科室。',
+  ];
 
   const out = await askObject({
     schema: TriageSchema,
     system: TRIAGE_SYSTEM,
-    prompt: [
-      `患者这一轮说：「${input.text}」`,
-      knownLine ? `已经问到的槽位：${knownLine}（不要重复抽这几个，但可以在原值上补充细节）` : '这是第一轮，还没有任何槽位。',
-      `这是第 ${input.round + 1} 次交互。`,
-      '',
-      '抽出这一轮能确定的槽位，并给出建议科室。',
-    ].join('\n'),
+    prompt: promptParts.join('\n'),
     temperature: 0.1,
   });
 
@@ -240,16 +271,36 @@ groundedness  每句话都能溯源吗。凭空编的细节（具体数值、具
 export async function judgeViaLlm(input: {
   answer: string;
   evidenceCount: number;
+  userQuery?: string;
+  evidenceSnippets?: string[];
 }): Promise<ReviewScores | null> {
+  const promptParts: string[] = [];
+
+  const queryText = input.userQuery?.trim();
+  if (queryText) {
+    promptParts.push(`患者原问题：「${queryText.slice(0, 300)}」`, '');
+  }
+
+  const snippets = (input.evidenceSnippets ?? [])
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 5)
+    .map((s, idx) => `${idx + 1}. ${s.slice(0, 240)}`);
+  if (snippets.length > 0) {
+    promptParts.push(`参考依据（共 ${input.evidenceCount} 条）：\n${snippets.join('\n')}`, '');
+  }
+
+  promptParts.push(
+    `待审查的回答：\n「${input.answer}」`,
+    '',
+    `这条回答引用了 ${input.evidenceCount} 篇资料。`,
+    '请给出四个维度的分数。',
+  );
+
   const out = await askObject({
     schema: JudgeSchema,
     system: JUDGE_SYSTEM,
-    prompt: [
-      `待审查的回答：\n「${input.answer}」`,
-      '',
-      `这条回答引用了 ${input.evidenceCount} 篇资料。`,
-      '请给出四个维度的分数。',
-    ].join('\n'),
+    prompt: promptParts.join('\n'),
     temperature: 0,
   });
 
@@ -306,6 +357,7 @@ export async function synthesizeRagAnswerViaLlm(input: {
   query: string;
   sources: Array<{ docId: string; title: string; content: string }>;
   facts?: SessionFacts;
+  history?: LlmHistoryItem[];
 }): Promise<string | null> {
   if (input.sources.length === 0) return null;
 
@@ -324,18 +376,21 @@ export async function synthesizeRagAnswerViaLlm(input: {
     factLines.push(`当前用药：${input.facts.currentMedications.join('、')}`);
   }
   const factsBlock = factLines.length > 0 ? factLines.join('；') : '无';
+  const historyBlock = formatHistoryBlock(input.history);
+  const promptParts = [
+    ...(historyBlock ? [historyBlock, ''] : []),
+    `患者问题：「${input.query}」`,
+    `患者背景信息：${factsBlock}`,
+    '',
+    '参考资料：',
+    sourceBlock,
+    '',
+    '请严格基于以上参考资料，直接给出简明、患者友好的回答：',
+  ];
 
   const out = await askText({
     system: SYNTHESIS_SYSTEM,
-    prompt: [
-      `患者问题：「${input.query}」`,
-      `患者背景信息：${factsBlock}`,
-      '',
-      '参考资料：',
-      sourceBlock,
-      '',
-      '请严格基于以上参考资料，直接给出简明、患者友好的回答：',
-    ].join('\n'),
+    prompt: promptParts.join('\n'),
     temperature: 0.2,
     maxTokens: 400,
   });

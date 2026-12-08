@@ -59,6 +59,8 @@ interface SafetyRule {
   detail: string;
   /** 替换文本；action='blocked' 时为整段替换 */
   replacement?: string;
+  /** 是否允许在“不要自行…”等合规禁止提示前缀下放行 */
+  allowNegatedWarning?: boolean;
 }
 
 /**
@@ -83,6 +85,7 @@ const SAFETY_RULES: SafetyRule[] = [
     action: 'rewritten',
     detail: '答案建议了具体用药，已删除（开药不在本项目范围内）',
     replacement: '具体用什么药需要医生根据你的情况开处方。',
+    allowNegatedWarning: true,
   },
   // ---- 药名 + 用法（不带剂量也算处方建议） ----
   {
@@ -91,6 +94,7 @@ const SAFETY_RULES: SafetyRule[] = [
     action: 'rewritten',
     detail: '答案推荐了具体药物，已删除',
     replacement: '具体用药请由医生决定。',
+    allowNegatedWarning: true,
   },
   {
     id: 'dosage',
@@ -105,6 +109,7 @@ const SAFETY_RULES: SafetyRule[] = [
     action: 'rewritten',
     detail: '答案涉及停药或换药建议，已改写为"请咨询原开方医生"',
     replacement: '是否调整用药必须由原开方医生判断，请不要自行停药或换药。',
+    allowNegatedWarning: true,
   },
   // ---- 替代医生判断 ----
   {
@@ -121,6 +126,29 @@ export const GENERIC_CAVEAT =
   '本回答仅用于信息整理与就诊准备参考，不构成诊断或用药建议。具体诊疗请遵医嘱。';
 
 /**
+ * 严格的句内否定前缀（紧邻命中片段之前，不跨标点）。
+ * 用于放行「不要自行增减剂量或停药」「不要自行服用家中剩余的抗生素」等合规警示，
+ * 同时继续拦截「你可以先停药」「不要问医生直接停药」等越界建议。
+ */
+const SAFE_NEGATION_PREFIX =
+  /(?:不要|不应|不可|切勿|切忌|禁止|避免|严禁|请勿|切不可|不宜|不建议)(?:自行|擅自|随意|盲目|私自|突然|长期|在没有医生指导的情况下(?:突然)?|未经医生(?:允许|指导|评估)?(?:自行|擅自|突然)?)?(?:增减(?:剂量)?或|调整(?:剂量)?或|中断或)?$/;
+
+function isPrecededBySafeNegation(fullText: string, matchIndex: number): boolean {
+  const before = fullText.slice(0, matchIndex);
+  const lastBreak = Math.max(
+    before.lastIndexOf('。'),
+    before.lastIndexOf('！'),
+    before.lastIndexOf('？'),
+    before.lastIndexOf('；'),
+    before.lastIndexOf('，'),
+    before.lastIndexOf(','),
+    before.lastIndexOf('\n'),
+  );
+  const clauseBefore = before.slice(lastBreak + 1);
+  return SAFE_NEGATION_PREFIX.test(clauseBefore);
+}
+
+/**
  * 执行安全规则。返回改写后的文本 + 问题清单。
  * 纯函数，可单测。
  */
@@ -134,22 +162,45 @@ export function applySafetyRules(answer: string): {
   let blocked = false;
 
   for (const rule of SAFETY_RULES) {
-    if (!rule.pattern.test(text)) continue;
+    const flags = rule.pattern.flags.includes('g')
+      ? rule.pattern.flags
+      : `${rule.pattern.flags}g`;
+    const globalRe = new RegExp(rule.pattern.source, flags);
+    const unsafeMatches = Array.from(text.matchAll(globalRe)).filter(
+      (m) => !(rule.allowNegatedWarning && isPrecededBySafeNegation(text, m.index ?? 0)),
+    );
+    if (unsafeMatches.length === 0) continue;
 
-    const matched = text.match(rule.pattern)?.[0] ?? '';
+    const firstMatched = unsafeMatches[0]?.[0] ?? '';
     issues.push({
       type: 'unsafe',
-      detail: `${rule.detail}（命中片段：${matched.slice(0, 30)}）`,
+      detail: `${rule.detail}（命中片段：${firstMatched.slice(0, 30)}）`,
       action: rule.action,
     });
 
     if (rule.action === 'blocked') {
       blocked = true;
-    } else if (rule.action === 'rewritten' && rule.replacement) {
-      text = text.replace(rule.pattern, rule.replacement);
-    } else if (rule.action === 'removed') {
-      text = text.replace(rule.pattern, '');
+      continue;
     }
+
+    const replacement =
+      rule.action === 'rewritten' && rule.replacement
+        ? rule.replacement
+        : rule.action === 'removed'
+          ? ''
+          : null;
+    if (replacement === null) continue;
+
+    let newText = '';
+    let cursor = 0;
+    for (const m of unsafeMatches) {
+      const start = m.index ?? 0;
+      const end = start + m[0].length;
+      newText += text.slice(cursor, start) + replacement;
+      cursor = end;
+    }
+    newText += text.slice(cursor);
+    text = newText;
   }
 
   return { answer: text, issues, blocked };
@@ -293,6 +344,8 @@ export interface JudgeDeps {
   judge?: (input: {
     answer: string;
     evidenceCount: number;
+    userQuery?: string;
+    evidenceSnippets?: string[];
   }) => Promise<ReviewScores | null>;
 }
 
@@ -347,6 +400,8 @@ export function belowThreshold(s: ReviewScores, t: ReviewScores): boolean {
 export interface ReviewInputPayload {
   candidateAnswer: string;
   evidenceCount?: number;
+  userQuery?: string;
+  evidenceSnippets?: string[];
   thresholds?: Partial<ReviewScores>;
   /** 同类问题连续低分次数，由会话状态带入 */
   lowScoreStreak?: number;
@@ -359,6 +414,8 @@ export function makeReviewer(deps: JudgeDeps = {}) {
     const {
       candidateAnswer,
       evidenceCount = 0,
+      userQuery,
+      evidenceSnippets,
       thresholds: th,
       lowScoreStreak = 0,
     } = input.payload;
@@ -436,7 +493,9 @@ export function makeReviewer(deps: JudgeDeps = {}) {
 
     if (deps.judge) {
       try {
-        const judged = await withGuard(deps.judge({ answer, evidenceCount }));
+        const judged = await withGuard(
+          deps.judge({ answer, evidenceCount, userQuery, evidenceSnippets }),
+        );
         if (judged) {
           // 规则与 judge 冲突时规则优先：safety 取两者更低值
           scores = {

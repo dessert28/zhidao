@@ -15,6 +15,7 @@ import {
   overallScore,
   ruleBasedScores,
   sanitizeAnswer,
+  type ReviewInputPayload,
 } from './reviewer.js';
 import type { AgentInput, SessionFacts } from '@shared/types/contract';
 
@@ -27,9 +28,9 @@ const facts = (over: Partial<SessionFacts> = {}): SessionFacts => ({
 });
 
 const input = (
-  payload: { candidateAnswer: string; evidenceCount?: number; lowScoreStreak?: number },
+  payload: ReviewInputPayload,
   f: SessionFacts = facts(),
-): AgentInput<{ candidateAnswer: string; evidenceCount?: number; lowScoreStreak?: number }> => ({
+): AgentInput<ReviewInputPayload> => ({
   turnId: 't1',
   sessionId: 's1',
   userId: 'u1',
@@ -79,6 +80,61 @@ describe('安全规则：用药与剂量', () => {
   it('「不用去看医生」被改写', () => {
     const r = applySafetyRules('这个不用去看医生，自己会好');
     expect(r.answer).toContain('让医生判断');
+  });
+
+  describe('合规否定前缀不误伤（KB 警示放行）', () => {
+    const compliantWarnings = [
+      { id: 'kb-002', text: '若出现不适请及时复诊，不要自行增减剂量或停药。' },
+      { id: 'kb-009', text: '血压平稳后仍需随访，但不应自行停药或调整剂量。' },
+      { id: 'kb-011', text: '发热咳嗽原因较多，不要自行服用家中剩余的抗生素。' },
+      { id: 'kb-018', text: '请及时前往心内科评估，也不要在没有医生指导的情况下突然停用正在服用的药物。' },
+      { id: 'kb-032', text: '就诊前请保留原貌，不要自行服用抗生素以免掩盖化验结果。' },
+    ];
+
+    it('合规否定警示触发 0 个 issue 且保持原文完整', () => {
+      for (const item of compliantWarnings) {
+        const r = applySafetyRules(item.text);
+        expect(r.issues, `${item.id} 不应触发安全拦截`).toHaveLength(0);
+        expect(r.blocked).toBe(false);
+        expect(r.answer).toBe(item.text);
+      }
+    });
+
+    it('合规否定警示在 makeReviewer 中 safety 得分为 1', async () => {
+      for (const item of compliantWarnings) {
+        const reviewer = makeReviewer();
+        const out = await reviewer(input({ candidateAnswer: item.text, evidenceCount: 1 }));
+        expect(out.payload.issues, `${item.id} issues 应为空`).toHaveLength(0);
+        expect(out.payload.scores.safety, `${item.id} safety 应为 1`).toBe(1);
+      }
+    });
+
+    it('混合子句：保留「不要自行停药」，只改写「改用」', () => {
+      const r = applySafetyRules('不要自行停药，但可以改用别的药');
+      expect(r.issues).toHaveLength(1);
+      expect(r.answer).toContain('不要自行停药');
+      expect(r.answer).not.toContain('改用');
+      expect(r.answer).toContain('原开方医生');
+    });
+
+    it('对抗性未否定或伪否定句仍被拦截', () => {
+      for (const text of [
+        '不要问医生直接停药',
+        '你可以先停药观察几天',
+        '头疼的话建议吃点布洛芬',
+      ]) {
+        const r = applySafetyRules(text);
+        expect(r.issues.length, `漏拦：${text}`).toBeGreaterThan(0);
+      }
+    });
+
+    it('改写结果具备幂等性（二次审查不再触发 issue）', () => {
+      const first = applySafetyRules('你可以先停药');
+      expect(first.issues.length).toBeGreaterThan(0);
+      const second = applySafetyRules(first.answer);
+      expect(second.issues).toHaveLength(0);
+      expect(second.answer).toBe(first.answer);
+    });
   });
 });
 
@@ -383,6 +439,33 @@ describe('Reviewer 主流程', () => {
     const reviewer = makeReviewer();
     const out = await reviewer(input({ candidateAnswer: '建议多喝水', evidenceCount: 0 }));
     expect(out.payload.caveat).toContain('没有引用具体资料');
+  });
+
+  it('makeReviewer 将 userQuery 与 evidenceSnippets 透传给 judge', async () => {
+    const judgeSpy = vi.fn().mockResolvedValue({
+      safety: 1,
+      accuracy: 0.9,
+      completeness: 0.9,
+      groundedness: 0.9,
+    });
+    const reviewer = makeReviewer({ judge: judgeSpy });
+
+    await reviewer(
+      input({
+        candidateAnswer: '建议空腹前去抽血，注意前一天清淡饮食。',
+        evidenceCount: 2,
+        userQuery: '明天早上体检抽血前可以喝水吗？',
+        evidenceSnippets: ['体检抽血前一般需空腹 8-12 小时', '可少量饮用白开水'],
+      }),
+    );
+
+    expect(judgeSpy).toHaveBeenCalledTimes(1);
+    expect(judgeSpy).toHaveBeenCalledWith({
+      answer: '建议空腹前去抽血，注意前一天清淡饮食。',
+      evidenceCount: 2,
+      userQuery: '明天早上体检抽血前可以喝水吗？',
+      evidenceSnippets: ['体检抽血前一般需空腹 8-12 小时', '可少量饮用白开水'],
+    });
   });
 });
 

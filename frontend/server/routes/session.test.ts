@@ -168,6 +168,52 @@ async function parseSseResponse(res: Response): Promise<ParsedChatSse> {
   return out;
 }
 
+function mockHospitalTools() {
+  vi.doMock('../agents/tools/mcp-hospital.js', () => ({
+    listHospitalCatalog: {
+      name: 'list_hospital_catalog',
+      description: 'mock',
+      inputSchema: { type: 'object', properties: {}, required: [] },
+      handler: async () => ({
+        status: 'ok' as const,
+        data: [
+          {
+            code: 'Z2-JFL',
+            name: '浙大二院解放路院区',
+            departments: ['消化内科', '神经内科', '全科医学科'],
+          },
+        ],
+      }),
+    },
+    listHospitals: {
+      name: 'list_hospitals',
+      description: 'mock',
+      inputSchema: { type: 'object', properties: {}, required: [] },
+      handler: async () => ({ status: 'ok' as const, data: ['Z2-JFL'] }),
+    },
+    listSlots: {
+      name: 'list_slots',
+      description: 'mock',
+      inputSchema: { type: 'object', properties: {}, required: [] },
+      handler: async () => ({
+        status: 'ok' as const,
+        data: [
+          { visitTime: '2026-12-10T09:00:00', doctorName: '张医生', remaining: 5 },
+        ],
+      }),
+    },
+    holdSlot: {
+      name: 'hold_slot',
+      description: 'mock',
+      inputSchema: { type: 'object', properties: {}, required: [] },
+      handler: async () => ({
+        status: 'ok' as const,
+        data: { id: 1, externalOrderNo: null },
+      }),
+    },
+  }));
+}
+
 describe('/api/chat 路由级会话复位与安全审查', () => {
   const ENV_KEYS = ['LLM_API_KEY', 'LLM_PROVIDER', 'LLM_MODEL', 'LLM_BASE_URL', 'BACKEND_BASE_URL'] as const;
   let savedEnv: Record<string, string | undefined>;
@@ -186,6 +232,7 @@ describe('/api/chat 路由级会话复位与安全审查', () => {
     setRuntimeConfig(null);
     vi.doUnmock('../agents/llm-impl.js');
     vi.doUnmock('../agents/retrieval.js');
+    vi.doUnmock('../agents/tools/mcp-hospital.js');
     vi.resetModules();
     for (const k of ENV_KEYS) {
       if (savedEnv[k] === undefined) delete process.env[k];
@@ -276,6 +323,7 @@ describe('/api/chat 路由级会话复位与安全审查', () => {
     vi.resetModules();
     process.env.LLM_API_KEY = 'sk-mock';
 
+    mockHospitalTools();
     vi.doMock('../agents/llm-impl.js', () => ({
       planViaLlm: async () => ({
         decision: 'triage',
@@ -563,5 +611,208 @@ describe('/api/chat 路由级会话复位与安全审查', () => {
     expect(p2.plan?.decision).toBe('done');
     expect(p2.tokens.join('')).toContain('我只做就医导诊');
     expect(planSpy).not.toHaveBeenCalled();
+  });
+
+  it('Grounded Judge + 低分自纠闭环 + 并发排程：分诊低分重审后通过，且多句回答逐句流式下发', async () => {
+    vi.resetModules();
+    process.env.LLM_API_KEY = 'sk-mock';
+
+    const judgeCalls: Array<{
+      answer: string;
+      evidenceCount: number;
+      userQuery?: string;
+      evidenceSnippets?: string[];
+    }> = [];
+
+    mockHospitalTools();
+    vi.doMock('../agents/llm-impl.js', () => ({
+      planViaLlm: async () => ({
+        decision: 'triage',
+        agents: ['triage'],
+        reason: '症状描述',
+        requiresClarify: false,
+        missing: [],
+      }),
+      analyzeViaLlm: async () => ({
+        slots: { 部位: '腹部', 时长: '三天', 性质: '胀痛' },
+        departments: [
+          { name: '消化内科', confidence: 0.9, reason: '上腹胀痛三天' },
+          { name: '全科医学科', confidence: 0.5, reason: '综合评估' },
+        ],
+      }),
+      judgeViaLlm: async (input: {
+        answer: string;
+        evidenceCount: number;
+        userQuery?: string;
+        evidenceSnippets?: string[];
+      }) => {
+        judgeCalls.push(input);
+        if (judgeCalls.length === 1) {
+          return { safety: 1, accuracy: 0.3, completeness: 0.2, groundedness: 0.8 };
+        }
+        return { safety: 1, accuracy: 0.9, completeness: 0.9, groundedness: 0.9 };
+      },
+    }));
+
+    const { chatRoutes } = await import('./chat.js');
+    const res = await chatRoutes.request('/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.10' },
+      body: JSON.stringify({ text: '肚子胀痛三天了' }),
+    });
+    expect(res.status).toBe(200);
+    const out = await parseSseResponse(res);
+
+    expect(judgeCalls).toHaveLength(2);
+    expect(judgeCalls[0]?.userQuery).toBe('肚子胀痛三天了');
+    expect(judgeCalls[0]?.evidenceSnippets?.some((s) => s.includes('消化内科'))).toBe(true);
+    expect(out.events.some((e) => e.type === 'retry')).toBe(true);
+    const traces = out.events.filter((e) => e.type === 'review_trace');
+    expect(traces).toHaveLength(2);
+    // 多句按句流式下发（不止一个 token 帧）且拼接完整
+    expect(out.tokens.length).toBeGreaterThan(1);
+    const full = out.tokens.join('');
+    expect(full).toContain('消化内科');
+    expect(full).toContain('结合目前已了解到的情况');
+    // 无重复 Reviewer 免责（只有终态审后一条）
+    expect(
+      out.events.filter(
+        (e) => e.type === 'caveat' && String(e.text ?? '').includes('不构成诊断'),
+      ),
+    ).toHaveLength(1);
+    // Reviewer 通过，号源预览卡正常下发
+    expect(out.events.some((e) => e.type === 'booking_preview_card')).toBe(true);
+  });
+
+  it('低分自纠严格有界（连续两次低分后停止重试），检索分支退回抽取式并带上依据上下文', async () => {
+    vi.resetModules();
+    process.env.LLM_API_KEY = 'sk-mock';
+
+    const judgeCalls: Array<{
+      answer: string;
+      evidenceCount: number;
+      userQuery?: string;
+      evidenceSnippets?: string[];
+    }> = [];
+
+    mockHospitalTools();
+    vi.doMock('../agents/llm-impl.js', () => ({
+      planViaLlm: async () => ({
+        decision: 'retrieve',
+        agents: ['retrieval'],
+        reason: '知识提问',
+        requiresClarify: false,
+        missing: [],
+      }),
+      analyzeViaLlm: async () => null,
+      rewriteQueryViaLlm: async () => null,
+      synthesizeRagAnswerViaLlm: async () => '空腹血糖偏高建议关注饮食并携带既往化验单。',
+      judgeViaLlm: async (input: {
+        answer: string;
+        evidenceCount: number;
+        userQuery?: string;
+        evidenceSnippets?: string[];
+      }) => {
+        judgeCalls.push(input);
+        return { safety: 1, accuracy: 0.3, completeness: 0.3, groundedness: 0.9 };
+      },
+    }));
+
+    const { chatRoutes } = await import('./chat.js');
+    const res = await chatRoutes.request('/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.11' },
+      body: JSON.stringify({ text: '空腹血糖偏高要注意什么' }),
+    });
+    expect(res.status).toBe(200);
+    const out = await parseSseResponse(res);
+
+    // 严格最多 2 次审查（首审 + 1 次重审）
+    expect(judgeCalls).toHaveLength(2);
+    expect(judgeCalls[0]?.userQuery).toBe('空腹血糖偏高要注意什么');
+    expect(judgeCalls[0]?.evidenceSnippets?.[0]).toContain('kb-');
+    // 第 2 次重审使用了确定性抽取式回答，而不是第 1 次生成稿
+    expect(judgeCalls[1]?.answer).not.toBe(judgeCalls[0]?.answer);
+    expect(out.tokens.join('')).toBe(judgeCalls[1]?.answer);
+    expect(out.events.some((e) => e.type === 'caveat')).toBe(true);
+  });
+
+  it('memory.window 滑窗透传与换话题清空隔离：继续分诊透传最近历史，全新主诉清空旧历史', async () => {
+    vi.resetModules();
+    process.env.LLM_API_KEY = 'sk-mock';
+
+    const seenPlanHistories: Array<unknown> = [];
+    const seenAnalyzeHistories: Array<unknown> = [];
+
+    vi.doMock('../agents/llm-impl.js', () => ({
+      planViaLlm: async (_text: string, history?: unknown) => {
+        seenPlanHistories.push(history);
+        return {
+          decision: 'triage',
+          agents: ['triage'],
+          reason: '症状分诊',
+          requiresClarify: false,
+          missing: [],
+        };
+      },
+      analyzeViaLlm: async (input: { history?: unknown }) => {
+        seenAnalyzeHistories.push(input.history);
+        return {
+          slots: { 部位: '腹部', 时长: '两天', 性质: '疼痛' },
+          departments: [{ name: '消化内科', confidence: 0.85, reason: '腹痛两天' }],
+        };
+      },
+      judgeViaLlm: async () => ({ safety: 1, accuracy: 0.9, completeness: 0.9, groundedness: 0.9 }),
+    }));
+
+    const { chatRoutes } = await import('./chat.js');
+    const post = async (body: Record<string, unknown>, ip: string) => {
+      const res = await chatRoutes.request('/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(200);
+      return parseSseResponse(res);
+    };
+
+    // 延续头疼追问时（未换话题），triage 收到滑窗历史
+    await post(
+      {
+        text: '三天了',
+        knownSlots: { 部位: '头', 性质: '疼' },
+        round: 1,
+        history: [{ role: 'user', text: '我头疼', ts: 1000 }],
+      },
+      '10.0.0.12',
+    );
+    expect(seenAnalyzeHistories[0]).toEqual([{ role: 'user', text: '我头疼', ts: 1000 }]);
+
+    // 换全新主诉「肚子疼两天」时，switched=true，旧头疼历史被清空，不污染新分诊
+    await post(
+      {
+        text: '肚子疼两天',
+        knownSlots: { 部位: '头', 性质: '疼' },
+        round: 1,
+        history: [{ role: 'user', text: '我头疼', ts: 1000 }],
+      },
+      '10.0.0.13',
+    );
+    expect(seenAnalyzeHistories[1]).toEqual([]);
+
+    // 初次请求（round=0）带历史时，planViaLlm 收到规范化的最近 6 条历史
+    await post(
+      {
+        text: '我肚子疼两天了',
+        history: Array.from({ length: 8 }, (_, i) => ({
+          role: i % 2 === 0 ? 'user' : 'assistant',
+          text: `消息${i}`,
+          ts: 1000 + i,
+        })),
+      },
+      '10.0.0.14',
+    );
+    expect(Array.isArray(seenPlanHistories[0])).toBe(true);
+    expect((seenPlanHistories[0] as unknown[]).length).toBe(6);
   });
 });

@@ -19,7 +19,7 @@
  *     Ollama 都能用，只改 baseURL。这样答辩现场换一家不用改代码。
  * ------------------------------------------------------------------ */
 
-import { generateObject, generateText } from 'ai';
+import { generateObject, generateText, streamText } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import { z } from 'zod';
 
@@ -422,6 +422,46 @@ export async function askText(args: {
     return text.trim() || null;
   } catch (err) {
     console.warn('[llm] askText 降级:', describe(err));
+    return null;
+  }
+}
+
+/** 流式纯文本生成，边收边回调 onDelta；未配置或失败返回 null */
+export async function askTextStream(args: {
+  system: string;
+  prompt: string;
+  temperature?: number;
+  maxTokens?: number;
+  onDelta?: (delta: string) => void;
+}): Promise<string | null> {
+  const cfg = readConfig();
+  if (!cfg) return null;
+
+  try {
+    const full = await withTimeout(
+      (async () => {
+        const result = streamText({
+          model: getClient(cfg)(cfg.model),
+          system: args.system,
+          prompt: args.prompt,
+          temperature: args.temperature ?? 0.3,
+          maxTokens: args.maxTokens ?? 600,
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+        });
+        let text = '';
+        for await (const part of result.textStream) {
+          if (!part) continue;
+          text += part;
+          args.onDelta?.(part);
+        }
+        return text;
+      })(),
+      CALL_TIMEOUT_MS,
+    );
+    return full.trim() || null;
+  } catch (err) {
+    console.warn('[llm] askTextStream 降级:', describe(err));
     return null;
   }
 }

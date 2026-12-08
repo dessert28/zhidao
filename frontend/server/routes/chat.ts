@@ -9,7 +9,14 @@
  * ------------------------------------------------------------------ */
 
 import { Hono, type Context } from 'hono';
-import type { AgentInput, AgentName, SessionFacts, SymptomSlots } from '@shared/types/contract';
+import type {
+  AgentInput,
+  AgentName,
+  Department,
+  SessionFacts,
+  SymptomSlots,
+  Turn,
+} from '@shared/types/contract';
 import { sseHeaders, toSseStream, type OutboundEvent } from '../sse.js';
 import { makeSupervisor, resolveMultiPlan, routeByRules } from '../agents/supervisor.js';
 import { collectParallel, type ParallelBranch } from '../agents/parallel.js';
@@ -85,6 +92,8 @@ interface ChatBody {
   round?: number;
   /** 同类问题连续低分次数，供 Reviewer 熔断判断 */
   lowScoreStreak?: number;
+  /** 最近几轮脱敏对话历史（仅作上下文参考） */
+  history?: Array<{ role: 'user' | 'assistant'; text: string; ts?: number }>;
 }
 
 const EMPTY_FACTS: SessionFacts = {
@@ -321,13 +330,16 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         return;
       }
 
+      const rawHistoryWindow = sanitizeHistoryWindow(body.history);
+      let activeHistoryWindow: Turn[] = rawHistoryWindow;
+
       const baseInput = <P>(payload: P): AgentInput<P> => ({
         turnId,
         sessionId,
         userId: 'anonymous',
         payload,
         facts,
-        memory: { window: [], summary: null, semanticHits: [] },
+        memory: { window: activeHistoryWindow, summary: null, semanticHits: [] },
       });
 
       /* ---------- 第 1 步：Supervisor 决策 ---------- */
@@ -388,11 +400,12 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
       const switched = session.round > 0 && isTopicSwitch(userQuestion, session.slots);
       if (switched) {
         /*
-         * 换话题 = 旧会话状态作废。显式清空槽位与轮次，让这一轮从零开始。
-         * 不清的话，即便重新决策，triage 仍会 merge 到旧槽位。
+         * 换话题 = 旧会话状态作废。显式清空槽位、轮次与记忆滑窗，让这一轮从零开始。
+         * 不清的话，即便重新决策，triage 仍会 merge 到旧槽位或受旧历史干扰。
          */
         session.slots = {};
         session.round = 0;
+        activeHistoryWindow = [];
       }
 
       /*
@@ -602,61 +615,86 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
           session.slots['科室'] = topDept;
         }
 
-        /* ---------- 第 3 步：Reviewer 前置审查分诊结果 ---------- */
+        /* ---------- 第 3 步：Reviewer 前置审查分诊结果（与号源查询并发） ---------- */
         const answer = summarizeTriage(triageOut.payload.departments);
+        const evidenceSnippets = triageOut.payload.departments.map(
+          (d) => `${d.name}：${d.reason}`,
+        );
 
         const reviewer = makeReviewer(deps.reviewer);
         const reviewInput: ReviewInputPayload = {
           candidateAnswer: answer,
           evidenceCount: triageOut.evidence.length,
           lowScoreStreak: body.lowScoreStreak ?? 0,
+          userQuery: userQuestion,
+          evidenceSnippets,
         };
-        const reviewOut = await reviewer(baseInput(reviewInput));
+
+        /*
+         * 分诊之后**接着查号源**，而不是让用户再说一句"帮我挂号"：
+         *   · 与 Reviewer 并发执行，省去一次串行等待
+         *   · 结果暂存在内存中；若 Reviewer 拦截（blocked），整组排程事件丢弃，绝不下发
+         */
+        const schedulerPromise = topDept
+          ? makeScheduler()(
+              baseInput({
+                text: effectiveText,
+                // 推荐科室一并带给预约卡：挂号页据此给出"可切换但仅限推荐"
+                // 的科室范围，用户能在心血管内科/消化内科之间换，
+                // 但不能换成推荐之外的科 —— 换了就等于绕过分诊。
+                knownDepartment: topDept,
+                departmentOptions: triageOut.payload.departments.map((d) => d.name),
+              }),
+            )
+          : Promise.resolve(null);
+
+        const [initialReviewOut, schedOut] = await Promise.all([
+          reviewer(baseInput(reviewInput)),
+          schedulerPromise,
+        ]);
+        let reviewOut = initialReviewOut;
 
         if (reviewOut.status === 'blocked') {
           emitEvents(sink, reviewOut.events);
           return 'blocked';
         }
 
-        const safe = sanitizeAnswer(answer);
+        let candidateAnswer = answer;
+        if (reviewOut.status === 'failed') {
+          // 低分自纠回退（严格有界：最多重审 1 轮，先下发首轮 review_trace 与 retry 事件）
+          emitEvents(
+            sink,
+            reviewOut.events.filter((e) => e.type !== 'caveat'),
+          );
+          candidateAnswer = buildConservativeTriageSummary(
+            triageOut.payload.departments,
+            session.slots,
+          );
+          reviewOut = await reviewer(
+            baseInput<ReviewInputPayload>({
+              candidateAnswer,
+              evidenceCount: triageOut.evidence.length,
+              lowScoreStreak: (body.lowScoreStreak ?? 0) + 1,
+              userQuery: userQuestion,
+              evidenceSnippets,
+            }),
+          );
+          if (reviewOut.status === 'blocked') {
+            emitEvents(sink, reviewOut.events);
+            return 'blocked';
+          }
+        }
+
+        const safe = sanitizeAnswer(candidateAnswer);
         if (safe.blocked) {
           emitEvents(sink, reviewOut.events);
           return 'blocked';
         }
         if (safe.answer) {
-          sink({ type: 'token', text: safe.answer });
+          emitAnswerStreamed(sink, safe.answer);
         }
         emitEvents(sink, reviewOut.events);
-
-        /*
-         * 分诊之后**接着查号源**，而不是让用户再说一句"帮我挂号"。
-         *
-         * 这是"像安诊儿那样能约"的关键一步：原来的链路是
-         *   分诊 → 给出科室 → 结束
-         * 用户想预约还得再问一遍，而且那句话往往被判成 schedule
-         * 才走得到预约分支。真实的导诊产品是"告诉你挂哪个科"
-         * 和"给你一个号"连在一起的。
-         *
-         * 边界没变：这里只产 booking_preview_card（预览），
-         * **下单仍然必须由用户点"确认挂号"**（POST /api/bookings）。
-         * AI 替人占号是不可回滚的操作，这条线不能松。
-         *
-         * 失败静默：号源服务挂了不该影响分诊结论 —— 用户至少
-         * 还知道该挂哪个科。所以这里不看返回状态，只把事件并进去；
-         * 真没号时 scheduler 自己会给 caveat。
-         */
-        if (topDept) {
-          const scheduler = makeScheduler();
-          const schedOut = await scheduler(
-            baseInput({
-              text: effectiveText,
-              // 推荐科室一并带给预约卡：挂号页据此给出"可切换但仅限推荐"
-              // 的科室范围，用户能在心血管内科/消化内科之间换，
-              // 但不能换成推荐之外的科 —— 换了就等于绕过分诊。
-              knownDepartment: topDept,
-              departmentOptions: triageOut.payload.departments.map((d) => d.name),
-            }),
-          );
+        if (schedOut) {
           emitEvents(sink, schedOut.events);
         }
         return 'ok';
@@ -687,17 +725,66 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         }
 
         // 检索到的答案必须先过 Reviewer 再下发 —— 有引用不代表内容一定安全
+        const evidenceSnippets = p.sources.map(
+          (s) => `[${s.docId}] ${s.title}：${s.snippet}`,
+        );
         const reviewer = makeReviewer(deps.reviewer);
-        const reviewed = await reviewer(
+        let reviewed = await reviewer(
           baseInput<ReviewInputPayload>({
             candidateAnswer: p.answer,
             evidenceCount: p.sources.length,
             lowScoreStreak: body.lowScoreStreak ?? 0,
+            userQuery: userQuestion,
+            evidenceSnippets,
           }),
         );
 
-        const safe = sanitizeAnswer(p.answer);
-        if (reviewed.status === 'blocked' || safe.blocked) {
+        if (reviewed.status === 'blocked') {
+          emitEvents(sink, reviewed.events);
+          sink({
+            type: 'token',
+            text: '这段内容涉及用药细节，超出本系统的能力范围。请直接咨询医生或药师。',
+          });
+          return;
+        }
+
+        let candidateAnswer = p.answer;
+        if (reviewed.status === 'failed') {
+          // 低分自纠闭环：退回严格抽取式作答（无 LLM 自由发挥），最多重审 1 轮
+          emitEvents(
+            sink,
+            reviewed.events.filter((e) => e.type !== 'caveat'),
+          );
+          const extractiveAgent = makeRetrieval({});
+          const extractiveOut = await extractiveAgent(baseInput({ text: effectiveText }));
+          const extractiveText =
+            extractiveOut.status === 'ok' ? extractiveOut.payload.answer.trim() : '';
+          candidateAnswer =
+            extractiveText && extractiveText !== p.answer.trim()
+              ? extractiveText
+              : `根据现有资料，可确认的要点如下：${p.answer}`;
+
+          reviewed = await reviewer(
+            baseInput<ReviewInputPayload>({
+              candidateAnswer,
+              evidenceCount: p.sources.length,
+              lowScoreStreak: (body.lowScoreStreak ?? 0) + 1,
+              userQuery: userQuestion,
+              evidenceSnippets,
+            }),
+          );
+          if (reviewed.status === 'blocked') {
+            emitEvents(sink, reviewed.events);
+            sink({
+              type: 'token',
+              text: '这段内容涉及用药细节，超出本系统的能力范围。请直接咨询医生或药师。',
+            });
+            return;
+          }
+        }
+
+        const safe = sanitizeAnswer(candidateAnswer);
+        if (safe.blocked) {
           emitEvents(sink, reviewed.events);
           sink({
             type: 'token',
@@ -707,7 +794,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         }
 
         if (safe.answer) {
-          sink({ type: 'token', text: safe.answer });
+          emitAnswerStreamed(sink, safe.answer);
         }
         emitEvents(sink, reviewed.events);
       }
@@ -964,6 +1051,58 @@ function emitEvents(emit: (e: OutboundEvent) => void, events: readonly unknown[]
   for (const e of events) emit(e as OutboundEvent);
 }
 
+/**
+ * 仅在 Reviewer 安全审查通过后，将文本按句/子句切分为多段 token 流式下发，
+ * 既改善前端逐句响应观感，又坚守「未审不吐字」的安全边界。
+ */
+function emitAnswerStreamed(sink: (e: OutboundEvent) => void, text: string): void {
+  if (!text) return;
+  const chunks = text.split(/(?<=[。！？；\n])/).filter((c) => c.length > 0);
+  if (chunks.length === 0) {
+    sink({ type: 'token', text });
+    return;
+  }
+  for (const chunk of chunks) {
+    sink({ type: 'token', text: chunk });
+  }
+}
+
+/** 规范化前端带入的滑窗对话历史：最多 6 条（3 轮），单条最多 200 字 */
+function sanitizeHistoryWindow(raw?: ChatBody['history']): Turn[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const cleaned: Turn[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.role !== 'user' && item.role !== 'assistant') continue;
+    if (typeof item.text !== 'string') continue;
+    const text = item.text.trim().slice(0, 200);
+    if (!text) continue;
+    const ts =
+      typeof item.ts === 'number' && Number.isFinite(item.ts) ? item.ts : Date.now();
+    cleaned.push({ role: item.role, text, ts });
+  }
+  return cleaned.slice(-6);
+}
+
+/** 低分重试时的保守分诊摘要：仅陈述已收集槽位与首选科室依据，并引导导诊台复核 */
+function buildConservativeTriageSummary(
+  departments: ReadonlyArray<Department>,
+  slots: SymptomSlots,
+): string {
+  const slotSummary = (['部位', '时长', '性质'] as const)
+    .map((k) => (slots[k] ? `${k}为「${slots[k]}」` : ''))
+    .filter(Boolean)
+    .join('、');
+  const prefix = slotSummary ? `结合目前已了解到的情况（${slotSummary}），` : '';
+  const top = departments[0];
+  if (!top) {
+    return `${prefix}当前信息尚不足以确定专科，建议先到全科医学科或门诊导诊台现场评估分诊。`;
+  }
+  const others = departments.slice(1).map((d) => d.name).join('」或「');
+  const alt = others ? `如挂号有困难，也可以先到「${others}」评估。` : '';
+  return `${prefix}建议优先到「${top.name}」就诊评估，参考依据是${top.reason}。${alt}具体分诊请以门诊导诊台或接诊医生意见为准。`;
+}
+
 /** 把科室列表组织成一句人话 */
 function summarizeTriage(
   departments: ReadonlyArray<{ name: string; reason: string; confidence: number }>,
@@ -1002,5 +1141,8 @@ async function planViaLlm(input: AgentInput<{ text: string }>): Promise<unknown>
     return routeByRules(input.payload.text);
   }
   // 返回 null 时 supervisor 会走规则兜底，不会抛出
-  return llmImpl.planViaLlm(input.payload.text);
+  return llmImpl.planViaLlm(
+    input.payload.text,
+    input.memory.window.length > 0 ? input.memory.window : undefined,
+  );
 }
