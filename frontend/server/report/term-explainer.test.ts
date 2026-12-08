@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeTerms, MAX_AI_TERMS } from './term-explainer';
 
 const TEXT =
@@ -88,5 +88,78 @@ describe('sanitizeTerms', () => {
     expect(sanitizeTerms(null, TEXT)).toEqual([]);
     expect(sanitizeTerms({ terms: '钙化' }, TEXT)).toEqual([]);
     expect(sanitizeTerms({ terms: [{ term: 1 }] }, TEXT)).toEqual([]);
+  });
+
+  it('保留中性词义里的“提示”表述，仍拦截判断性“提示恶性病变”', () => {
+    const out = sanitizeTerms(
+      {
+        terms: [
+          { term: '钙化', explanation: '钙化提示影像上存在高亮白点' },
+          { term: '磨玻璃结节', explanation: '提示恶性病变需要进一步排查' },
+        ],
+      },
+      TEXT,
+    );
+    expect(out).toEqual([{ term: '钙化', explanation: '钙化提示影像上存在高亮白点' }]);
+  });
+});
+
+describe('explainTerms 缓存', () => {
+  afterEach(() => {
+    vi.doUnmock('../llm/client.js');
+    vi.resetModules();
+  });
+
+  it('相同输入与 known 命中缓存，不重复调用 LLM', async () => {
+    const askObject = vi.fn(async () => ({
+      terms: [{ term: '钙化', explanation: '钙化提示影像上存在高亮白点' }],
+    }));
+
+    vi.resetModules();
+    vi.doMock('../llm/client.js', () => ({
+      isLlmConfigured: () => true,
+      askObject,
+    }));
+
+    const { explainTerms, clearTermCache } = await import('./term-explainer');
+    clearTermCache();
+
+    const first = await explainTerms({ text: TEXT, known: ['囊肿', '胸膜'] });
+    const second = await explainTerms({ text: TEXT, known: ['胸膜', '囊肿', '囊肿'] });
+
+    expect(first).toEqual({
+      ok: true,
+      terms: [{ term: '钙化', explanation: '钙化提示影像上存在高亮白点' }],
+    });
+    expect(second).toEqual(first);
+    expect(askObject).toHaveBeenCalledTimes(1);
+  });
+
+  it('LLM 调用失败时不写入缓存，后续调用可重试', async () => {
+    const askObject = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        terms: [{ term: '钙化', explanation: '钙化提示影像上存在高亮白点' }],
+      });
+
+    vi.resetModules();
+    vi.doMock('../llm/client.js', () => ({
+      isLlmConfigured: () => true,
+      askObject,
+    }));
+
+    const { explainTerms, clearTermCache } = await import('./term-explainer');
+    clearTermCache();
+
+    const first = await explainTerms({ text: TEXT, known: [] });
+    const second = await explainTerms({ text: TEXT, known: [] });
+
+    expect(first.ok).toBe(false);
+    expect(second).toEqual({
+      ok: true,
+      terms: [{ term: '钙化', explanation: '钙化提示影像上存在高亮白点' }],
+    });
+    expect(askObject).toHaveBeenCalledTimes(2);
   });
 });

@@ -354,6 +354,7 @@ export async function recognizeReportImage(input: RecognizeInput): Promise<Recog
     '1. 只抄图上真实存在的内容，看不清就留空，**绝不编造**。',
     '2. findings 和 conclusion 要抄完整，不要截断、不要改写措辞。',
     '3. 不要输出任何解释性文字，只输出 JSON。',
+    '4. 忽略报告页眉或角落的患者姓名、性别、年龄、手机号、身份证号、住院号/门诊号与住址，不要抄入任何字段。',
   ].join('\n');
 
   const body = {

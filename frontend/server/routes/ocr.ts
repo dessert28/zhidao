@@ -32,6 +32,13 @@ export const ocrRoutes = new Hono();
 /** 请求体上限：4MB 图片 base64 后约 5.4MB，留余量 */
 const MAX_BODY = 6 * 1024 * 1024;
 
+/** 对可空字符串执行脱敏，空值原样返回 */
+function redactOptional(v: string | null): { text: string | null; count: number } {
+  if (!v) return { text: v, count: 0 };
+  const res = redact(v);
+  return { text: res.text, count: res.hits.length };
+}
+
 interface OcrBody {
   /** base64，不含 data: 前缀 */
   base64: string;
@@ -69,23 +76,43 @@ ocrRoutes.post('/report', async (c) => {
   /*
    * 出关口脱敏。
    *
-   * 模型可能抄进图上的证件号/手机号，这里统一遮蔽后再给前端。
-   * 这样即便前端某天漏了脱敏步骤，落库的也不是原文。
+   * 模型可能抄进图上的证件号/手机号/姓名，这里对全文和全部结构化字段
+   * 统一遮蔽后再给前端。这样即便前端某天漏了脱敏步骤，落库的也不是原文。
    */
+  let structuredCount = 0;
+  const maskField = (v: string | null): string | null => {
+    const res = redactOptional(v);
+    structuredCount += res.count;
+    return res.text;
+  };
+  const maskStr = (v: string): string => maskField(v) ?? '';
+
+  const title = maskField(r.title);
+  const findings = maskField(r.findings);
+  const conclusion = maskField(r.conclusion);
+  const items = r.items.map((it) => ({
+    name: maskStr(it.name),
+    value: maskStr(it.value),
+    ...(it.reference !== undefined ? { reference: maskStr(it.reference) } : {}),
+  }));
+  const params = r.params.map((p) => ({
+    name: maskStr(p.name),
+    value: maskStr(p.value),
+  }));
   const masked = redact(r.rawText);
 
   return c.json({
     ok: true,
     /** 报告类型：LAB / XRAY / CT / MRI / ULTRASOUND / ECG / ENDOSCOPY ... */
     kind: r.kind,
-    title: r.title,
-    findings: r.findings,
-    conclusion: r.conclusion,
-    items: r.items,
-    params: r.params,
+    title,
+    findings,
+    conclusion,
+    items,
+    params,
     /** 脱敏后的规范化全文，前端可直接用于入库 */
     text: masked.text,
     /** 遮蔽了几处，用于界面提示 */
-    maskedCount: masked.hits.length,
+    maskedCount: Math.max(masked.hits.length, structuredCount),
   });
 });

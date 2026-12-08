@@ -35,7 +35,7 @@ export interface AiTerm {
 
 /** 判断性、建议性措辞。命中即丢弃整条 */
 export const JUDGEMENT_RE =
-  /要紧|严重|危险|紧急|立即|马上|必须|建议|应该|应当|可以考虑|可能是|可能为|考虑为|考虑是|提示|诊断为|确诊|治疗|手术|用药|服药|癌|恶性|良性|不要紧|没问题|无大碍|影响不大|不必|无需|预后|生存/;
+  /要紧|严重|危险|紧急|立即|马上|必须|建议|应该|应当|可以考虑|可能是|可能为|考虑为|考虑是|提示(?:可能|考虑|存在恶性|癌|病变|严重|异常|需要|应该)|诊断为|确诊|治疗|手术|用药|服药|癌|恶性|良性|不要紧|没问题|无大碍|影响不大|不必|无需|预后|生存/;
 
 /** 单条解释的长度区间（字）。太短没信息，太长就开始讲故事了 */
 const MIN_EXPLANATION = 6;
@@ -97,6 +97,15 @@ export type ExplainResult =
   | { ok: true; terms: AiTerm[] }
   | { ok: false; reason: 'no_model' | 'failed' | 'bad_input'; message: string };
 
+/** 有界内存 LRU 缓存，避免相同报告片段重复请求模型 */
+const MAX_TERM_CACHE = 128;
+const termCache = new Map<string, AiTerm[]>();
+
+/** 清空术语解释缓存（用于测试隔离） */
+export function clearTermCache(): void {
+  termCache.clear();
+}
+
 /**
  * 让模型补词。
  *
@@ -116,6 +125,14 @@ export async function explainTerms(args: {
 
   // 超长文本截断：报告结论通常一屏以内，截断点落在结论后半段也不影响术语识别
   const clipped = text.slice(0, 4000);
+  const cacheKey = `${clipped}\0${[...new Set(args.known)].sort().join(',')}`;
+
+  const cached = termCache.get(cacheKey);
+  if (cached) {
+    termCache.delete(cacheKey);
+    termCache.set(cacheKey, cached);
+    return { ok: true, terms: cached };
+  }
 
   const object = await askObject({
     schema: SCHEMA,
@@ -129,5 +146,12 @@ export async function explainTerms(args: {
 
   if (!object) return { ok: false, reason: 'failed', message: '模型调用失败，可稍后再试' };
 
-  return { ok: true, terms: sanitizeTerms(object, clipped, args.known) };
+  const terms = sanitizeTerms(object, clipped, args.known);
+  if (termCache.size >= MAX_TERM_CACHE) {
+    const oldest = termCache.keys().next().value;
+    if (oldest !== undefined) termCache.delete(oldest);
+  }
+  termCache.set(cacheKey, terms);
+
+  return { ok: true, terms };
 }

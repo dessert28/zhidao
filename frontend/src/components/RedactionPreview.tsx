@@ -28,6 +28,7 @@ const TYPE_LABEL: Record<PiiType, string> = {
   email: '邮箱',
   bank_card: '银行卡号',
   medical_record_no: '病历号',
+  name: '姓名',
 };
 
 /**
