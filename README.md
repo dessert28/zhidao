@@ -4,7 +4,7 @@
 >
 > 2026 全国高校 AI Web 开发挑战赛（传智杯）· AI WEB 网页开发 赛道 · 团队赛
 
-[![tests](https://img.shields.io/badge/frontend%20tests-963%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-130%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors%20%7C%200%20warnings-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
+[![tests](https://img.shields.io/badge/frontend%20tests-974%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-130%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors%20%7C%200%20warnings-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
 
 ---
 
@@ -326,7 +326,7 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 | 管理端/权限矩阵 | ✅ **已实现并持续完善** | 三种角色（PATIENT / DOCTOR / ADMIN）+ 管理端 5 页（概览 / 用户 / 院区科室 / 公告 / 知识库）；`AdminKnowledgePage.tsx` 已接入只读 `/api/kb` 45 条知识库浏览与检索面板（同时保留诚实的 501 上传契约）；权限由 `SecurityConfig` 兜底 |
 | 管理端统计口径 | ⚠️ **院区筛选是展示口径，不是数据权限** | `/api/admin/stats/*` 支持 `hospitalCode`：预约/病历/院内地点按院区收敛，**用户与公告始终全院**（`sys_user`、`sys_notice` 无院区字段）。院区级数据权限（管理员归属某院区）未做，需要 `sys_admin_hospital` 关联表 + 数据层拦截 |
 | MySQL profile 覆盖不全 | ⚠️ 仅基础表 | `schema-mysql.sql` 只建 7 张基础表；对话历史、到院进度、院方凭据、调阅审计共 7 张表**没有 MySQL 版本**。省赛/国赛默认 H2 不受影响，上线前需补 DDL（见 `docs/14` §4.3） |
-| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1098 个用例**（**1093 通过 / 5 跳过**：前端 64 文件 963 通过 + 5 跳过、后端 13 类 130 通过）；`typecheck` 0 errors、`lint` **0 errors, 0 warnings**；覆盖 7 类红线与子句阴性防误触（34 条）、中英文提示词与间接注入（18 条）、话题切换（13 条）、四维自审与低分闭环重试、LLM 降级、多轮滑窗与 `memory.summary`、MCP 握手、SW 离线注册与断网补发队列、适配器幂等/故障注入、医生端隐私收敛与 `DOCTOR_DENIED` 审计、提醒引擎幂等、接口状态码。另有 E2E 三套脚本实测全绿（`e2e:prod` 13/13、`e2e:multiturn` 19/19、`e2e:regressions` 9/9） |
+| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1109 个用例**（**1104 通过 / 5 跳过**：前端 64 文件 974 通过 + 5 跳过、后端 13 类 130 通过）；`typecheck` 0 errors、`lint` **0 errors, 0 warnings**；覆盖 7 类红线与子句阴性防误触（34 条）、中英文提示词与档案/记忆间接注入（18 条）、话题切换与追问逃逸（15 条）、四维自审与同族交叉过敏/倒装剂量拦截、低分闭环重试、LLM 降级、多轮滑窗与 `memory.summary`、MCP 握手、SW 离线注册与断网补发队列、适配器幂等/故障注入、医生端隐私收敛与 `DOCTOR_DENIED` 审计、提醒引擎幂等、接口状态码。另有 E2E 三套脚本实测全绿（`e2e:prod` 13/13、`e2e:multiturn` 19/19、`e2e:regressions` 9/9） |
 
 > **逐项能力核对**（什么能用、什么不能用、按代码而非文档）见 [`HANDOFF.md` §二·五](HANDOFF.md)。
 
@@ -482,7 +482,7 @@ zhidao/
 - **前端**：React 18、Vite 6、TypeScript 5.7、React Router 6、Tailwind 3、Zustand 5、TanStack Query 5、Vercel AI SDK 4、Hono 4、idb 8、pdfjs-dist 6、zod 3
 - **端侧 AI**：`@huggingface/transformers` 4（ONNX NER 脱敏模型，权重按需下载且不入库）
 - **后端**：Spring Boot 3.2.5（web / security / validation / actuator）、MyBatis-Plus 3.5.6、JJWT 0.12.5、H2（默认）/ MySQL 8
-- **测试**：Vitest 2 + Testing Library + jsdom（前端 64 文件 963 通过 + 5 跳过）、JUnit 5（后端 13 类 130 通过）
+- **测试**：Vitest 2 + Testing Library + jsdom（前端 64 文件 974 通过 + 5 跳过）、JUnit 5（后端 13 类 130 通过）
 
 > **中文 Windows 注意**：`pom.xml` 已固化 UTF-8，四项设置缺一处就会有中文乱码且不报错，详见 `HANDOFF.md` §五。
 >

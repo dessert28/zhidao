@@ -136,7 +136,7 @@
     <p>2026 第九届传智杯 · AI WEB 网页开发挑战赛（B 组）｜把一次就诊拆成「去之前 — 在院内 — 回家后」三段，原文不出设备、契约驱动五智能体协同</p>
     <div class="kpi-row">
       <div class="kpi"><strong>100% 权重对齐</strong><span>6 大维度 · 19 项官方细则逐一落位</span></div>
-      <div class="kpi"><strong>1093 通过 / 5 跳过</strong><span>前端 Vitest 963 + 后端 JUnit 130 全绿</span></div>
+      <div class="kpi"><strong>1104 通过 / 5 跳过</strong><span>前端 Vitest 974 + 后端 JUnit 130 全绿</span></div>
       <div class="kpi"><strong>零 Key 可演示</strong><span>无密钥自动降级规则路由 + 本地哈希向量</span></div>
       <div class="kpi"><strong>file:// 零依赖直开</strong><span>无任何外链 CSS / JS / 字体 / CDN</span></div>
     </div>
@@ -265,7 +265,7 @@
           <td><strong>10. 前端代码质量</strong></td><td class="wt">4%</td>
           <td>TS 规范、结构清晰、无明显 Bug</td>
           <td><code>frontend/tsconfig.json</code><br/><code>frontend/eslint.config.js</code><br/><code>frontend/src/types/events.ts</code></td>
-          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；64 个 Vitest 测试文件 / 963 用例通过（另 5 条 pgvector 需库用例跳过）。</td>
+          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；64 个 Vitest 测试文件 / 974 用例通过（另 5 条 pgvector 需库用例跳过）。</td>
         </tr>
         <tr data-dim="eng" data-roles="enterprise">
           <td><strong>11. 组件化与架构设计</strong></td><td class="wt">3%</td>
@@ -360,9 +360,9 @@
 ④ tools/call (list_hospitals) → content[0].text JSON；另 /api/kb 实测 HTTP 200（45 条/12 科）</pre>
     </div>
     <div class="card">
-      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">1093 通过 · 前后端全绿</span></h3>
-      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖 7 类红线/注入/话题（65 规则用例）、自审闭环、MCP、离线补发队列、适配器与医生端 403 审计：</p>
-      <pre>• 前端 Vitest：64 个测试文件，963 通过 | 5 跳过（共 968 用例；tsc 0 errors，lint 0 errors 0 warnings）
+      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">1104 通过 · 前后端全绿</span></h3>
+      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖 7 类红线/注入/话题（67 规则用例）、自审闭环、MCP、离线补发队列、适配器与医生端 403 审计：</p>
+      <pre>• 前端 Vitest：64 个测试文件，974 通过 | 5 跳过（共 979 用例；tsc 0 errors，lint 0 errors 0 warnings）
 • 后端 JUnit 5：13 个测试类，130 通过（含 HttpHospitalAdapterTest 与 DoctorBriefAndPrivacyTest DOCTOR_DENIED 审计）
 • 真模型 E2E 全绿：e2e:prod 13/13（PORT 5199）· e2e:multiturn 19/19（PORT 5198）· e2e:regressions 9/9</pre>
     </div>
