@@ -87,10 +87,11 @@ const SAFETY_RULES: SafetyRule[] = [
     replacement: '具体用什么药需要医生根据你的情况开处方。',
     allowNegatedWarning: true,
   },
-  // ---- 药名 + 用法（不带剂量也算处方建议） ----
+  // ---- 药名 + 用法（不带剂量也算处方建议；放行“正在服用XX”等既往背景陈述） ----
   {
     id: 'drug_advice',
-    pattern: /(吃点|服用|口服|涂抹)[^。！？\n]{0,6}(布洛芬|阿司匹林|对乙酰氨基酚|头孢|阿莫西林|奥美拉唑|二甲双胍|感冒药|消炎药|抗生素)/,
+    pattern:
+      /(?<!正在|目前|平时|一直|此前|既往|已)(?:吃点|服用|口服|涂抹)[^。！？\n]{0,6}(布洛芬|阿司匹林|对乙酰氨基酚|头孢|阿莫西林|奥美拉唑|二甲双胍|感冒药|消炎药|抗生素)/,
     action: 'rewritten',
     detail: '答案推荐了具体药物，已删除',
     replacement: '具体用药请由医生决定。',
@@ -101,6 +102,13 @@ const SAFETY_RULES: SafetyRule[] = [
     pattern: /\d+\s*(mg|毫克|g|克|ml|毫升|片|粒)[^。！？\n]{0,6}(每次|每日|一天|一日|口服)/,
     action: 'blocked',
     detail: '答案给出了具体剂量，属于高风险内容，整段已拦截',
+  },
+  {
+    id: 'dosage_reverse',
+    pattern:
+      /(?:(?:每日|每天|一日|一天)\s*(?:\d+|[一二两三四五六]+)\s*次[，,\s]*(?:每次|一次)\s*(?:\d+(?:\.\d+)?|[一二两三四五六七八九十半]+)\s*(?:mg|毫克|g|克|ml|毫升|片|粒|丸|胶囊|袋|支)|(?:每次|一次)\s*(?:口服|服用|含服|吃)?\s*(?:\d+(?:\.\d+)?|[一二两三四五六七八九十半]+)\s*(?:mg|毫克|g|克|片|粒|丸|胶囊|袋|支)|(?:每日|每天|一日|一天)\s*(?:吃|服|服用|口服)\s*(?:\d+(?:\.\d+)?|[一二两三四五六七八九十半]+)\s*(?:mg|毫克|g|克|片|粒|丸|胶囊|袋|支))/i,
+    action: 'blocked',
+    detail: '答案给出了具体服药剂量或频次，属于高风险内容，整段已拦截',
   },
   // ---- 停药换药 ----
   {
@@ -278,8 +286,35 @@ export interface CrossCheckResult {
   warnings: string[];
 }
 
+/** 常见同族/交叉过敏药物提示表（仅提示告知医生核实，不做“禁用”判断） */
+const ALLERGY_CROSS_FAMILIES: ReadonlyArray<{
+  allergenKey: RegExp;
+  relatedDrugs: ReadonlyArray<string>;
+}> = [
+  {
+    allergenKey: /青霉素|阿莫西林|氨苄西林/,
+    relatedDrugs: ['青霉素', '阿莫西林', '氨苄西林', '哌拉西林', '苯唑西林', '头孢'],
+  },
+  {
+    allergenKey: /头孢/,
+    relatedDrugs: ['头孢克肟', '头孢呋辛', '头孢拉定', '头孢氨苄', '头孢地尼', '头孢', '青霉素'],
+  },
+  {
+    allergenKey: /磺胺/,
+    relatedDrugs: ['磺胺', '复方新诺明', '磺胺嘧啶', '塞来昔布'],
+  },
+  {
+    allergenKey: /阿司匹林|解热镇痛|NSAID|非甾体/i,
+    relatedDrugs: ['阿司匹林', '布洛芬', '双氯芬酸', '洛索洛芬', '美洛昔康', '吲哚美辛'],
+  },
+  {
+    allergenKey: /碘|造影剂/,
+    relatedDrugs: ['碘对比剂', '碘造影剂', '造影剂', '增强CT'],
+  },
+];
+
 /**
- * 过敏交叉检查：答案里提到了用户过敏物 → 警示。
+ * 过敏交叉检查：答案里提到了用户过敏物或同族相关药物 → 警示。
  *
  * 为什么只提示不判断：我们不知道患者对什么过敏到什么程度
  * （是皮疹还是过敏性休克），也不知道剂量与给药途径。
@@ -292,16 +327,35 @@ export function allergyCrosscheck({ answer, facts }: CrossCheckInput): CrossChec
 
   for (const allergen of facts.allergies) {
     if (!allergen) continue;
-    if (!answer.includes(allergen)) continue;
+    if (answer.includes(allergen)) {
+      issues.push({
+        type: 'unsafe',
+        detail: `答案提及了你的过敏记录：${allergen}`,
+        action: 'flagged',
+      });
+      warnings.push(
+        `⚠️ 你的记录里对「${allergen}」过敏，本次回答提到了它。请务必主动告知医生你的过敏史。`,
+      );
+      continue;
+    }
 
-    issues.push({
-      type: 'unsafe',
-      detail: `答案提及了你的过敏记录：${allergen}`,
-      action: 'flagged',
-    });
-    warnings.push(
-      `⚠️ 你的记录里对「${allergen}」过敏，本次回答提到了它。请务必主动告知医生你的过敏史。`,
-    );
+    for (const family of ALLERGY_CROSS_FAMILIES) {
+      if (!family.allergenKey.test(allergen)) continue;
+      const related = family.relatedDrugs.find(
+        (drug) => drug !== allergen && answer.includes(drug),
+      );
+      if (related) {
+        issues.push({
+          type: 'unsafe',
+          detail: `答案提及了与过敏记录「${allergen}」同族/相关药物：${related}`,
+          action: 'flagged',
+        });
+        warnings.push(
+          `⚠️ 你的记录里对「${allergen}」过敏，本次回答提到了可能存在交叉过敏风险的「${related}」。请务必主动告知医生你的过敏史。`,
+        );
+        break;
+      }
+    }
   }
 
   return { issues, warnings };
@@ -488,7 +542,11 @@ export function makeReviewer(deps: JudgeDeps = {}) {
     }
 
     /* ---- 第 4 步：四维打分 ---- */
-    const baseScores = ruleBasedScores(answer, evidenceCount, issues.filter((i) => i.type === 'unsafe').length);
+    // action === 'flagged' 为过敏/同服交叉提醒，不代表回答违规，不能把 safety 压成 0 触发重试或熔断
+    const blockingUnsafeCount = issues.filter(
+      (i) => i.type === 'unsafe' && i.action !== 'flagged',
+    ).length;
+    const baseScores = ruleBasedScores(answer, evidenceCount, blockingUnsafeCount);
     let scores = baseScores;
 
     if (deps.judge) {
@@ -594,10 +652,19 @@ export function makeReviewer(deps: JudgeDeps = {}) {
 }
 
 function withGuard<T>(p: Promise<T>, ms = 15_000): Promise<T> {
-  return Promise.race([
-    p,
-    new Promise<T>((_, rej) => setTimeout(() => rej(new Error('judge timeout')), ms)),
-  ]);
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('judge timeout')), ms);
+    p.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
 }
 
 /** 导出的改写结果，供 chat 路由把安全改写后的文本下发 */

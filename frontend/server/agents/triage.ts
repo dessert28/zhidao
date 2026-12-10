@@ -318,6 +318,8 @@ export interface TriageDeps {
 
 export interface TriageInputPayload {
   text: string;
+  /** 不含健康档案等附加背景的纯问题（已脱敏）；缺省时回退到 text */
+  question?: string;
   /** 上一轮已采集的槽位（由会话状态带入） */
   knownSlots?: SymptomSlots;
   /** 当前是第几轮追问，从 0 开始 */
@@ -328,11 +330,12 @@ export function makeTriage(deps: TriageDeps = {}) {
   async function handle(
     input: AgentInput<TriageInputPayload>,
   ): Promise<AgentOutput<TriagePayload>> {
-    const { text, knownSlots = {}, round = 0 } = input.payload;
+    const { text, question, knownSlots = {}, round = 0 } = input.payload;
+    const pureQuestion = question?.trim() ? question : text;
     const events: AgentEvent[] = [];
 
-    /* 二次红线确认：即使入口漏了，这里也拦住 */
-    const red = checkRedFlag(text);
+    /* 二次红线确认：基于纯问题检查，避免健康档案里的既往病史/阴性句误触发急症或污染槽位 */
+    const red = checkRedFlag(pureQuestion);
     if (red.hit) {
       events.push({ type: 'emergency', redFlag: red.hit });
       return {
@@ -349,8 +352,8 @@ export function makeTriage(deps: TriageDeps = {}) {
       };
     }
 
-    /* 槽位合并：规则抽取 + 可选 LLM 抽取 */
-    const ruleSlots = extractSlots(text);
+    /* 槽位合并：规则抽取只看纯问题（防健康档案污染），LLM 抽取看完整上下文 */
+    const ruleSlots = extractSlots(pureQuestion);
     let slots = mergeSlots(knownSlots, ruleSlots);
     let departments: Department[] = [];
     let usedLlm = false;
@@ -378,11 +381,11 @@ export function makeTriage(deps: TriageDeps = {}) {
     }
 
     if (departments.length === 0) {
-      departments = guessDepartments(slots, text);
+      departments = guessDepartments(slots, pureQuestion);
     }
 
-    // 传原文进去：部位是否隐含在症状里（如「咳嗽」自带呼吸道）要据此判断
-    const missing = missingSlots(slots, text);
+    // 传纯问题进去：部位是否隐含在症状里（如「咳嗽」自带呼吸道）要据此判断，不受档案慢病影响
+    const missing = missingSlots(slots, pureQuestion);
     const confidence = computeConfidence(slots, departments);
 
     /* 低置信：给 Top3 + 兜底，不硬猜 */
@@ -476,7 +479,7 @@ export function makeTriage(deps: TriageDeps = {}) {
         ...emptyOutput<TriagePayload>({
           departments: guessDepartments(
             input.payload.knownSlots ?? {},
-            input.payload.text,
+            input.payload.question?.trim() ? input.payload.question : input.payload.text,
           ),
           redFlag: null,
           collectedSymptoms: input.payload.knownSlots ?? {},
@@ -496,10 +499,19 @@ function degrade(reason: string, fallback: string) {
   return { stage: 'triage', reason, fallback };
 }
 
-/** 单个 LLM 调用加超时，防止拖垮整个 Agent */
+/** 单个 LLM 调用加超时，防止拖垮整个 Agent；正常结束时释放定时器 */
 function withGuard<T>(p: Promise<T>, ms = 15_000): Promise<T> {
-  return Promise.race([
-    p,
-    new Promise<T>((_, rej) => setTimeout(() => rej(new Error('llm timeout')), ms)),
-  ]);
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('llm timeout')), ms);
+    p.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
 }

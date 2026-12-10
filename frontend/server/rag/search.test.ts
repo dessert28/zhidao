@@ -289,4 +289,16 @@ describe('Stage-2 重排 (rerankHits)', () => {
       ).toBe(true);
     }
   });
+
+  it('弱相关擦边查询不被归一化拉满至 1.00，isEvidenceSufficient 诚实返回 false', async () => {
+    const weakBm25 = search('检查什么东西', 5);
+    expect(weakBm25.length).toBeGreaterThanOrEqual(2);
+    expect(weakBm25[0]!.score).toBeLessThan(0.75);
+    expect(isEvidenceSufficient(weakBm25)).toBe(false);
+
+    const weakHybrid = await hybridSearch('检查什么东西', 5);
+    expect(weakHybrid.length).toBeGreaterThanOrEqual(2);
+    expect(weakHybrid[0]!.score).toBeLessThan(0.75);
+    expect(isEvidenceSufficient(weakHybrid)).toBe(false);
+  });
 });

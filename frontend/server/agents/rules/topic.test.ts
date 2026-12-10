@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   detectEmotion,
+  isIntentEscapeFromClarify,
   isTopicSwitch,
   isOffTopicChitchat,
   EMOTION_COMFORT,
@@ -69,6 +70,21 @@ describe('isOffTopicChitchat', () => {
     expect(isOffTopicChitchat('三天了')).toBe(false);
     expect(isOffTopicChitchat('头疼')).toBe(false);
     expect(isOffTopicChitchat('天气冷了膝盖疼')).toBe(false);
+  });
+});
+
+describe('isIntentEscapeFromClarify', () => {
+  it('识别追问中途切去问知识或直接挂号', () => {
+    expect(isIntentEscapeFromClarify('空腹血糖正常值是多少？')).toBe(true);
+    expect(isIntentEscapeFromClarify('做胃镜要注意什么')).toBe(true);
+    expect(isIntentEscapeFromClarify('帮我挂内分泌科的号')).toBe(true);
+    expect(isIntentEscapeFromClarify('我想预约消化内科')).toBe(true);
+  });
+
+  it('正常追问短回答不误触发逃逸', () => {
+    for (const reply of ['三天了', '额头疼', '隐隐作痛', '饭后加重', '没有其他不适', '就是肚子这里']) {
+      expect(isIntentEscapeFromClarify(reply), `误判：${reply}`).toBe(false);
+    }
   });
 });
 

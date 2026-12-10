@@ -26,9 +26,10 @@ const facts: SessionFacts = {
 
 const input = (payload: {
   text: string;
+  question?: string;
   knownSlots?: Record<string, string>;
   round?: number;
-}): AgentInput<{ text: string; knownSlots?: Record<string, string>; round?: number }> => ({
+}): AgentInput<{ text: string; question?: string; knownSlots?: Record<string, string>; round?: number }> => ({
   turnId: 't1',
   sessionId: 's1',
   userId: 'u1',
@@ -402,5 +403,21 @@ describe('Triage 主流程', () => {
     const out = await triage(input({ text: '我肚子疼三天了是胀痛' }));
     expect(out.evidence.length).toBeGreaterThan(0);
     expect(out.evidence[0]?.type).toBe('rule');
+  });
+
+  it('健康档案含既往心梗/黑便史时，若传入纯问题 question="咳嗽两天" 不得误触急症或污染槽位', async () => {
+    const triage = makeTriage();
+    const out = await triage(
+      input({
+        text: '【我的健康档案】既往心梗史、曾有消化道黑便，在用阿司匹林，高血压病史\n\n咳嗽两天',
+        question: '咳嗽两天',
+      }),
+    );
+
+    expect(out.status).toBe('ok');
+    expect(out.payload.redFlag).toBeNull();
+    expect(out.events.some((e) => e.type === 'emergency')).toBe(false);
+    expect(out.payload.departments.some((d) => d.name === '呼吸内科')).toBe(true);
+    expect(out.payload.departments.some((d) => d.name === '心血管内科')).toBe(false);
   });
 });

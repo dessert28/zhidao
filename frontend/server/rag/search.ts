@@ -173,10 +173,20 @@ export function search(query: string, limit = 5): SearchHit[] {
   raw.sort((a, b) => b.score - a.score);
   const top = raw.slice(0, limit);
 
-  // min-max 归一化。只有一条时直接给 1 —— 它确实是当前最优
+  // 归一化：当原始 BM25 最高分低于下限参考值时按绝对参考分缩放，
+  // 防止仅命中单一高频弱词的擦边结果被 min-max 虚高到 1.00，从而跳过自纠改写循环
+  const BM25_NORM_FLOOR = 3.5;
   const max = raw[0]?.score ?? 1;
   const min = raw[raw.length - 1]?.score ?? 0;
   const span = max - min;
+
+  if (max < BM25_NORM_FLOOR) {
+    return top.map((r) => ({
+      doc: r.doc,
+      score: Number(Math.min(0.74, r.score / BM25_NORM_FLOOR).toFixed(2)),
+      matchedTerms: [...r.matched].slice(0, 6),
+    }));
+  }
 
   return top.map((r) => ({
     doc: r.doc,
@@ -431,7 +441,8 @@ export function rerankHits(
   const scored = candidates.map((hit, idx) => {
     const rankNorm = 1 - idx / (candidates.length - 1);
     const rawStage1 = Math.max(0, Math.min(1, hit.score));
-    const stage1Score = 0.45 * rankNorm + 0.55 * rawStage1;
+    // 用排名因子微调原始 Stage-1 分数，避免低相关候选项仅因排在候选首位就被 rankNorm 凭空抬高
+    const stage1Score = rawStage1 * (0.6 + 0.4 * rankNorm);
 
     const matchedExtra: string[] = [];
 
@@ -473,11 +484,13 @@ export function rerankHits(
   scored.sort((a, b) => b.combined - a.combined || a.idx - b.idx);
   const top = scored.slice(0, limit);
   const maxCombined = top[0]?.combined ?? 1;
+  // 为重排归一化设置绝对分母下限，防止全弱相关候选列表的 Top-1 被强行拉满到 1.00
+  const denom = Math.max(maxCombined, 0.55);
 
   return top.map((item) => {
     const normScore =
-      maxCombined > 1e-9
-        ? Number(Math.min(1, Math.max(0, item.combined / maxCombined)).toFixed(2))
+      denom > 1e-9
+        ? Number(Math.min(1, Math.max(0, item.combined / denom)).toFixed(2))
         : item.hit.score;
     const mergedTerms = Array.from(new Set([...item.hit.matchedTerms, ...item.matchedExtra])).slice(
       0,

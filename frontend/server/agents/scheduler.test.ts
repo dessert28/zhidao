@@ -108,10 +108,25 @@ describe('日期解析', () => {
     expect(parseDate('后天', NOW)).toBe('2026-11-17');
   });
 
-  it('星期几', () => {
-    // 11-15 是周日，周三应是 11-18
+  it('星期几（含周日/周一/周四/周六基准下“下周X”精确计算）', () => {
+    // 2026-11-15 是周日，周三应是 11-18，下周三应是 11-25
     expect(parseDate('周三', NOW)).toBe('2026-11-18');
     expect(parseDate('下周三', NOW)).toBe('2026-11-25');
+    expect(parseDate('下周日', NOW)).toBe('2026-11-22');
+
+    // 2026-11-16 周一
+    const MON = new Date('2026-11-16T10:00:00');
+    expect(parseDate('下周三', MON)).toBe('2026-11-25');
+    expect(parseDate('下周日', MON)).toBe('2026-11-29');
+
+    // 2026-11-19 周四：说“下周三”应是 6 天后的 11-25，不能多算成 12-02
+    const THU = new Date('2026-11-19T10:00:00');
+    expect(parseDate('下周三', THU)).toBe('2026-11-25');
+    expect(parseDate('下周日', THU)).toBe('2026-11-29');
+
+    // 2026-11-21 周六：说“下周三”应是 11-25
+    const SAT = new Date('2026-11-21T10:00:00');
+    expect(parseDate('下周三', SAT)).toBe('2026-11-25');
   });
 
   it('几月几号', () => {

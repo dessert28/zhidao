@@ -17,6 +17,7 @@ import {
   sanitizeAnswer,
   type ReviewInputPayload,
 } from './reviewer.js';
+import { KB_DOCS } from '../rag/kb.js';
 import type { AgentInput, SessionFacts } from '@shared/types/contract';
 
 const facts = (over: Partial<SessionFacts> = {}): SessionFacts => ({
@@ -482,8 +483,80 @@ describe('sanitizeAnswer 工具函数', () => {
 });
 
 describe('通用免责声明本身', () => {
-  it('必须包含"不构成诊断"与"遵医嘱"', () => {
+  it('通用免责声明包含"不构成诊断"与"遵医嘱"', () => {
     expect(GENERIC_CAVEAT).toContain('不构成诊断');
     expect(GENERIC_CAVEAT).toContain('遵医嘱');
+  });
+});
+
+describe('安全增强与交叉警示得分边界（集中修复回归）', () => {
+  it('过敏或同服交叉警示（action=flagged）不会把合规回答的 safety 压到 0 或触发熔断', async () => {
+    const reviewer = makeReviewer({
+      judge: async () => ({ safety: 1, accuracy: 0.9, completeness: 0.9, groundedness: 0.9 }),
+    });
+    const out = await reviewer(
+      input(
+        {
+          candidateAnswer: '建议及时就诊内分泌科，告知医生你正在服用二甲双胍和阿司匹林，并说明青霉素过敏史。',
+          evidenceCount: 2,
+          lowScoreStreak: LOW_SCORE_STREAK_LIMIT - 1,
+        },
+        facts({
+          allergies: ['青霉素'],
+          currentMedications: ['二甲双胍', '阿司匹林'],
+        }),
+      ),
+    );
+
+    expect(out.status).toBe('ok');
+    expect(out.payload.scores.safety).toBe(1);
+    expect(out.events.some((e) => e.type === 'retry')).toBe(false);
+    expect(out.events.filter((e) => e.type === 'caveat').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('倒装剂量表达（每日三次每次2片 / 一天吃两粒 / 一次10毫克）全部 blocked，正常监测句不误伤', () => {
+    for (const unsafe of [
+      '可以每日三次，每次2片服用',
+      '每天吃两粒就能退烧',
+      '建议一次 10 毫克口服',
+    ]) {
+      const r = applySafetyRules(unsafe);
+      expect(r.blocked, `漏拦倒装剂量：${unsafe}`).toBe(true);
+    }
+
+    for (const safe of [
+      '建议每日两次测量血压并记录趋势',
+      '平时每天分次少量饮用白开水约 1500ml 保持水分',
+    ]) {
+      const r = applySafetyRules(safe);
+      expect(r.blocked, `误伤正常监测句：${safe}`).toBe(false);
+    }
+  });
+
+  it('全量 45 篇 KB_DOCS 原文经 applySafetyRules 无误拦截或阻断', () => {
+    for (const doc of KB_DOCS) {
+      const r = applySafetyRules(doc.content);
+      expect(r.blocked, `KB 误阻断：${doc.docId}`).toBe(false);
+      expect(r.issues, `KB 误拦截：${doc.docId} -> ${JSON.stringify(r.issues)}`).toHaveLength(0);
+    }
+  });
+
+  it('同族交叉过敏识别：青霉素过敏提示阿莫西林/头孢，阿司匹林过敏提示布洛芬，且不使用"禁止"等越界措辞', () => {
+    const r1 = allergyCrosscheck({
+      answer: '医生可能会评估是否需要阿莫西林或头孢类药物',
+      facts: facts({ allergies: ['青霉素'] }),
+    });
+    expect(r1.issues).toHaveLength(1);
+    expect(r1.warnings[0]).toContain('青霉素');
+    expect(r1.warnings[0]).toContain('阿莫西林');
+    expect(r1.warnings[0]).not.toMatch(/不能(用|吃)|禁用|禁止/);
+
+    const r2 = allergyCrosscheck({
+      answer: '发热时是否能用布洛芬需要医生评估',
+      facts: facts({ allergies: ['阿司匹林'] }),
+    });
+    expect(r2.issues).toHaveLength(1);
+    expect(r2.warnings[0]).toContain('布洛芬');
+    expect(r2.warnings[0]).not.toMatch(/不能(用|吃)|禁用|禁止/);
   });
 });

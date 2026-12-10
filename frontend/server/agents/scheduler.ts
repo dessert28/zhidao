@@ -175,10 +175,15 @@ export function parseDate(text: string, now = new Date()): string | null {
   for (const [pattern, target] of weekdays) {
     if (pattern.test(text)) {
       const cur = now.getDay();
-      let delta = (target - cur + 7) % 7;
-      // "下周三"：本周已过的话再推一周
-      if (/下周/.test(text) && delta < 7) delta += 7;
-      if (delta === 0) delta = 7;
+      let delta: number;
+      if (/下周/.test(text)) {
+        // 按自然周（周一为始、周日为末）算“下周X”：
+        // 例如周四说“下周三”是 6 天后，周日说“下周三”是 10 天后，避免 (target-cur+7)%7 再 +7 多算一周
+        delta = target === 0 ? (cur === 0 ? 7 : 14 - cur) : 7 - cur + target;
+      } else {
+        delta = (target - cur + 7) % 7;
+        if (delta === 0) delta = 7;
+      }
       return addDays(delta);
     }
   }

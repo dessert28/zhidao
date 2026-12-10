@@ -175,7 +175,7 @@ const PROHIBITION_STOP_WORDS = new Set([
   '只凭',
 ]);
 const NUMERIC_UNIT_RE =
-  /(\d+(?:\.\d+)?)\s*(mmol\/L|mmHg|μmol\/L|℃|mg|ml|小时|天|周|个月|分钟)/gi;
+  /(\d+(?:\.\d+)?)\s*(mmol\/L|mmHg|μmol\/L|umol\/L|℃|mg|ml|U\/L|g\/L|次\/分|mm|cm|kg|%|小时|天|周|个月|分钟)/gi;
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -244,7 +244,10 @@ export function groundingCheck(
   answer: string,
   sources: Source[],
 ): { answer: string; removed: number } {
-  const sentences = answer.split('。').filter((s) => s.trim().length > 0);
+  const sentences = answer
+    .split(/[。！？；\n]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
   const corpus = sources.map((s) => s.snippet).join('');
   const prohibitedTargets = extractProhibitedTargets(corpus);
   const strippedCorpus = stripForOverlap(corpus);

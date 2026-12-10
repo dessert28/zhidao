@@ -121,6 +121,19 @@ describe('接地检查', () => {
     expect(r.answer).not.toContain('15.8');
   });
 
+  it('支持换行与分号切句，拦截编造的 % / U/L / 次/分 / mm 临床数值', () => {
+    const r = groundingCheck(
+      '空腹血糖的正常参考范围通常是 3.9–6.1 mmol/L\n糖化血红蛋白必须低于 6.5%\n心率 120 次/分；转氨酶 240 U/L；结节 12 mm',
+      sources,
+    );
+    expect(r.answer).toContain('3.9–6.1 mmol/L');
+    expect(r.answer).not.toContain('6.5%');
+    expect(r.answer).not.toContain('240 U/L');
+    expect(r.answer).not.toContain('120 次/分');
+    expect(r.answer).not.toContain('12 mm');
+    expect(r.removed).toBe(4);
+  });
+
   it('全量 45 条知识库原文自身经 groundingCheck 不误删', () => {
     for (const doc of KB_DOCS) {
       const r = groundingCheck(doc.content, [
@@ -216,6 +229,14 @@ describe('自纠循环', () => {
     const rewrite = vi.fn().mockRejectedValue(new Error('llm down'));
     const out = await makeRetrieval({ rewrite })(input('血糖'));
     expect(out.status).toBe('ok');
+  });
+
+  it('弱相关擦边查询会触发 rewrite 自纠循环（不因归一化虚高被跳过）', async () => {
+    const rewrite = vi.fn().mockResolvedValue('空腹血糖 内分泌科');
+    const out = await makeRetrieval({ rewrite })(input('检查什么东西'));
+    expect(rewrite).toHaveBeenCalledTimes(1);
+    expect(out.status).toBe('ok');
+    expect((out.payload as RetrievalPayload).roundsUsed).toBeGreaterThanOrEqual(1);
   });
 
   it('LLM 改写成功时使用其返回值', async () => {

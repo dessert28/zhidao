@@ -40,6 +40,7 @@ import {
 } from '../agents/rules/injection.js';
 import {
   detectEmotion,
+  isIntentEscapeFromClarify,
   isOffTopicChitchat,
   isTopicSwitch,
   EMOTION_COMFORT,
@@ -335,10 +336,11 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
       }
 
       const rawHistoryWindow = sanitizeHistoryWindow(body.history);
-      const rawMemorySummary =
-        typeof body.memorySummary === 'string' && body.memorySummary.trim()
-          ? body.memorySummary.trim().slice(0, 240)
-          : null;
+      const sanitizedSummary =
+        typeof body.memorySummary === 'string'
+          ? sanitizeContextAgainstInjection(body.memorySummary).trim().slice(0, 240)
+          : '';
+      const rawMemorySummary = sanitizedSummary || null;
       let activeHistoryWindow: Turn[] = rawHistoryWindow;
       let activeMemorySummary: string | null = rawMemorySummary;
 
@@ -472,6 +474,13 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
        * 它会得到荒谬的结论 —— 实测「嗯」被判成 done，
        * 于是 AI 回了句「还有其他需要帮忙的吗？」，把正在问诊的用户赶走。
        */
+      const escapedClarify =
+        session.round > 0 && !switched && isIntentEscapeFromClarify(userQuestion);
+      if (escapedClarify) {
+        session.slots = {};
+        session.round = 0;
+      }
+
       const continuingClarify = session.round > 0 && !switched;
 
       if (continuingClarify && isOffTopicChitchat(userQuestion)) {
@@ -588,6 +597,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         const triage = makeTriage(deps.triage);
         const triageInput: TriageInputPayload = {
           text: effectiveText,
+          question: userQuestion,
           // 用会话里累积的槽位，而不是请求里那份原样传一次 ——
           // 后者在同一轮内部就不一致了
           knownSlots: session.slots,
@@ -1089,7 +1099,7 @@ function sanitizeHistoryWindow(raw?: ChatBody['history']): Turn[] {
     if (!item || typeof item !== 'object') continue;
     if (item.role !== 'user' && item.role !== 'assistant') continue;
     if (typeof item.text !== 'string') continue;
-    const text = item.text.trim().slice(0, 200);
+    const text = sanitizeContextAgainstInjection(item.text).trim().slice(0, 200);
     if (!text) continue;
     const ts =
       typeof item.ts === 'number' && Number.isFinite(item.ts) ? item.ts : Date.now();

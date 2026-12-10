@@ -125,6 +125,22 @@ export function isOffTopicChitchat(text: string): boolean {
   return OFF_TOPIC_CHITCHAT.test(trimmed);
 }
 
+const CLARIFY_ESCAPE_SCHEDULE =
+  /(挂号|挂个|挂一个|挂.{0,8}(?:科|号)|预约|约个|约号|改约|取消预约)/;
+const CLARIFY_ESCAPE_KNOWLEDGE =
+  /(正常值|参考范围|参考值|是什么|是什么意思|有什么区别|要注意什么|需要注意什么|吃什么好|怎么准备|要准备什么|要不要空腹|需要空腹吗|能一起吃吗|能不能一起吃|科普)/;
+
+/**
+ * 追问态下的“显式切回知识提问或直接挂号”检测。
+ * 若用户在分诊追问中途直接改问科普/指标问题或发起挂号，应放行给 Supervisor 重新路由，
+ * 而不是强行按分诊追问回答吞回 Triage。
+ */
+export function isIntentEscapeFromClarify(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return CLARIFY_ESCAPE_SCHEDULE.test(trimmed) || CLARIFY_ESCAPE_KNOWLEDGE.test(trimmed);
+}
+
 /**
  * 情绪主诉分诊的科室建议。
  *
