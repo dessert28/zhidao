@@ -11,7 +11,7 @@
 
 import type { StreamEvent } from '../hooks/useEventStream';
 import { useTts } from '../hooks/useTts';
-import { Link } from 'react-router-dom';
+import { Link, useInRouterContext } from 'react-router-dom';
 import type { BookingPreview } from '@shared/types/contract';
 import { WaitingIndicator } from './WaitingIndicator';
 
@@ -272,6 +272,37 @@ export function EventRenderer({
   }
 }
 
+export function FallbackBookingEntry({ departments }: { departments: string[] }) {
+  const inRouter = useInRouterContext();
+  const primary = departments[0];
+  if (!primary) return null;
+
+  const params = new URLSearchParams({
+    department: primary,
+    departments: departments.join(','),
+  });
+  const to = `/booking?${params.toString()}`;
+  const btnClass =
+    'inline-flex h-9 shrink-0 items-center rounded-lg bg-action px-4 text-sm font-medium text-white transition-colors hover:bg-action-hover';
+
+  return (
+    <div className="animate-fade-up flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-3">
+      <div className="text-sm text-gray-700">
+        前往挂号页查看「<span className="font-medium text-gray-900">{primary}</span>」最新院区与可用时段
+      </div>
+      {inRouter ? (
+        <Link to={to} className={btnClass}>
+          去挂号
+        </Link>
+      ) : (
+        <a href={to} className={btnClass}>
+          去挂号
+        </a>
+      )}
+    </div>
+  );
+}
+
 /** 一轮对话的整体渲染 */
 export function TurnView({
   userText,
@@ -288,6 +319,14 @@ export function TurnView({
   onQuickReply?: (text: string) => void;
   quickReplyDisabled?: boolean;
 }) {
+  const hasBookingPreview = events.some((e) => e.type === 'booking_preview_card');
+  const deptCard = events.find(
+    (e): e is Extract<StreamEvent, { type: 'department_card' }> => e.type === 'department_card',
+  );
+  const fallbackDepartments = (deptCard?.departments ?? [])
+    .map((d) => d.name.trim())
+    .filter((name) => Boolean(name) && name !== '门诊导诊台');
+
   return (
     <div className="space-y-3">
       {/* 用户气泡：右对齐 */}
@@ -314,6 +353,10 @@ export function TurnView({
             quickReplyDisabled={quickReplyDisabled}
           />
         ))}
+
+        {status === 'done' && !hasBookingPreview && fallbackDepartments.length > 0 ? (
+          <FallbackBookingEntry departments={fallbackDepartments} />
+        ) : null}
 
         {status === 'streaming' ? <WaitingIndicator events={events} /> : null}
       </div>

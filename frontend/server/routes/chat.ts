@@ -662,11 +662,12 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         const schedulerPromise = topDept
           ? makeScheduler()(
               baseInput({
-                text: effectiveText,
+                text: userQuestion,
                 // 推荐科室一并带给预约卡：挂号页据此给出"可切换但仅限推荐"
                 // 的科室范围，用户能在心血管内科/消化内科之间换，
                 // 但不能换成推荐之外的科 —— 换了就等于绕过分诊。
                 knownDepartment: topDept,
+                fromTriage: true,
                 departmentOptions: triageOut.payload.departments.map((d) => d.name),
               }),
             )
@@ -834,7 +835,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         const scheduler = makeScheduler();
         const schedOut = await scheduler(
           baseInput({
-            text: effectiveText,
+            text: userQuestion,
             // 分诊已经确定的科室可以作为兜底：用户先说"头晕"、再说"帮我挂个号"
             knownDepartment,
           }),

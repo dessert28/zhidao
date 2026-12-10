@@ -267,6 +267,11 @@ describe('科室推断', () => {
     const d = guessDepartments({}, '胸闷');
     expect(d[0]?.reason.length).toBeGreaterThan(4);
   });
+
+  it('槽位键序为 { 性质: "疼", 部位: "头" } 时仍稳定匹配神经内科', () => {
+    const d = guessDepartments({ 性质: '疼', 部位: '头', 时长: '今天' }, '今天刚出现');
+    expect(d[0]?.name).toBe('神经内科');
+  });
 });
 
 describe('置信度', () => {

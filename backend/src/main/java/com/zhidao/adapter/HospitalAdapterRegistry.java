@@ -90,18 +90,26 @@ public class HospitalAdapterRegistry {
              *   · 消化内科、骨科居中
              *   · 皮肤科最少 —— 用来演示"没号时怎么办"
              */
-            register(new MockHospitalAdapter(
-                    DEMO_CODE,
-                    DEMO_NAME,
-                    new LinkedHashMap<>(Map.of(
-                            "心血管内科", 4,
-                            "神经内科", 4,
-                            "内分泌科", 3,
-                            "消化内科", 3,
-                            "骨科", 2,
-                            "皮肤科", 1,
-                            "全科医学科", 3
-                    ))));
+            LinkedHashMap<String, Integer> jflQuota = new LinkedHashMap<>();
+            jflQuota.put("心血管内科", 4);
+            jflQuota.put("神经内科", 4);
+            jflQuota.put("内分泌科", 3);
+            jflQuota.put("消化内科", 3);
+            jflQuota.put("呼吸内科", 3);
+            jflQuota.put("肾内科", 2);
+            jflQuota.put("全科医学科", 3);
+            jflQuota.put("骨科", 2);
+            jflQuota.put("普外科", 3);
+            jflQuota.put("泌尿外科", 2);
+            jflQuota.put("皮肤科", 1);
+            jflQuota.put("妇科", 2);
+            jflQuota.put("眼科", 3);
+            jflQuota.put("耳鼻咽喉科", 3);
+            jflQuota.put("口腔科", 2);
+            jflQuota.put("儿科", 2);
+            jflQuota.put("临床心理科", 2);
+            jflQuota.put("精神卫生科", 2);
+            register(new MockHospitalAdapter(DEMO_CODE, DEMO_NAME, jflQuota));
         }
 
         /*
@@ -116,20 +124,31 @@ public class HospitalAdapterRegistry {
          * "浙二滨江"当成同一家医院，但两个院区的号源、科室、
          * 检查能力都不一样。这个混淆比"两家不同的医院"更真实。
          *
-         * <p>科室分布刻意与解放路不同：滨江多骨科、少皮肤科。
-         * 这样"这个科这家院区没有"的分支才有数据可演示。
+         * <p>科室分布刻意与解放路保持差异：滨江多骨科/呼吸/儿科，设产科，
+         * 不设皮肤科与精神卫生科，既能覆盖全部 19 个门诊科室，又保留跨院差异演示。
          */
+        LinkedHashMap<String, Integer> bjQuota = new LinkedHashMap<>();
+        bjQuota.put("骨科", 4);
+        bjQuota.put("心血管内科", 3);
+        bjQuota.put("消化内科", 3);
+        bjQuota.put("神经内科", 2);
+        bjQuota.put("内分泌科", 2);
+        bjQuota.put("呼吸内科", 4);
+        bjQuota.put("全科医学科", 3);
+        bjQuota.put("普外科", 3);
+        bjQuota.put("肾内科", 2);
+        bjQuota.put("泌尿外科", 2);
+        bjQuota.put("妇科", 3);
+        bjQuota.put("产科", 3);
+        bjQuota.put("儿科", 4);
+        bjQuota.put("眼科", 2);
+        bjQuota.put("耳鼻咽喉科", 2);
+        bjQuota.put("口腔科", 2);
+        bjQuota.put("临床心理科", 2);
         register(new MockHospitalAdapter(
                 "Z2-BJ",
                 "浙江大学医学院附属第二医院（滨江院区）（演示）",
-                new LinkedHashMap<>(Map.of(
-                        "骨科", 4,
-                        "心血管内科", 3,
-                        "消化内科", 3,
-                        "神经内科", 2,
-                        "内分泌科", 2,
-                        "全科医学科", 3
-                ))));
+                bjQuota));
     }
 
     /** 当前生效的院区接入模式（默认 {@code mock}） */

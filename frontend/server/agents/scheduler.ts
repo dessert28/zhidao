@@ -70,29 +70,43 @@ const DEPARTMENT_ALIASES: Array<[RegExp, string]> = [
   [/内分泌|血糖|糖尿|甲状腺/, '内分泌科'],
   [/消化|胃肠|肚子|胃疼|胃痛/, '消化内科'],
   [/呼吸|咳嗽|气喘|肺部/, '呼吸内科'],
+  [/肾科|肾脏内科|尿频|血尿|水肿/, '肾内科'],
   [/神经内科|头晕|头痛|偏头痛|失眠/, '神经内科'],
   [/骨科|关节|腰|颈椎|膝盖/, '骨科'],
+  [/普外|普通外科|阑尾|胆囊|结石/, '普外科'],
+  [/泌尿/, '泌尿外科'],
   [/皮肤|皮疹|瘙痒|过敏/, '皮肤科'],
   [/妇科|月经|痛经|白带/, '妇科'],
+  [/产科|产检|怀孕/, '产科'],
   [/眼睛|视力|眼科/, '眼科'],
   [/牙|口腔|牙龈/, '口腔科'],
-  [/耳朵|咽喉|嗓子|鼻子|耳鸣/, '耳鼻咽喉科'],
+  [/耳鼻喉科|五官科|耳朵|咽喉|嗓子|鼻子|耳鸣/, '耳鼻咽喉科'],
+  [/小儿|儿童|小孩|宝宝/, '儿科'],
+  [/心理科|心理咨询|情绪|抑郁|焦虑/, '临床心理科'],
+  [/精神科/, '精神卫生科'],
 ];
 
-/** 用户口语里的科室名列表，用于兜底匹配（后端已注册的科室） */
+/** 用户口语里的科室名列表，用于兜底匹配（后端已注册的标准科室） */
 const KNOWN_DEPARTMENTS = [
   '心血管内科',
+  '神经内科',
   '内分泌科',
   '消化内科',
   '呼吸内科',
-  '神经内科',
+  '肾内科',
+  '全科医学科',
   '骨科',
+  '普外科',
+  '泌尿外科',
   '皮肤科',
   '妇科',
+  '产科',
   '眼科',
-  '口腔科',
   '耳鼻咽喉科',
-  '全科医学科',
+  '口腔科',
+  '儿科',
+  '临床心理科',
+  '精神卫生科',
 ];
 
 /**
@@ -131,7 +145,8 @@ export function parseBookingIntent(text: string): BookingIntent | null {
    * 医院的**属性**（展示名、开设科室）一律问院方目录，见 resolveHospitals()。
    */
   let hospitalCode: string | null = null;
-  if (/浙(大|江大学.*第)?二院|浙二|第二医院|解放路/i.test(t)) hospitalCode = 'Z2-JFL';
+  if (/滨江(?:院区)?/i.test(t)) hospitalCode = 'Z2-BJ';
+  else if (/浙(大|江大学.*第)?二院|浙二|第二医院|解放路/i.test(t)) hospitalCode = 'Z2-JFL';
 
   // 3. 日期：支持"明天""后天""下周X""X月X日"，抽不到留空
   const date = parseDate(t);
@@ -243,6 +258,7 @@ async function querySlots(
 /** 院区编码 → 展示名。**兜底用**，正常走 resolveHospitals() */
 const HOSPITAL_NAMES_FALLBACK: Record<string, string> = {
   'Z2-JFL': '浙江大学医学院附属第二医院（解放路院区）（演示）',
+  'Z2-BJ': '浙江大学医学院附属第二医院（滨江院区）（演示）',
 };
 
 function hospitalNameFrom(entry: HospitalCatalogEntry | undefined, code: string): string {
@@ -358,6 +374,8 @@ export interface SchedulerInputPayload {
   text: string;
   /** 会话里已确定的科室（来自分诊），可作为兜底 */
   knownDepartment?: string;
+  /** 是否由分诊完成后自动顺带发起（不解析病程时间词或覆盖分诊首选科室） */
+  fromTriage?: boolean;
   /**
    * 分诊给出的科室候选（首选在前）。
    *
@@ -372,10 +390,11 @@ export function makeScheduler() {
     input: AgentInput<SchedulerInputPayload>,
   ): Promise<AgentOutput<SchedulerPayload>> {
     const events: AgentEvent[] = [];
+    const fromTriageKnown = Boolean(input.payload.fromTriage && input.payload.knownDepartment);
     const intent = parseBookingIntent(input.payload.text);
 
     /* ---- 抽不到科室：问清楚，不猜 ---- */
-    if (!intent && !input.payload.knownDepartment) {
+    if (!fromTriageKnown && !intent && !input.payload.knownDepartment) {
       events.push({
         type: 'clarify',
         question: '你想挂哪个科？如果不确定，可以先把症状告诉我，我帮你判断该挂哪个科。',
@@ -390,7 +409,9 @@ export function makeScheduler() {
       };
     }
 
-    const department = intent?.department ?? input.payload.knownDepartment!;
+    const department = fromTriageKnown
+      ? input.payload.knownDepartment!
+      : (intent?.department ?? input.payload.knownDepartment!);
     /*
      * 院区列表由院方目录给出，不再在这里写死 ['Z2-JFL','MOCK-A','MOCK-B']。
      *
@@ -418,8 +439,9 @@ export function makeScheduler() {
       };
     }
 
-    const startDate = intent?.date ?? todayLocal();
-    const dates = intent?.date ? [intent.date] : nextDays(startDate, 14);
+    const requestedDate = fromTriageKnown ? null : (intent?.date ?? null);
+    const fallbackDates = nextDays(todayLocal(), 14).filter((d) => d !== requestedDate);
+    const dates = requestedDate ? [requestedDate] : fallbackDates;
 
     /* ---- 逐院区、逐日期找第一个有号的 ---- */
     let found: {
@@ -429,6 +451,7 @@ export function makeScheduler() {
       date: string;
     } | null = null;
     let sawUnreachable = false;
+    let fellBackFromRequestedDate = false;
 
     outer: for (const h of candidates) {
       for (const date of dates) {
@@ -441,6 +464,24 @@ export function makeScheduler() {
           // 后端挂了再试也没用，直接停
           sawUnreachable = true;
           break outer;
+        }
+      }
+    }
+
+    /* ---- 显式指定日期无号时，顺延查找未来 14 天最近可用时段 ---- */
+    if (!found && !sawUnreachable && requestedDate) {
+      outerFallback: for (const h of candidates) {
+        for (const date of fallbackDates) {
+          const r = await querySlots(h.code, department, date);
+          if (r.ok) {
+            found = { slots: r.slots, hospitalCode: h.code, hospital: h.name, date };
+            fellBackFromRequestedDate = true;
+            break outerFallback;
+          }
+          if (r.reason === 'unreachable') {
+            sawUnreachable = true;
+            break outerFallback;
+          }
         }
       }
     }
@@ -503,6 +544,13 @@ export function makeScheduler() {
         input.payload.departmentOptions,
       )?.filter((d) => hospitals.some((h) => offersDepartment(h, d))),
     };
+
+    if (fellBackFromRequestedDate && requestedDate) {
+      events.push({
+        type: 'caveat',
+        text: `${requestedDate} 暂无剩余可约号源，已为你匹配最近可用时段。`,
+      });
+    }
 
     events.push({ type: 'booking_preview_card', preorder: preview });
 

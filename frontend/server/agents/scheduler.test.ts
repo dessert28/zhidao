@@ -63,6 +63,11 @@ describe('科室抽取', () => {
     expect(parseBookingIntent('想挂个心内科')?.department).toBe('心血管内科');
     expect(parseBookingIntent('我要看血糖')?.department).toBe('内分泌科');
     expect(parseBookingIntent('肚子不舒服想挂号')?.department).toBe('消化内科');
+    expect(parseBookingIntent('我想挂耳鼻咽喉科')?.department).toBe('耳鼻咽喉科');
+    expect(parseBookingIntent('帮我挂耳鼻喉科的号')?.department).toBe('耳鼻咽喉科');
+    expect(parseBookingIntent('一直咳嗽想挂呼吸内科')?.department).toBe('呼吸内科');
+    expect(parseBookingIntent('想找临床心理科聊聊')?.department).toBe('临床心理科');
+    expect(parseBookingIntent('想约心理科')?.department).toBe('临床心理科');
   });
 
   it('抽不到科室返回 null，不瞎猜', () => {
@@ -87,10 +92,12 @@ describe('院区抽取', () => {
    * 这里测的是"口语 → 编码"这一层映射；医院的**属性**（展示名、开设科室）
    * 一律来自院方目录，不在这里断言 —— 那正是我们要消除的第二份真相。
    */
-  it('口语里的"浙二""解放路"都指向同一家', () => {
+  it('口语里的"浙二""解放路"都指向同一家，提到"滨江"指向 Z2-BJ', () => {
     expect(parseBookingIntent('想约浙二内分泌科')?.hospitalCode).toBe('Z2-JFL');
     expect(parseBookingIntent('去解放路院区挂内分泌科')?.hospitalCode).toBe('Z2-JFL');
     expect(parseBookingIntent('浙江大学医学院附属第二医院 消化内科')?.hospitalCode).toBe('Z2-JFL');
+    expect(parseBookingIntent('去滨江院区挂骨科')?.hospitalCode).toBe('Z2-BJ');
+    expect(parseBookingIntent('想约浙二滨江骨科')?.hospitalCode).toBe('Z2-BJ');
   });
 
   it('没提院区时返回 null（由调用方按院方目录查）', () => {
@@ -195,11 +202,14 @@ describe('就诊时间线', () => {
 
 /* ============================ Agent 主流程 ============================ */
 
-const mkInput = (text: string) => ({
+const mkInput = (
+  text: string,
+  extra: { knownDepartment?: string; fromTriage?: boolean; departmentOptions?: string[] } = {},
+) => ({
   turnId: 't',
   sessionId: 's',
   userId: 'u',
-  payload: { text },
+  payload: { text, ...extra },
   facts: {
     allergies: [],
     chronicConditions: [],
@@ -300,5 +310,92 @@ describe('Agent：失败要给不同的话术', () => {
     );
     const { makeScheduler } = await import('./scheduler');
     await expect(makeScheduler()(mkInput('挂内分泌科'))).resolves.toBeDefined();
+  });
+
+  it('fromTriage=true 时忽略病程「今天刚出现」并保持分诊首选科室，顺延查出次日可用号源', async () => {
+    const today = new Date().toLocaleDateString('sv-SE');
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const tomorrow = tomorrowDate.toLocaleDateString('sv-SE');
+
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes('/hospitals/catalog')) {
+          return jsonResponse([
+            {
+              code: 'Z2-JFL',
+              name: '浙江大学医学院附属第二医院（解放路院区）（演示）',
+              departments: ['神经内科', '全科医学科'],
+            },
+          ]);
+        }
+        if (url.includes(`date=${tomorrow}`) && url.includes(encodeURIComponent('神经内科'))) {
+          return jsonResponse([
+            { visitTime: `${tomorrow}T08:30:00`, doctorName: '神经内科 · 演示医生A', remaining: 3 },
+          ]);
+        }
+        return jsonResponse([]);
+      }),
+    );
+
+    const { makeScheduler } = await import('./scheduler');
+    const out = await makeScheduler()(
+      mkInput('今天刚出现', {
+        knownDepartment: '神经内科',
+        fromTriage: true,
+        departmentOptions: ['神经内科', '全科医学科'],
+      }),
+    );
+
+    expect(out.status).toBe('ok');
+    expect(out.payload.preview?.department).toBe('神经内科');
+    expect(out.payload.preview?.slot).toBe(`${tomorrow}T08:30:00`);
+    expect(out.events.some((e) => e.type === 'booking_preview_card')).toBe(true);
+    expect(requestedUrls.some((u) => u.includes(`date=${today}`))).toBe(true);
+    expect(requestedUrls.some((u) => u.includes(`date=${tomorrow}`))).toBe(true);
+  });
+
+  it('显式挂号指定日期暂无号源时，提示并顺延查未来 14 天最近可用号源', async () => {
+    const today = new Date().toLocaleDateString('sv-SE');
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const tomorrow = tomorrowDate.toLocaleDateString('sv-SE');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes('/hospitals/catalog')) {
+          return jsonResponse([
+            {
+              code: 'Z2-JFL',
+              name: '浙江大学医学院附属第二医院（解放路院区）（演示）',
+              departments: ['内分泌科'],
+            },
+          ]);
+        }
+        if (url.includes(`date=${tomorrow}`)) {
+          return jsonResponse([
+            { visitTime: `${tomorrow}T08:30:00`, doctorName: '内分泌科 · 演示医生A', remaining: 2 },
+          ]);
+        }
+        return jsonResponse([]);
+      }),
+    );
+
+    const { makeScheduler } = await import('./scheduler');
+    const out = await makeScheduler()(mkInput('帮我挂今天的内分泌科'));
+
+    expect(out.status).toBe('ok');
+    expect(out.payload.preview?.slot).toBe(`${tomorrow}T08:30:00`);
+    const caveats = out.events.filter((e) => e.type === 'caveat');
+    expect(
+      caveats.some((c) => 'text' in c && c.text.includes(`${today} 暂无剩余可约号源`)),
+    ).toBe(true);
+    expect(out.events.some((e) => e.type === 'booking_preview_card')).toBe(true);
   });
 });

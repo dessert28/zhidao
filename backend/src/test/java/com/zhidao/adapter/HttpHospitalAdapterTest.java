@@ -76,6 +76,11 @@ class HttpHospitalAdapterTest {
         assertThat(noArgRegistry.mode()).isEqualTo("mock");
         assertThat(noArgRegistry.of(HospitalAdapterRegistry.DEMO_CODE))
                 .isInstanceOf(MockHospitalAdapter.class);
+        assertThat(noArgRegistry.of(HospitalAdapterRegistry.DEMO_CODE).departments())
+                .contains("心血管内科", "神经内科", "呼吸内科", "耳鼻咽喉科", "眼科", "口腔科", "儿科", "临床心理科", "精神卫生科", "皮肤科");
+        assertThat(noArgRegistry.of("Z2-BJ").departments())
+                .contains("呼吸内科", "耳鼻咽喉科", "产科", "儿科", "临床心理科")
+                .doesNotContain("皮肤科");
 
         HospitalAdapterRegistry httpRegistry = new HospitalAdapterRegistry(
                 "http", baseUrl, APP_KEY, APP_SECRET);
@@ -90,7 +95,7 @@ class HttpHospitalAdapterTest {
     @DisplayName("departments() 与 querySlots() 通过真实 HTTP 返回合法科室与号源")
     void departmentsAndQuerySlotsWorkOverHttp() {
         Set<String> depts = adapter.departments();
-        assertThat(depts).contains("心血管内科", "神经内科", "内分泌科", "消化内科", "骨科", "皮肤科", "全科医学科");
+        assertThat(depts).contains("心血管内科", "神经内科", "内分泌科", "消化内科", "呼吸内科", "耳鼻咽喉科", "眼科", "儿科", "临床心理科", "骨科", "皮肤科", "全科医学科");
 
         LocalDate date = LocalDate.now().plusDays(1);
         List<HospitalAdapter.Slot> slots = adapter.querySlots(DEPT, date);

@@ -256,7 +256,9 @@ const DEPT_RULES: DeptRule[] = [
 export const FALLBACK_DEPARTMENTS = ['全科医学科', '门诊导诊台'];
 
 export function guessDepartments(slots: SymptomSlots, text: string): Department[] {
-  const hay = `${text} ${Object.values(slots).filter(Boolean).join(' ')}`;
+  // 按「部位 + 性质」规范顺序拼接，避免因对象键序为 { 性质: '疼', 部位: '头' } 导致「疼 头」漏匹配 /头.{0,2}(晕|痛|疼)/
+  const orderedCore = `${slots['部位'] ?? ''}${slots['性质'] ?? ''}`;
+  const hay = `${text} ${orderedCore} ${Object.values(slots).filter(Boolean).join(' ')}`;
   const hits: Department[] = [];
 
   for (const rule of DEPT_RULES) {

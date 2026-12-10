@@ -23,7 +23,7 @@ INSERT INTO sys_user (username, password_hash, role) VALUES
 
 -- 两个 Mock 院区。名字带"演示"二字，防止被误认成真实医院。
 INSERT INTO hospital (hospital_code, name, level, city, adapter_type) VALUES
-  ('Z2-JFL', '浙江大学医学院附属第二医院（解放路院区）（演示）', '三甲', '杭州市上城区解放路78号', 'DEMO');
+  ('Z2-JFL', '浙江大学医学院附属第二医院（解放路院区）（演示）', '三甲', '杭州市上城区解放路88号', 'DEMO');
 
 -- 患者档案：男，1965 年生（所以 2026 年是 61 岁 —— 这是"跨院老年患者"的主场景）
 --
@@ -159,11 +159,11 @@ INSERT INTO reminder_task (user_id, ref_type, ref_id, title, detail, reason, due
 -- 第二次执行 data.sql 时普通 INSERT 会撞唯一索引 uk_hospital_code。
 -- MERGE 幂等，重复执行无副作用。
 MERGE INTO hospital (hospital_code, name, level, city, adapter_type) KEY (hospital_code) VALUES
-  ('Z2-JFL', '浙江大学医学院附属第二医院（解放路院区）（演示）', '三甲', '杭州', 'DEMO'),
+  ('Z2-JFL', '浙江大学医学院附属第二医院（解放路院区）（演示）', '三甲', '杭州市上城区解放路88号', 'DEMO'),
   -- 第二家院区：**跨院**是这个产品的核心卖点，只有一家演示不出来。
   -- 同样用真实院名 +（演示）：抽象成"演示市第 N 医院"会让评审感知不到真实场景，
   -- 而完全不加标注则更糟 —— 患者会以为真能在那里约到号。
-  ('Z2-BJ', '浙江大学医学院附属第二医院（滨江院区）（演示）', '三甲', '杭州', 'DEMO');
+  ('Z2-BJ', '浙江大学医学院附属第二医院（滨江院区）（演示）', '三甲', '杭州市滨江区江虹路1511号', 'DEMO');
 
 -- ============================================================
 -- 院内地点 —— 浙大二院解放路院区（真实数据）

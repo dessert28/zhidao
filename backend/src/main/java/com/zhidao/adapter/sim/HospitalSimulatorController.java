@@ -59,9 +59,20 @@ public class HospitalSimulatorController {
             new DeptMeta("D0102", "神经内科", List.of("脑内科"), 4),
             new DeptMeta("D0201", "内分泌科", List.of("糖尿病科"), 3),
             new DeptMeta("D0301", "消化内科", List.of("胃肠科"), 3),
+            new DeptMeta("D0302", "呼吸内科", List.of("呼吸科"), 3),
+            new DeptMeta("D0303", "肾内科", List.of("肾脏内科"), 2),
             new DeptMeta("D0401", "骨科", List.of(), 2),
+            new DeptMeta("D0402", "普外科", List.of("普通外科"), 3),
+            new DeptMeta("D0403", "泌尿外科", List.of(), 2),
             new DeptMeta("D0501", "皮肤科", List.of(), 1),
-            new DeptMeta("D0601", "全科医学科", List.of("全科"), 3)
+            new DeptMeta("D0601", "全科医学科", List.of("全科"), 3),
+            new DeptMeta("D0701", "妇科", List.of(), 2),
+            new DeptMeta("D0801", "眼科", List.of(), 3),
+            new DeptMeta("D0802", "耳鼻咽喉科", List.of("耳鼻喉科", "五官科"), 3),
+            new DeptMeta("D0803", "口腔科", List.of("牙科"), 2),
+            new DeptMeta("D0901", "儿科", List.of("小儿科"), 2),
+            new DeptMeta("D1001", "临床心理科", List.of("心理科"), 2),
+            new DeptMeta("D1002", "精神卫生科", List.of("精神科"), 2)
     );
 
     private final String expectedAppKey;

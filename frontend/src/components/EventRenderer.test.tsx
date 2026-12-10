@@ -279,4 +279,57 @@ describe('TurnView', () => {
     fireEvent.click(screen.getByRole('button', { name: '上腹部' }));
     expect(onQuickReply).toHaveBeenCalledWith('上腹部');
   });
+
+  it('有科室推荐但缺少 booking_preview_card 且已结束时，展示兜底「去挂号」入口', () => {
+    render(
+      <MemoryRouter>
+        <TurnView
+          userText="今天刚出现"
+          text="建议优先挂「神经内科」。"
+          status="done"
+          events={[
+            {
+              type: 'department_card',
+              departments: [
+                { name: '神经内科', confidence: 0.72, reason: '症状指向神经系统' },
+                { name: '全科医学科', confidence: 0.4, reason: '备选评估' },
+                { name: '门诊导诊台', confidence: 0.4, reason: '导诊分流' },
+              ],
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    const link = screen.getByRole('link', { name: '去挂号' });
+    const href = link.getAttribute('href') ?? '';
+    expect(href).toContain('/booking?');
+    expect(href).toContain('department=' + encodeURIComponent('神经内科'));
+    expect(href).toContain('departments=' + encodeURIComponent('神经内科,全科医学科'));
+    expect(href).not.toContain(encodeURIComponent('门诊导诊台'));
+  });
+
+  it('已有 booking_preview_card 时，不重复渲染兜底「去挂号」入口', () => {
+    render(
+      <MemoryRouter>
+        <TurnView
+          userText="今天刚出现"
+          text="建议优先挂「心血管内科」。"
+          status="done"
+          events={[
+            {
+              type: 'department_card',
+              departments: [{ name: '心血管内科', confidence: 0.8, reason: '指向心血管' }],
+            },
+            {
+              type: 'booking_preview_card',
+              preorder: PREORDER,
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getAllByRole('link', { name: '去挂号' })).toHaveLength(1);
+  });
 });
