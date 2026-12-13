@@ -21,6 +21,7 @@ import { Link } from 'react-router-dom';
 import {
   CalendarCheckIcon,
   ChatIcon,
+  ChevronRightIcon,
   HeartIcon,
   PinIcon,
   ReportIcon,
@@ -51,24 +52,28 @@ const ITEMS: QuickItem[] = [
 
 export function QuickActions() {
   return (
-    <div className="relative mt-4 grid grid-cols-2 gap-2.5">
+    <div className="relative mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
       {ITEMS.map(({ to, label, Icon, primary }) => (
         <Link
           key={to}
           to={to}
-          className="flex items-center gap-2 rounded-[15px] border border-gray-200/90 bg-gradient-to-b from-surface to-gray-50/60 px-3 py-2.5 text-sm font-medium text-gray-900 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-px hover:border-brand-200 hover:shadow-card"
+          className="group flex items-center gap-2 rounded-[15px] border border-gray-200/90 bg-gradient-to-b from-surface to-gray-50/60 px-3 py-2.5 text-sm font-medium text-gray-900 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-px hover:border-brand-200 hover:shadow-card"
         >
           <span
             className={
-              'flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ' +
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] ' +
               (primary
-                ? 'bg-gradient-to-br from-brand-500 to-brand-700 text-white'
-                : 'bg-brand-50 text-brand-700')
+                ? 'bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-card'
+                : 'bg-brand-50 text-brand-700 group-hover:bg-brand-100')
             }
           >
-            <Icon size={15} />
+            <Icon size={16} />
           </span>
-          {label}
+          <span className="truncate">{label}</span>
+          <ChevronRightIcon
+            size={12}
+            className="ml-auto shrink-0 text-brand-500 opacity-0 transition-opacity group-hover:opacity-100"
+          />
         </Link>
       ))}
     </div>

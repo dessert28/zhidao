@@ -3,6 +3,7 @@ package com.zhidao.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhidao.entity.BookingOrder;
 import com.zhidao.entity.ReminderTask;
+import com.zhidao.mapper.BookingOrderMapper;
 import com.zhidao.mapper.ReminderTaskMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,14 +36,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 class ReminderEngineTest {
 
-    /** 种子数据里的"今天" —— 所有时间断言都以它为基准 */
-    private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 14, 20, 0);
+    /** 种子数据里的"今天" —— 与 data.sql 的 CURRENT_DATE 基准对齐 */
+    private static final LocalDate TODAY = LocalDate.now();
+    private static final LocalDateTime NOW = TODAY.atTime(20, 0);
 
     @Autowired
     private ReminderEngine engine;
 
     @Autowired
     private ReminderTaskMapper reminderMapper;
+
+    @Autowired
+    private BookingOrderMapper bookingMapper;
 
     /**
      * 复查提醒的基准是「该科室最近一次病历」，所以要直接查病历表 ——
@@ -54,9 +59,33 @@ class ReminderEngineTest {
     @Autowired
     private HospitalService hospitalService;
 
+    private Long confirmedBookingId;
+    private Long unconfirmedBookingId;
+
     @BeforeEach
     void clean() {
         reminderMapper.delete(new LambdaQueryWrapper<ReminderTask>());
+        bookingMapper.delete(new LambdaQueryWrapper<BookingOrder>().eq(BookingOrder::getUserId, 1L));
+
+        BookingOrder confirmed = new BookingOrder();
+        confirmed.setUserId(1L);
+        confirmed.setHospitalCode("Z2-JFL");
+        confirmed.setDepartment("内分泌科");
+        confirmed.setVisitTime(TODAY.plusDays(1).atTime(8, 30));
+        confirmed.setStatus(BookingOrder.STATUS_CONFIRMED);
+        confirmed.setExternalOrderNo("TEST-CONF-1");
+        confirmed.setRemark("空腹抽血，需禁食");
+        bookingMapper.insert(confirmed);
+        confirmedBookingId = confirmed.getId();
+
+        BookingOrder unconfirmed = new BookingOrder();
+        unconfirmed.setUserId(1L);
+        unconfirmed.setHospitalCode("Z2-JFL");
+        unconfirmed.setDepartment("心血管内科");
+        unconfirmed.setVisitTime(TODAY.plusDays(8).atTime(14, 0));
+        unconfirmed.setStatus(BookingOrder.STATUS_CREATED);
+        bookingMapper.insert(unconfirmed);
+        unconfirmedBookingId = unconfirmed.getId();
     }
 
     private List<ReminderTask> all() {
@@ -79,7 +108,7 @@ class ReminderEngineTest {
 
         ReminderTask t = all().get(0);
         assertThat(t.getReason()).contains("需要空腹");
-        assertThat(t.getRefId()).isEqualTo(1L);
+        assertThat(t.getRefId()).isEqualTo(confirmedBookingId);
         assertThat(t.getStatus()).isEqualTo(ReminderTask.STATUS_PENDING);
     }
 
@@ -94,8 +123,8 @@ class ReminderEngineTest {
     @Test
     @DisplayName("就诊已过去 → 不再补发禁食提醒（补发窗口之外）")
     void noReminderForPastVisit() {
-        // 就诊时间是 11-15 08:30，这里假设已经到了 11-20
-        engine.scanOnce(LocalDateTime.of(2026, 11, 20, 10, 0));
+        // 就诊时间是 TODAY+1 08:30，这里假设已经到了 TODAY+6
+        engine.scanOnce(TODAY.plusDays(6).atTime(10, 0));
         assertThat(hasTitleContaining("禁食")).isFalse();
     }
 
@@ -146,25 +175,25 @@ class ReminderEngineTest {
     @Test
     @DisplayName("预约 7 天内仍是 CREATED → 生成「还没确认」提醒")
     void unconfirmedBookingReminder() {
-        // 预约 #2：11-22 14:00，从 11-20 看剩 2 天
-        engine.scanOnce(LocalDateTime.of(2026, 11, 20, 10, 0));
+        // 预约 #2：TODAY+8 14:00，从 TODAY+6 看剩 2 天
+        engine.scanOnce(TODAY.plusDays(6).atTime(10, 0));
 
         assertThat(hasTitleContaining("还没确认")).isTrue();
         ReminderTask t = all().stream()
                 .filter(x -> x.getTitle().contains("还没确认"))
                 .findFirst().orElseThrow();
         assertThat(t.getReason()).contains("CREATED");
-        assertThat(t.getRefId()).isEqualTo(2L);
+        assertThat(t.getRefId()).isEqualTo(unconfirmedBookingId);
     }
 
     @Test
     @DisplayName("已确认的预约不触发「还没确认」")
     void confirmedBookingNoReminder() {
         // 预约 #1 是 CONFIRMED，它只该触发禁食那条，不该触发未确认那条
-        engine.scanOnce(LocalDateTime.of(2026, 11, 20, 10, 0));
+        engine.scanOnce(TODAY.plusDays(6).atTime(10, 0));
 
         assertThat(all().stream()
-                .filter(x -> x.getRefId() != null && x.getRefId() == 1L)
+                .filter(x -> confirmedBookingId.equals(x.getRefId()))
                 .anyMatch(x -> x.getTitle().contains("还没确认")))
                 .isFalse();
     }
@@ -186,7 +215,7 @@ class ReminderEngineTest {
     @Test
     @DisplayName("每条生成的提醒都带 reason —— 这是本引擎的硬约束")
     void everyReminderHasReason() {
-        engine.scanOnce(LocalDateTime.of(2027, 2, 1, 9, 0));
+        engine.scanOnce(TODAY.plusMonths(4).atTime(9, 0));
 
         assertThat(all()).isNotEmpty();
         for (ReminderTask t : all()) {
@@ -216,7 +245,7 @@ class ReminderEngineTest {
             }
         }
         // 直接跑规则三，不依赖上面的就地修改
-        var out = engine.ruleBookingNotConfirmed(1L, LocalDateTime.of(2026, 11, 20, 10, 0),
+        var out = engine.ruleBookingNotConfirmed(1L, TODAY.plusDays(6).atTime(10, 0),
                 java.util.Set.of());
         assertThat(out).isNotNull();
     }

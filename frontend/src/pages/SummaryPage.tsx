@@ -39,7 +39,7 @@ import {
 import { buildTrends } from '../lib/health/markers';
 import { dedupeByLatest, extractMedications } from '../lib/health/medications';
 import { buildCheckupSuggestions } from '../lib/health/checkups';
-import { buildSummaryText, genderLabel } from '../lib/health/summary-text';
+import { buildCompactSummaryText, buildSummaryText, genderLabel } from '../lib/health/summary-text';
 import { SubPageHeader } from '../components/ui/SubPageHeader';
 import { Clamp } from '../components/ui/Fold';
 import { encodeQrMatrix, qrToSvgPath } from '../lib/qr';
@@ -81,6 +81,7 @@ interface IssueShareResponse {
 export default function SummaryPage() {
   const [state, setState] = useState<State>(EMPTY);
   const [copied, setCopied] = useState(false);
+  const [copiedCompact, setCopiedCompact] = useState(false);
   const [share, setShare] = useState<BriefShareState>({ phase: 'idle' });
   const printRef = useRef<HTMLDivElement>(null);
 
@@ -201,6 +202,23 @@ export default function SummaryPage() {
       setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
+    }
+  };
+
+  /** 复制医生版 5 行速览，方便门诊快速沟通 */
+  const copyCompactText = async () => {
+    const text = buildCompactSummaryText({
+      profile: state.profile,
+      trends,
+      records: state.records,
+      medications: meds,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCompact(true);
+      setTimeout(() => setCopiedCompact(false), 2000);
+    } catch {
+      setCopiedCompact(false);
     }
   };
 
@@ -343,6 +361,13 @@ export default function SummaryPage() {
                 className="h-9 rounded-lg border border-gray-200 bg-surface px-3.5 text-sm text-gray-700 hover:border-brand-300"
               >
                 {copied ? '已复制' : '复制文字'}
+              </button>
+              <button
+                type="button"
+                onClick={copyCompactText}
+                className="h-9 rounded-lg border border-brand-200 bg-brand-50/70 px-3.5 text-sm text-brand-700 hover:border-brand-300 hover:bg-brand-50"
+              >
+                {copiedCompact ? '已复制 5 行' : '复制 5 行速览'}
               </button>
             </>
           }

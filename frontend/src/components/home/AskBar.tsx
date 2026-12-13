@@ -34,13 +34,19 @@ export function AskBar() {
       <Link
         to="/chat"
         aria-label="去问诊：把今天的情况告诉 AI 导诊助手"
-        className="pointer-events-auto mx-auto flex max-w-[640px] items-center gap-2.5 rounded-full border border-gray-200/70 bg-surface py-2 pl-4 pr-2 shadow-lift"
+        className="pointer-events-auto mx-auto flex max-w-[640px] items-center gap-2.5 rounded-full border border-brand-200/80 bg-gradient-to-r from-surface via-surface to-brand-50/80 py-2 pl-2.5 pr-2 shadow-lift ring-1 ring-brand-100/60 transition-[border-color,box-shadow] hover:border-brand-300 hover:shadow-[0_14px_36px_-14px_rgb(16_40_40/0.38)]"
       >
-        <span className="text-brand-600">
-          <MicIcon size={19} />
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700">
+          <MicIcon size={18} />
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm text-gray-400">
-          问问今天该注意什么
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-500">
+          问一句：我该注意什么…
+        </span>
+        <span
+          aria-hidden="true"
+          className="hidden rounded-md bg-brand-50 px-1.5 py-0.5 text-2xs font-bold tracking-wide text-brand-700 sm:inline"
+        >
+          AI
         </span>
         <span
           aria-hidden="true"

@@ -103,6 +103,15 @@ export function TodayHero({
       aria-label="今天的概况"
     >
       <div className="relative">
+        {/* 身份徽标：第一眼说明这是"患者端"，也是全页唯一的品牌露出处 */}
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2 py-0.5 text-2xs font-semibold tracking-wide text-brand-700 ring-1 ring-brand-200">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+            智诊通 · 患者端
+          </span>
+          <span className="text-2xs text-gray-500">一生连续的跨院健康管理</span>
+        </div>
+
         {/* 身份行：Hi + 日期胶囊。日期在右，和"今天"这个主题呼应 */}
         <div className="flex items-start gap-3">
           <span className="font-serif text-[30px] font-bold italic leading-none tracking-tight text-brand-700">
@@ -119,11 +128,11 @@ export function TodayHero({
           </div>
         </div>
 
-        <h1 className="mt-2.5 text-[22px] font-semibold leading-snug tracking-tight text-gray-900">
+        <h1 className="mt-2.5 text-[23px] font-bold leading-snug tracking-tight text-gray-900 sm:text-2xl">
           我是你的 AI 导诊助手
         </h1>
 
-        <p className="mt-1.5 text-sm leading-relaxed text-gray-700">{subtitle}</p>
+        <p className="mt-1.5 text-sm font-medium leading-relaxed text-gray-700">{subtitle}</p>
 
         <QuickActions />
 

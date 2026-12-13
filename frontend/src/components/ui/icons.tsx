@@ -184,6 +184,16 @@ export function GearIcon(p: IconProps) {
   );
 }
 
+/** 演示导览：指南针 */
+export function GuideIcon(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.6 8.4-2.3 5.0-5.0 2.3 2.3-5.0 5.0-2.3z" />
+    </Icon>
+  );
+}
+
 /** 右箭头（"去这里"） */
 export function ArrowRightIcon(p: IconProps) {
   return (

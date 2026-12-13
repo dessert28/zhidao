@@ -22,11 +22,12 @@
  * 需要慢慢调的人在那里能一次看全三个选项。
  * ------------------------------------------------------------------ */
 
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Logo from './components/ui/Logo';
 import { currentRole, isSignedOut } from './lib/api';
-import { GearIcon, MoonIcon, SunIcon, TypeIcon } from './components/ui/icons';
+import DemoGuide from './components/DemoGuide';
+import { GearIcon, GuideIcon, MoonIcon, SunIcon, TypeIcon } from './components/ui/icons';
 import { TEXT_SCALE_OPTIONS } from './hooks/useTextScale';
 import { UiPrefsProvider, useUiPrefs } from './hooks/ui-prefs';
 import OfflineBanner from './components/OfflineBanner';
@@ -77,6 +78,8 @@ function AppShell() {
   const { pathname } = useLocation();
   const { scale, setScale, resolvedTheme: resolved, themeMode: mode, toggleTheme: toggle } =
     useUiPrefs();
+  /** 演示导览：默认关，评委/新用户自己点开，不抢首屏注意力 */
+  const [guideOpen, setGuideOpen] = useState(false);
 
   /*
    * 退出后的兜底守卫。
@@ -182,6 +185,21 @@ function AppShell() {
           </nav>
 
           {/*
+            演示导览：四张卡片把分散在四个页面的亮点串成一条 2 分钟路径。
+            窄屏只留图标，避免把五个导航项挤没。
+          */}
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            aria-label="打开演示导览"
+            title="2 分钟看懂智诊通"
+            className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-1.5 text-brand-700 transition-colors hover:bg-brand-100 sm:px-2"
+          >
+            <GuideIcon size={15} />
+            <span className="hidden text-2xs font-medium sm:inline">演示导览</span>
+          </button>
+
+          {/*
             字号：一个按钮循环三档。
             需要它的人不会去翻设置，翻不到就等于没有 —— 所以它必须在顶栏。
           */}
@@ -261,6 +279,8 @@ function AppShell() {
           如有急症请立即拨打 120。
         </footer>
       ) : null}
+
+      <DemoGuide open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 }

@@ -25,9 +25,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AskBar } from '../components/home/AskBar';
+import { JourneyStrip } from '../components/home/JourneyStrip';
 import { NextBookingBanner, type UpcomingBooking } from '../components/home/NextBookingBanner';
 import { NoticeBar } from '../components/home/NoticeBar';
 import { TodayHero } from '../components/home/TodayHero';
+import { TrustStrip } from '../components/home/TrustStrip';
 import { Card } from '../components/ui/Card';
 import { Callout } from '../components/ui/Callout';
 import { SectionTitle } from '../components/ui/SectionTitle';
@@ -374,6 +376,10 @@ export default function TodayPage() {
           hasUpcomingBooking={nextBooking != null}
         />
 
+        {/* 差异化叙事与信任边界：原来只在 README 里，评委第一屏看不到 */}
+        <TrustStrip />
+        <JourneyStrip />
+
       {/* 空态不再单独占一张卡 —— 英雄区已经说了"今天没有安排"并给出唯一动作，
           两张卡说同一句话只会让人以为漏翻了什么 */}
 
@@ -518,7 +524,8 @@ function DoseSection({
         <p className="mb-2 text-xs leading-relaxed text-gray-500">{progressText}</p>
       ) : null}
 
-      <div className="stagger-1 space-y-2">
+      {/* 时间轴：把"一天里的几档药"从三张并列卡片变成一条可读的时间线 */}
+      <div className="stagger-1 relative space-y-2 pl-4 before:absolute before:bottom-4 before:left-[5px] before:top-3 before:w-px before:bg-gray-200">
         {slots.map((slot) => {
           const state = status[slot.id];
           const temporal = slotTemporal(slot, now);
@@ -535,8 +542,19 @@ function DoseSection({
           const tone = done ? 'muted' : temporal === 'now' ? 'brand' : 'neutral';
 
           return (
-            <Card key={slot.id} as="div" pad="sm" tone={tone} accent={!done && temporal === 'now'}>
-              <div className="flex gap-3">
+            <div key={slot.id} className="relative">
+              <span
+                aria-hidden="true"
+                className={`absolute -left-[15px] top-5 h-2.5 w-2.5 rounded-full border-2 border-surface ${
+                  done
+                    ? 'bg-gray-300'
+                    : temporal === 'now'
+                      ? 'bg-brand-500 ring-[3px] ring-brand-100'
+                      : 'bg-brand-300'
+                }`}
+              />
+              <Card as="div" pad="sm" tone={tone} accent={!done && temporal === 'now'}>
+                <div className="flex gap-3">
                 <div className="w-16 shrink-0">
                   {slot.kind === 'exact' ? (
                     <div
@@ -627,7 +645,8 @@ function DoseSection({
                   </div>
                 </div>
               </div>
-            </Card>
+              </Card>
+            </div>
           );
         })}
       </div>
