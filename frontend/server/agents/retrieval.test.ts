@@ -142,6 +142,26 @@ describe('接地检查', () => {
       expect(r.removed, `误删了 ${doc.docId} 原文句子`).toBe(0);
     }
   });
+
+  it('userQuery 数值放行：允许复述用户提问中的 6.8 mmol/L，仍拦截未提及的 9.9 mmol/L', () => {
+    const query = '体检发现空腹血糖 6.8，去医院前要准备什么？';
+    const richSources = [
+      {
+        docId: 'kb-001',
+        title: '空腹血糖偏高的就诊建议',
+        snippet: KB_DOCS.find((d) => d.docId === 'kb-001')!.content,
+        score: 1,
+      },
+    ];
+    const r = groundingCheck(
+      '空腹血糖 6.8 mmol/L 属于空腹血糖受损，建议到内分泌科复查。空腹血糖 9.9 mmol/L 属于严重升高。',
+      richSources,
+      query,
+    );
+    expect(r.answer).toContain('6.8 mmol/L');
+    expect(r.answer).not.toContain('9.9 mmol/L');
+    expect(r.removed).toBe(1);
+  });
 });
 
 describe('正常检索路径', () => {
@@ -191,6 +211,15 @@ describe('正常检索路径', () => {
   it('置信度不超过 0.85（不该显得比医生权威）', async () => {
     const out = await makeRetrieval()(input('空腹血糖偏高'));
     expect(out.confidence).toBeLessThanOrEqual(0.85);
+  });
+
+  it('准备类提问在抽取式作答中保留 kb-001 就诊前准备句，且 Top-5 召回 kb-005', async () => {
+    const out = await makeRetrieval()(input('体检发现空腹血糖 6.8，去医院前要准备什么？'));
+    expect(out.status).toBe('ok');
+    const p = out.payload as RetrievalPayload;
+    expect(p.sources.some((s) => s.docId === 'kb-005')).toBe(true);
+    expect(p.answer).toContain('记录近一周的空腹血糖值');
+    expect(p.answer).toContain('携带既往化验单');
   });
 });
 
@@ -335,6 +364,19 @@ describe('LLM 生成式作答与接地降级', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('synthesize 复述用户提问中的测量值（如 6.8 mmol/L）不被 groundingCheck 误删，编造值仍拦截', async () => {
+    const synthesize = vi.fn().mockResolvedValue(
+      '空腹血糖 6.8 mmol/L 属于空腹血糖受损，建议到内分泌科复查。空腹血糖 9.9 mmol/L 必须立即住院。',
+    );
+    const out = await makeRetrieval({ synthesize })(
+      input('体检发现空腹血糖 6.8，去医院前要准备什么？'),
+    );
+    expect(out.status).toBe('ok');
+    const p = out.payload as RetrievalPayload;
+    expect(p.answer).toContain('6.8 mmol/L');
+    expect(p.answer).not.toContain('9.9 mmol/L');
   });
 });
 
