@@ -78,7 +78,11 @@ export function buildSummaryText(input: SummaryInput, today = new Date().toLocal
     lines.push('');
     lines.push('【近期指标】');
     for (const t of trends) {
-      const last = t.points[t.points.length - 1]!;
+      const last = t.points[t.points.length - 1];
+      if (!last) {
+        lines.push(`  ${t.name} ${t.latest} ${t.unit}`);
+        continue;
+      }
       const flag = last.level === 'normal' ? '' : last.level === 'high' ? ' 偏高' : ' 偏低';
       lines.push(`  ${t.name} ${t.latest} ${t.unit}${flag}（${last.date}）`);
     }
@@ -146,8 +150,8 @@ export function buildCompactSummaryText(
     trendText = trends
       .slice(0, 4)
       .map((t) => {
-        const last = t.points[t.points.length - 1]!;
-        const flag = last.level === 'normal' ? '' : last.level === 'high' ? '(偏高)' : '(偏低)';
+        const last = t.points[t.points.length - 1];
+        const flag = !last || last.level === 'normal' ? '' : last.level === 'high' ? '(偏高)' : '(偏低)';
         return `${t.name} ${t.latest}${t.unit}${flag}`;
       })
       .join('；');

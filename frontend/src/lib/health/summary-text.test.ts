@@ -216,4 +216,19 @@ describe('医生版 5 行速览', () => {
     expect(lines[3]).toBe('近期指标：无记录');
     expect(lines[4]).toBe('近期就诊：无记录');
   });
+
+  it('指标 points 为空时不崩溃并正常输出指标值', () => {
+    const emptyTrend: MarkerTrend = {
+      name: '空腹血糖',
+      unit: 'mmol/L',
+      points: [],
+      latest: 5.8,
+      delta: null,
+      trendText: '',
+    };
+    const t = buildCompactSummaryText(input({ trends: [emptyTrend] }), '2026-12-13');
+    const lines = t.split('\n');
+    expect(lines).toHaveLength(5);
+    expect(lines[3]).toBe('近期指标：空腹血糖 5.8mmol/L');
+  });
 });

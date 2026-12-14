@@ -35,26 +35,26 @@ INSERT INTO patient_profile (user_id, birth_year, gender, allergy_json, chronic_
 -- 跨院就诊记录：故意让两家医院的数据时间交错，
 -- 用来演示"同一件事在不同医院被重复做"
 INSERT INTO medical_record (user_id, hospital_code, visit_date, department, diagnosis_brief, ocr_text, file_name, file_size, source) VALUES
-  (1, 'Z2-JFL', DATEADD('DAY', -63, CURRENT_DATE), '内分泌科', '2型糖尿病，血糖控制欠佳',
+  (1, 'Z2-JFL', CAST(TIMESTAMPADD(DAY, -63, CURRENT_DATE) AS DATE), '内分泌科', '2型糖尿病，血糖控制欠佳',
    '空腹血糖 8.4 mmol/L，糖化血红蛋白 7.8%。建议调整饮食结构，三个月后复查糖化血红蛋白。',
-   '化验单-20260912.pdf', 184320, 'UPLOAD'),
-  (1, 'Z2-BJ', DATEADD('DAY', -25, CURRENT_DATE), '内分泌科', '2型糖尿病复诊',
+   '化验单-空腹血糖.pdf', 184320, 'UPLOAD'),
+  (1, 'Z2-BJ', CAST(TIMESTAMPADD(DAY, -25, CURRENT_DATE) AS DATE), '内分泌科', '2型糖尿病复诊',
    '空腹血糖 7.9 mmol/L。患者自述近期在外院已查过血糖，本次未重复开具糖化血红蛋白。',
-   '门诊病历-20261020.pdf', 102400, 'UPLOAD'),
-  (1, 'Z2-JFL', DATEADD('DAY', -12, CURRENT_DATE), '心血管内科', '原发性高血压 2 级',
+   '门诊病历-内分泌科复诊.pdf', 102400, 'UPLOAD'),
+  (1, 'Z2-JFL', CAST(TIMESTAMPADD(DAY, -12, CURRENT_DATE) AS DATE), '心血管内科', '原发性高血压 2 级',
    '血压 158/96 mmHg。建议低盐饮食，继续监测，两周后复查。',
-   '门诊病历-20261102.pdf', 88064, 'MANUAL'),
+   '门诊病历-心血管内科.pdf', 88064, 'MANUAL'),
   -- 带处方的门诊病历：用于展示「用药指导」能读出剂量与服用时间。
   -- 处方写法刻意混用中文与医生速记（qd/bid），
   -- 因为真实病历里两种都常见，我们要能都读懂。
-  (1, 'Z2-JFL', DATEADD('DAY', -4, CURRENT_DATE), '内分泌科', '2型糖尿病，原发性高血压',
+  (1, 'Z2-JFL', CAST(TIMESTAMPADD(DAY, -4, CURRENT_DATE) AS DATE), '内分泌科', '2型糖尿病，原发性高血压',
    '血压 152/94 mmHg，空腹血糖 7.6 mmol/L。
 处方：
 二甲双胍缓释片 0.5g 每日2次 餐后
 氨氯地平片 5mg 每日1次 晨起
 阿司匹林肠溶片 100mg qd 餐后
 建议继续监测血压血糖，三个月后复查。',
-   '门诊病历-20261110.pdf', 96256, 'MANUAL');
+   '门诊病历-内分泌科处方.pdf', 96256, 'MANUAL');
 
 -- ============================================================
 -- 检查报告样例（X 线 / CT / 彩超 ×2 / 心电图 / 胃镜）
@@ -74,62 +74,62 @@ INSERT INTO medical_record (user_id, hospital_code, visit_date, department, diag
 -- 先按 file_name 删除再插入，保证重复执行 data.sql 不会产生重复记录。
 -- ============================================================
 DELETE FROM medical_record WHERE file_name IN (
-  '胸部正位片-20261008.pdf',
-  '胸部CT-20261015.pdf',
-  '腹部彩超-20260928.pdf',
-  '颈动脉彩超-20261105.pdf',
-  '心电图-20261105.pdf',
-  '胃镜-20261022.pdf'
+  '胸部正位片.pdf',
+  '胸部CT.pdf',
+  '腹部彩超.pdf',
+  '颈动脉彩超.pdf',
+  '心电图.pdf',
+  '胃镜.pdf'
 );
 
 INSERT INTO medical_record (user_id, hospital_code, visit_date, department, diagnosis_brief, ocr_text, file_name, file_size, source) VALUES
   -- 1. 胸部 X 线：正常
-  (1, 'Z2-JFL', DATEADD('DAY', -37, CURRENT_DATE), '呼吸内科', '体检胸片',
+  (1, 'Z2-JFL', CAST(TIMESTAMPADD(DAY, -37, CURRENT_DATE) AS DATE), '呼吸内科', '体检胸片',
    '检查名称：胸部正位片
 X线所见：两肺纹理清晰，未见明显实质性病变。心影大小形态在正常范围。双侧肺门不大。双侧膈面光滑，肋膈角锐利。
 X线诊断：心肺未见明显异常。',
-   '胸部正位片-20261008.pdf', 524288, 'UPLOAD'),
+   '胸部正位片.pdf', 524288, 'UPLOAD'),
 
   -- 2. 腹部彩超：正常
-  (1, 'Z2-JFL', DATEADD('DAY', -47, CURRENT_DATE), '消化内科', '腹部超声筛查',
+  (1, 'Z2-JFL', CAST(TIMESTAMPADD(DAY, -47, CURRENT_DATE) AS DATE), '消化内科', '腹部超声筛查',
    '检查名称：腹部彩超
 超声所见：肝脏大小形态正常，实质回声均匀，肝内血管走行清晰。胆囊大小正常，壁光滑，腔内未见明显异常回声。胰腺显示清晰。脾脏不大。双肾大小形态正常，皮髓质分界清。
 超声提示：肝、胆、胰、脾、双肾未见明显异常。',
-   '腹部彩超-20260928.pdf', 614400, 'UPLOAD'),
+   '腹部彩超.pdf', 614400, 'UPLOAD'),
 
   -- 3. 胸部 CT：肺结节，需随访
-  (1, 'Z2-BJ', DATEADD('DAY', -30, CURRENT_DATE), '呼吸内科', '肺部结节复查',
+  (1, 'Z2-BJ', CAST(TIMESTAMPADD(DAY, -30, CURRENT_DATE) AS DATE), '呼吸内科', '肺部结节复查',
    '检查名称：胸部 CT 平扫
 检查所见：双侧胸廓对称。双肺见散在少许条索影，边界清。右肺上叶见一磨玻璃结节，直径约 4mm。纵隔居中，未见肿大淋巴结。心影不大。双侧胸腔未见积液。
 检查结论：1. 右肺上叶磨玻璃结节（约 4mm），建议 6-12 个月复查；2. 双肺少许陈旧性条索影。',
-   '胸部CT-20261015.pdf', 2097152, 'UPLOAD'),
+   '胸部CT.pdf', 2097152, 'UPLOAD'),
 
   -- 4. 胃镜：慢性胃炎伴糜烂
-  (1, 'Z2-JFL', DATEADD('DAY', -23, CURRENT_DATE), '消化内科', '上腹不适待查',
+  (1, 'Z2-JFL', CAST(TIMESTAMPADD(DAY, -23, CURRENT_DATE) AS DATE), '消化内科', '上腹不适待查',
    '检查名称：胃镜
 内镜所见：食管黏膜光滑。贲门开闭好。胃底胃体黏膜光滑，未见溃疡。胃窦黏膜充血水肿，散在糜烂。幽门圆，开闭好。十二指肠球部及降段未见异常。
 内镜诊断：慢性非萎缩性胃炎伴糜烂。',
-   '胃镜-20261022.pdf', 786432, 'UPLOAD'),
+   '胃镜.pdf', 786432, 'UPLOAD'),
 
   -- 5. 颈动脉彩超：内中膜增厚伴斑块，需随访
-  (1, 'Z2-BJ', DATEADD('DAY', -9, CURRENT_DATE), '心血管内科', '高血压靶器官评估',
+  (1, 'Z2-BJ', CAST(TIMESTAMPADD(DAY, -9, CURRENT_DATE) AS DATE), '心血管内科', '高血压靶器官评估',
    '检查名称：颈动脉彩超
 超声所见：双侧颈总动脉内中膜略增厚，右侧厚约 1.1mm。右侧颈动脉分叉处见强回声斑块，大小约 3.2×1.8mm，管腔未见明显狭窄。
 超声提示：双侧颈动脉内中膜增厚伴右侧斑块形成。',
-   '颈动脉彩超-20261105.pdf', 552960, 'UPLOAD'),
+   '颈动脉彩超.pdf', 552960, 'UPLOAD'),
 
   -- 6. 心电图：大致正常
-  (1, 'Z2-JFL', DATEADD('DAY', -9, CURRENT_DATE), '心血管内科', '高血压常规检查',
+  (1, 'Z2-JFL', CAST(TIMESTAMPADD(DAY, -9, CURRENT_DATE) AS DATE), '心血管内科', '高血压常规检查',
    '检查名称：十二导联心电图
 心电图特征：窦性心律，心率 72 次/分。PR 间期 160ms，QRS 时限 96ms，QT/QTc 400/420ms。ST 段无明显偏移。T 波直立。
 心电图诊断：窦性心律，大致正常心电图。',
-   '心电图-20261105.pdf', 307200, 'UPLOAD');
+   '心电图.pdf', 307200, 'UPLOAD');
 
 
 -- 预约单：一条已确认（明天早上，触发"今晚禁食"提醒），一条待确认
 INSERT INTO booking_order (user_id, hospital_code, department, visit_time, status, external_order_no, remark) VALUES
-  (1, 'Z2-JFL', '内分泌科', TIMESTAMPADD(MINUTE, 510, CAST(DATEADD('DAY', 1, CURRENT_DATE) AS TIMESTAMP)), 'CONFIRMED', 'Z2-JFL-1001', '空腹抽血，需禁食'),
-  (1, 'Z2-JFL', '心血管内科', TIMESTAMPADD(MINUTE, 840, CAST(DATEADD('DAY', 8, CURRENT_DATE) AS TIMESTAMP)), 'CREATED', NULL, NULL);
+  (1, 'Z2-JFL', '内分泌科', TIMESTAMPADD(MINUTE, 510, TIMESTAMPADD(DAY, 1, CAST(CURRENT_DATE AS TIMESTAMP))), 'CONFIRMED', 'Z2-JFL-1001', '空腹抽血，需禁食'),
+  (1, 'Z2-JFL', '心血管内科', TIMESTAMPADD(MINUTE, 840, TIMESTAMPADD(DAY, 8, CAST(CURRENT_DATE AS TIMESTAMP))), 'CREATED', NULL, NULL);
 
 -- 提醒任务：只种一条**已经过期但仍在补发窗口内**的，用来验证引擎的扫描与补发。
 -- 其余两类（复查到期、预约待确认）故意不种 —— 让引擎自己算出来，
@@ -460,25 +460,25 @@ MERGE INTO sys_user (username, display_name, password_hash, role, enabled) KEY (
 --      这也是最容易在演示时被忘掉的一条：草稿必须真的不可见
 --
 -- 先按标题删除再插入，保证重复执行 data.sql 不会堆出重复公告。
--- published_at 写死为 2026-11 的日期（早于演示基准日 2026-11-14 之后），
+-- published_at 相对于 CURRENT_DATE 计算，
 -- 患者端按 published_at <= now 过滤时一定能看到前两条。
 -- ============================================================
 DELETE FROM sys_notice WHERE title IN (
-  '门诊时间调整：11 月 25 日起周六门诊 8:00-12:00',
+  '门诊时间调整：周六门诊调整为 8:00-12:00',
   '流感高发期，发热患者请先到发热门诊分诊',
-  '【草稿】12 月大型义诊活动安排'
+  '【草稿】近期大型义诊活动安排'
 );
 
 INSERT INTO sys_notice (title, content, level, pinned, status, published_at) VALUES
-  ('门诊时间调整：11 月 25 日起周六门诊 8:00-12:00',
-   '为方便上班族就诊，自 11 月 25 日起，周六门诊时间调整为 8:00-12:00。请提前在预约页面选择对应时段，并按预约时间到院。',
-   'INFO', FALSE, 'PUBLISHED', TIMESTAMPADD(MINUTE, 540, CAST(DATEADD('DAY', -5, CURRENT_DATE) AS TIMESTAMP))),
+  ('门诊时间调整：周六门诊调整为 8:00-12:00',
+   '为方便上班族就诊，周六门诊时间调整为 8:00-12:00。请提前在预约页面选择对应时段，并按预约时间到院。',
+   'INFO', FALSE, 'PUBLISHED', TIMESTAMPADD(MINUTE, 540, TIMESTAMPADD(DAY, -5, CAST(CURRENT_DATE AS TIMESTAMP)))),
 
   ('流感高发期，发热患者请先到发热门诊分诊',
    '近期流感就诊人数明显增加。如有发热、咳嗽等症状，请先到发热门诊分诊，不要直接前往普通门诊候诊区，以免交叉感染。',
-   'WARN', TRUE, 'PUBLISHED', TIMESTAMPADD(MINUTE, 480, CAST(DATEADD('DAY', -2, CURRENT_DATE) AS TIMESTAMP))),
+   'WARN', TRUE, 'PUBLISHED', TIMESTAMPADD(MINUTE, 480, TIMESTAMPADD(DAY, -2, CAST(CURRENT_DATE AS TIMESTAMP)))),
 
-  ('【草稿】12 月大型义诊活动安排',
+  ('【草稿】近期大型义诊活动安排',
    '草稿：活动时间、地点与参与科室尚未最终确定，请勿对外发布。',
    'INFO', FALSE, 'DRAFT', NULL);
 

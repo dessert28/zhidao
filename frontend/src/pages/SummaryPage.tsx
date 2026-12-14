@@ -53,6 +53,42 @@ interface State {
 
 const EMPTY: State = { loading: true, failure: null, records: [], profile: null };
 
+type CopyStatus = 'idle' | 'ok' | 'error';
+
+/**
+ * 复制文本到剪贴板：优先使用 Clipboard API，失败时降级到离屏 textarea + execCommand('copy')。
+ */
+async function copyToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Clipboard API 不可用或被拒时继续走降级方案
+    }
+  }
+  if (typeof document === 'undefined' || !document.body) return false;
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.left = '-9999px';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+  return ok;
+}
+
 type BriefShareState =
   | { phase: 'idle' }
   | { phase: 'creating' }
@@ -61,7 +97,7 @@ type BriefShareState =
       id: number;
       sharePath: string;
       expiresAt: string;
-      copiedLink: boolean;
+      copiedLink: CopyStatus;
       revoking: boolean;
     }
   | { phase: 'revoked' }
@@ -80,10 +116,21 @@ interface IssueShareResponse {
 
 export default function SummaryPage() {
   const [state, setState] = useState<State>(EMPTY);
-  const [copied, setCopied] = useState(false);
-  const [copiedCompact, setCopiedCompact] = useState(false);
+  const [copied, setCopied] = useState<CopyStatus>('idle');
+  const [copiedCompact, setCopiedCompact] = useState<CopyStatus>('idle');
   const [share, setShare] = useState<BriefShareState>({ phase: 'idle' });
   const printRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const compactTimerRef = useRef<number | null>(null);
+  const shareCopyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      if (compactTimerRef.current) window.clearTimeout(compactTimerRef.current);
+      if (shareCopyTimerRef.current) window.clearTimeout(shareCopyTimerRef.current);
+    };
+  }, []);
 
   /*
    * 屏幕上"就诊记录"只露最近 6 条，但**打印必须全出**。
@@ -196,13 +243,10 @@ export default function SummaryPage() {
       records: state.records,
       medications: meds,
     });
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
+    const ok = await copyToClipboard(text);
+    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    setCopied(ok ? 'ok' : 'error');
+    copyTimerRef.current = window.setTimeout(() => setCopied('idle'), ok ? 2000 : 2500);
   };
 
   /** 复制医生版 5 行速览，方便门诊快速沟通 */
@@ -213,13 +257,10 @@ export default function SummaryPage() {
       records: state.records,
       medications: meds,
     });
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedCompact(true);
-      setTimeout(() => setCopiedCompact(false), 2000);
-    } catch {
-      setCopiedCompact(false);
-    }
+    const ok = await copyToClipboard(text);
+    if (compactTimerRef.current) window.clearTimeout(compactTimerRef.current);
+    setCopiedCompact(ok ? 'ok' : 'error');
+    compactTimerRef.current = window.setTimeout(() => setCopiedCompact('idle'), ok ? 2000 : 2500);
   };
 
   /** 生成医生一次性脱敏摘要链接 */
@@ -258,7 +299,7 @@ export default function SummaryPage() {
         id: body.data.id,
         sharePath: body.data.sharePath,
         expiresAt: body.data.expiresAt,
-        copiedLink: false,
+        copiedLink: 'idle',
         revoking: false,
       });
     } catch {
@@ -270,15 +311,12 @@ export default function SummaryPage() {
     if (share.phase !== 'ready') return;
     const url =
       typeof window !== 'undefined' ? `${window.location.origin}${share.sharePath}` : share.sharePath;
-    try {
-      await navigator.clipboard.writeText(url);
-      setShare((prev) => (prev.phase === 'ready' ? { ...prev, copiedLink: true } : prev));
-      setTimeout(() => {
-        setShare((prev) => (prev.phase === 'ready' ? { ...prev, copiedLink: false } : prev));
-      }, 2000);
-    } catch {
-      /* clipboard 不可用时保留原文框供手动复制 */
-    }
+    const ok = await copyToClipboard(url);
+    if (shareCopyTimerRef.current) window.clearTimeout(shareCopyTimerRef.current);
+    setShare((prev) => (prev.phase === 'ready' ? { ...prev, copiedLink: ok ? 'ok' : 'error' } : prev));
+    shareCopyTimerRef.current = window.setTimeout(() => {
+      setShare((prev) => (prev.phase === 'ready' ? { ...prev, copiedLink: 'idle' } : prev));
+    }, ok ? 2000 : 2500);
   };
 
   const revokeBriefShare = async () => {
@@ -358,20 +396,43 @@ export default function SummaryPage() {
               <button
                 type="button"
                 onClick={copyText}
-                className="h-9 rounded-lg border border-gray-200 bg-surface px-3.5 text-sm text-gray-700 hover:border-brand-300"
+                className={
+                  'h-9 rounded-lg border px-3.5 text-sm ' +
+                  (copied === 'error'
+                    ? 'border-amber-300 bg-amber-50 text-amber-800'
+                    : 'border-gray-200 bg-surface text-gray-700 hover:border-brand-300')
+                }
               >
-                {copied ? '已复制' : '复制文字'}
+                {copied === 'ok' ? '已复制' : copied === 'error' ? '复制失败' : '复制文字'}
               </button>
               <button
                 type="button"
                 onClick={copyCompactText}
-                className="h-9 rounded-lg border border-brand-200 bg-brand-50/70 px-3.5 text-sm text-brand-700 hover:border-brand-300 hover:bg-brand-50"
+                className={
+                  'h-9 rounded-lg border px-3.5 text-sm ' +
+                  (copiedCompact === 'error'
+                    ? 'border-amber-300 bg-amber-50 text-amber-800'
+                    : 'border-brand-200 bg-brand-50/70 text-brand-700 hover:border-brand-300 hover:bg-brand-50')
+                }
               >
-                {copiedCompact ? '已复制 5 行' : '复制 5 行速览'}
+                {copiedCompact === 'ok'
+                  ? '已复制 5 行'
+                  : copiedCompact === 'error'
+                    ? '复制失败'
+                    : '复制 5 行速览'}
               </button>
             </>
           }
         />
+
+        {copied === 'error' || copiedCompact === 'error' ? (
+          <p
+            role="status"
+            className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+          >
+            复制失败，请检查浏览器剪贴板权限，或使用「打印 / 存为 PDF」。
+          </p>
+        ) : null}
 
         {/* 生成医生一次性摘要链接卡片：不进打印结果 */}
         <div className="mb-4 rounded-xl border border-gray-200 bg-surface p-4">
@@ -439,7 +500,11 @@ export default function SummaryPage() {
                         onClick={() => void copyShareUrl()}
                         className="rounded-lg bg-action px-3 py-1 text-xs font-medium text-white hover:bg-action-hover"
                       >
-                        {share.copiedLink ? '已复制链接' : '复制链接'}
+                        {share.copiedLink === 'ok'
+                          ? '已复制链接'
+                          : share.copiedLink === 'error'
+                            ? '复制失败'
+                            : '复制链接'}
                       </button>
                       <button
                         type="button"
@@ -542,8 +607,8 @@ export default function SummaryPage() {
           <Section title="近期指标" hint="按最近一次记录，括号内为测量日期">
             <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 print:grid-cols-2">
               {trends.map((t) => {
-                const last = t.points[t.points.length - 1]!;
-                const abnormal = last.level !== 'normal';
+                const last = t.points[t.points.length - 1];
+                const abnormal = last ? last.level !== 'normal' : false;
                 return (
                   <div key={t.name} className="flex items-baseline gap-1.5 text-xs">
                     <span className="text-gray-600">{t.name}</span>
@@ -555,12 +620,12 @@ export default function SummaryPage() {
                       {t.latest}
                     </span>
                     <span className="text-gray-400">{t.unit}</span>
-                    {abnormal ? (
+                    {abnormal && last ? (
                       <span className="text-amber-600">
                         （{last.level === 'high' ? '偏高' : '偏低'}）
                       </span>
                     ) : null}
-                    <span className="ml-auto text-gray-400">{last.date.slice(5)}</span>
+                    {last ? <span className="ml-auto text-gray-400">{last.date.slice(5)}</span> : null}
                   </div>
                 );
               })}

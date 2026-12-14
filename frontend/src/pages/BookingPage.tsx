@@ -139,7 +139,15 @@ export default function BookingPage() {
     updateStripEdges();
     window.addEventListener('resize', updateStripEdges);
     return () => window.removeEventListener('resize', updateStripEdges);
-  }, [updateStripEdges]);
+  }, [updateStripEdges, catalogReady]);
+  useEffect(() => {
+    const strip = dateStripRef.current;
+    if (!strip) return;
+    const activeBtn = strip.querySelector<HTMLButtonElement>(`[data-date="${date}"]`);
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }, [date, catalogReady]);
 
   /* ---------- 初始化：院区目录 ---------- */
   useEffect(() => {
@@ -490,9 +498,13 @@ export default function BookingPage() {
             onScroll={updateStripEdges}
             className={
               '-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ' +
-              (stripEdges.right
-                ? '[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]'
-                : '')
+              (stripEdges.left && stripEdges.right
+                ? '[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]'
+                : stripEdges.left
+                  ? '[mask-image:linear-gradient(to_right,transparent,black_24px)]'
+                  : stripEdges.right
+                    ? '[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]'
+                    : '')
             }
           >
             {days.map((d, i) => {
@@ -503,6 +515,7 @@ export default function BookingPage() {
                 <button
                   key={d}
                   type="button"
+                  data-date={d}
                   onClick={() => setDate(d)}
                   aria-label={`${md} ${rel}`}
                   className={
