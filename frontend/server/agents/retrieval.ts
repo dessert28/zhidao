@@ -113,7 +113,10 @@ export function expandQuery(raw: string, round: number): string {
  * 因为「偏高」这个词在血压条目里也命中，低分文档因此贡献了句子。
  * 判定句子相关性时只用**本文档自己的命中词**，跨文档不算。
  */
-function pickSentences(hit: SearchHit, maxSentences = 2): string[] {
+const PREP_QUERY_RE = /(准备|带什么|携带|注意|材料|清单)/;
+const PREP_SENTENCE_RE = /(就诊前|准备|携带|带上|记录|材料|化验单|病历|清单)/;
+
+function pickSentences(hit: SearchHit, maxSentences = 2, query = ''): string[] {
   const sentences = hit.doc.content
     .split(/[。；]/)
     .map((s) => s.trim())
@@ -122,11 +125,14 @@ function pickSentences(hit: SearchHit, maxSentences = 2): string[] {
   if (sentences.length === 0) return [];
 
   const terms = hit.matchedTerms;
+  const isPrepQuery = PREP_QUERY_RE.test(query);
   const scored = sentences.map((s) => {
     const hitCount = terms.filter((t) => s.includes(t)).length;
     // 含就诊指引的句子加分，因为用户要的是"怎么做"
     const actionBonus = /(建议|需要|应|可以|带上|记录|告知|就诊)/.test(s) ? 1 : 0;
-    return { s, score: hitCount * 2 + actionBonus, hitCount };
+    // 准备类提问额外提升含行动/准备词的句子权重，避免被高词频描述句挤掉
+    const prepBonus = isPrepQuery && PREP_SENTENCE_RE.test(s) ? 2 : 0;
+    return { s, score: hitCount * 2 + actionBonus + prepBonus, hitCount };
   });
 
   // 没有任何命中词的句子直接丢弃 —— 它和这个问题无关，
@@ -212,7 +218,7 @@ function hasPolarityFlip(sentence: string, prohibitedTargets: string[]): boolean
   return false;
 }
 
-function hasFabricatedMeasurement(sentence: string, corpus: string): boolean {
+function hasFabricatedMeasurement(sentence: string, corpus: string, userQuery?: string): boolean {
   NUMERIC_UNIT_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = NUMERIC_UNIT_RE.exec(sentence)) !== null) {
@@ -223,7 +229,12 @@ function hasFabricatedMeasurement(sentence: string, corpus: string): boolean {
       `(?<![\\d.])${escapeRegExp(numStr)}(?:[^。；，,;、\\n]{0,15})?${escapeRegExp(unit)}`,
       'i',
     );
-    if (!pairedRe.test(corpus)) return true;
+    if (pairedRe.test(corpus)) continue;
+    if (userQuery) {
+      const userNumRe = new RegExp(`(?<![\\d.])${escapeRegExp(numStr)}(?!\\d|\\.\\d)`);
+      if (userNumRe.test(userQuery)) continue;
+    }
+    return true;
   }
   return false;
 }
@@ -243,6 +254,7 @@ function stripForOverlap(text: string): string {
 export function groundingCheck(
   answer: string,
   sources: Source[],
+  userQuery?: string,
 ): { answer: string; removed: number } {
   const sentences = answer
     .split(/[。！？；\n]+/)
@@ -256,7 +268,7 @@ export function groundingCheck(
   let removed = 0;
 
   for (const s of sentences) {
-    if (hasPolarityFlip(s, prohibitedTargets) || hasFabricatedMeasurement(s, corpus)) {
+    if (hasPolarityFlip(s, prohibitedTargets) || hasFabricatedMeasurement(s, corpus, userQuery)) {
       removed++;
       continue;
     }
@@ -389,13 +401,14 @@ export function makeRetrieval(deps: RetrievalDeps = {}) {
     /* ---- 第 ④⑤ 步：生成式作答（优先）+ 逐句接地检查 + 抽取式兜底 ---- */
     const runExtractive = (): { answer: string; removed: number } => {
       const picked: Array<{ text: string; docId: string }> = [];
-      for (const h of hits.slice(0, 2)) {
-        for (const s of pickSentences(h, 2)) {
+      for (const [idx, h] of hits.slice(0, 2).entries()) {
+        const maxSentences = idx === 0 ? 3 : 2;
+        for (const s of pickSentences(h, maxSentences, input.payload.text)) {
           picked.push({ text: s, docId: h.doc.docId });
         }
       }
       const raw = composeAnswer(picked);
-      const g = groundingCheck(raw, fullSources);
+      const g = groundingCheck(raw, fullSources, input.payload.text);
       return {
         answer: g.answer ? `${g.answer}。` : raw,
         removed: g.removed,
@@ -428,7 +441,7 @@ export function makeRetrieval(deps: RetrievalDeps = {}) {
 
       const trimmed = synth?.trim();
       if (trimmed) {
-        const grounded = groundingCheck(trimmed, fullSources);
+        const grounded = groundingCheck(trimmed, fullSources, input.payload.text);
         if (grounded.answer.trim()) {
           answer = /[。！？]$/.test(grounded.answer) ? grounded.answer : `${grounded.answer}。`;
           removedCount = grounded.removed;

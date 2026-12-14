@@ -366,6 +366,7 @@ export const RERANK_SYNONYMS: ReadonlyArray<[RegExp, string]> = [
   [/大姨妈/g, '月经 痛经'],
   [/嗡嗡响|听不清/g, '耳鸣 听力下降'],
   [/小便.{0,6}(?:刺痛|烧灼)|潜血/g, '尿频 尿痛 血尿 尿常规'],
+  [/去医院前|看病前|就诊前|准备什么|要带什么|带什么材料/g, '就诊准备 材料 化验单'],
 ];
 
 export function expandQuerySynonyms(query: string): string {

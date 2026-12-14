@@ -301,4 +301,18 @@ describe('Stage-2 重排 (rerankHits)', () => {
     expect(weakHybrid[0]!.score).toBeLessThan(0.75);
     expect(isEvidenceSufficient(weakHybrid)).toBe(false);
   });
+
+  it('准备类口语提问稳定将 kb-005（就诊前需要带的材料清单）召回至 Top-5', async () => {
+    const queries = [
+      '体检发现空腹血糖 6.8，去医院前要准备什么？',
+      '明天第一次看病前要带什么材料',
+    ];
+    for (const q of queries) {
+      const hits = await hybridSearch(q, 5);
+      expect(
+        hits.some((h) => h.doc.docId === 'kb-005'),
+        `${q} -> ${hits.map((h) => h.doc.docId).join(',')}`,
+      ).toBe(true);
+    }
+  });
 });
