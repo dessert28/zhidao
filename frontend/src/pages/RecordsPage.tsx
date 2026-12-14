@@ -46,7 +46,10 @@ import { CancelBookingButton } from '../components/CancelBookingButton';
 import { ReportSection } from '../components/ReportSection';
 import { PrivacySection } from '../components/PrivacySection';
 import { detectDuplicateExams } from '../lib/exam/duplicate';
-import type { ExtractionDraft } from '../lib/exam/extract';
+import {
+  detectUploadMetaConflict,
+  type ExtractionDraft,
+} from '../lib/exam/extract';
 import { confirmUpload, prepareUpload } from '../lib/db/upload';
 import { ExtractionReview } from '../components/ExtractionReview';
 import { IMAGE_PRIVACY_NOTICE } from '../lib/db/ocr';
@@ -336,6 +339,11 @@ function UploadSection({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
+  const metaConflict = useMemo(
+    () => (draft ? detectUploadMetaConflict(draft, { hospitalCode, department }, hospitals) : null),
+    [draft, hospitalCode, department, hospitals],
+  );
+
   useEffect(() => {
     let cancelled = false;
     void loadHospitalCatalog().then((r) => {
@@ -591,7 +599,45 @@ function UploadSection({
         </div>
 
         {draft ? (
-          <div className="mt-3">
+          <div className="mt-3 space-y-2">
+            {metaConflict ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              >
+                <span className="leading-relaxed">
+                  正文写的是{' '}
+                  <strong className="font-medium">
+                    {[
+                      metaConflict.suggestedHospitalCode
+                        ? (metaConflict.suggestedHospitalName ??
+                          metaConflict.detectedHospital ??
+                          metaConflict.suggestedHospitalCode)
+                        : null,
+                      metaConflict.suggestedDepartment,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </strong>
+                  ，与当前所选不一致，是否修正？
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (metaConflict.suggestedHospitalCode) {
+                      setHospitalCode(metaConflict.suggestedHospitalCode);
+                    }
+                    if (metaConflict.suggestedDepartment) {
+                      setDepartment(metaConflict.suggestedDepartment);
+                    }
+                  }}
+                  disabled={busy}
+                  className="shrink-0 rounded-lg border border-amber-300 bg-surface px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  一键修正
+                </button>
+              </div>
+            ) : null}
             <ExtractionReview
               draft={draft}
               busy={busy}
@@ -1023,27 +1069,30 @@ function HospitalGroup({ code, list }: { code: string; list: MedicalRecord[] }) 
       </div>
 
       <ol className="divide-y divide-gray-50">
-        {shown.map((r) => (
-          <li key={r.id} className="px-4 py-3">
-            <div className="flex items-baseline gap-2">
-              <span className="text-sm text-gray-800">{r.department ?? '未记录科室'}</span>
-              <span className="ml-auto shrink-0 text-xs tabular-nums text-gray-400">
-                {shortDate(r.visitDate)}
-              </span>
-            </div>
-            {r.diagnosisBrief ? (
-              <p className="mt-1 text-xs leading-relaxed text-gray-600">{r.diagnosisBrief}</p>
-            ) : null}
-            {/* OCR 全文折起来：它是"核对用"的，不是"阅读用"的 */}
-            {r.ocrText ? (
-              <Fold label="病历原文" hint={`${r.ocrText.length} 字`} className="mt-1">
-                <p className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg bg-gray-50 px-2.5 py-2 text-xs leading-relaxed text-gray-500">
-                  {r.ocrText}
-                </p>
-              </Fold>
-            ) : null}
-          </li>
-        ))}
+        {shown.map((r) => {
+          const brief = conciseBrief(r.diagnosisBrief, r.ocrText);
+          return (
+            <li key={r.id} className="px-4 py-3">
+              <div className="flex items-baseline gap-2">
+                <span className="text-sm text-gray-800">{r.department ?? '未记录科室'}</span>
+                <span className="ml-auto shrink-0 text-xs tabular-nums text-gray-400">
+                  {shortDate(r.visitDate)}
+                </span>
+              </div>
+              {brief ? (
+                <p className="mt-1 text-xs leading-relaxed text-gray-600">{brief}</p>
+              ) : null}
+              {/* OCR 全文折起来：它是"核对用"的，不是"阅读用"的 */}
+              {r.ocrText ? (
+                <Fold label="病历原文" hint={`${r.ocrText.length} 字`} className="mt-1">
+                  <p className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg bg-gray-50 px-2.5 py-2 text-xs leading-relaxed text-gray-500">
+                    {r.ocrText}
+                  </p>
+                </Fold>
+              ) : null}
+            </li>
+          );
+        })}
       </ol>
 
       {rest > 0 ? (
@@ -1065,6 +1114,24 @@ function HospitalGroup({ code, list }: { code: string; list: MedicalRecord[] }) 
   );
 }
 
+
+function conciseBrief(brief: string | null, ocrText: string | null): string | null {
+  const rawBrief = brief?.trim();
+  if (!rawBrief) return null;
+
+  const normBrief = rawBrief.replace(/\s+/g, ' ');
+  const normOcr = (ocrText ?? '').replace(/\s+/g, ' ').trim();
+  const duplicatesOcr =
+    normOcr.length > 0 &&
+    (normBrief === normOcr || (normBrief.length > 40 && normOcr.startsWith(normBrief)));
+
+  if (!duplicatesOcr) return rawBrief;
+
+  const firstLine = rawBrief.split(/\r?\n/)[0]?.replace(/\s+/g, ' ').trim() || normBrief;
+  const firstSentence = firstLine.split(/[。！？；]/)[0]?.trim() || firstLine;
+  const summary = firstSentence.slice(0, 60).trimEnd();
+  return summary.length < normOcr.length ? `${summary}…` : summary;
+}
 
 function PrivacyNote() {
   return (
