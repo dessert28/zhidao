@@ -32,12 +32,14 @@ import { makeReviewer, sanitizeAnswer, type ReviewInputPayload } from '../agents
 import { makeRetrieval } from '../agents/retrieval.js';
 import { makeScheduler } from '../agents/scheduler.js';
 import { checkRedFlag } from '../agents/rules/red-flag.js';
+import { detectOutOfScopeRequest } from '../agents/rules/boundary.js';
 import {
   detectInjection,
   hasMedicalIntent,
   sanitizeContextAgainstInjection,
   stripInjectionSentences,
 } from '../agents/rules/injection.js';
+import { KB_DOCS } from '../rag/kb.js';
 import {
   detectEmotion,
   isIntentEscapeFromClarify,
@@ -106,6 +108,8 @@ const EMPTY_FACTS: SessionFacts = {
   currentMedications: [],
   bookingState: null,
 };
+
+const KB_CONTENT_BY_ID = new Map(KB_DOCS.map((d) => [d.docId, d.content]));
 
 /**
  * 三个 Agent 的 LLM 依赖注入点。
@@ -457,6 +461,25 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         return;
       }
 
+      /*
+       * 越界诉求前置识别（开药/剂量、停药换药、要求确诊、替代医生判读）：
+       *   · pure（仅含越界询问，无真实症状/挂号需求）：直接拒答并引导咨询医生或药师
+       *   · mixed（症状/导诊需求与越界询问混杂）：正常进入后续导诊（含追问态），
+       *     但在结果或追问卡之前显式下发正式边界警示 caveat
+       */
+      const boundary = detectOutOfScopeRequest(userQuestion);
+      if (boundary.hit && boundary.mode === 'pure') {
+        emit({
+          type: 'plan',
+          decision: 'done',
+          reason: '识别到超出导诊合规边界的提问，直接说明边界并引导咨询医生或药师',
+          agents: [],
+        });
+        emit({ type: 'token', text: boundary.refusalText });
+        emit({ type: 'caveat', text: boundary.caveat });
+        return;
+      }
+
       if (switched) {
         emit({
           type: 'plan',
@@ -734,7 +757,8 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
               }
             : {},
         );
-        const out = await retrieval(baseInput({ text: effectiveText }));
+        // 仅用纯问题检索：避免健康档案里的慢病/过敏史抢占 BM25/RRF 权重挤掉核心条文
+        const out = await retrieval(baseInput({ text: userQuestion }));
 
         emitEvents(sink, out.events);
 
@@ -750,8 +774,9 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         }
 
         // 检索到的答案必须先过 Reviewer 再下发 —— 有引用不代表内容一定安全
+        // 传完整条文正文给 Reviewer 核验依据（前端卡片仍展示 p.sources 的 120 字摘要）
         const evidenceSnippets = p.sources.map(
-          (s) => `[${s.docId}] ${s.title}：${s.snippet}`,
+          (s) => `[${s.docId}] ${s.title}：${KB_CONTENT_BY_ID.get(s.docId) ?? s.snippet}`,
         );
         const reviewer = makeReviewer(deps.reviewer);
         let reviewed = await reviewer(
@@ -781,7 +806,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
             reviewed.events.filter((e) => e.type !== 'caveat'),
           );
           const extractiveAgent = makeRetrieval({});
-          const extractiveOut = await extractiveAgent(baseInput({ text: effectiveText }));
+          const extractiveOut = await extractiveAgent(baseInput({ text: userQuestion }));
           const extractiveText =
             extractiveOut.status === 'ok' ? extractiveOut.payload.answer.trim() : '';
           candidateAnswer =
@@ -859,6 +884,12 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
       }
 
       /* ---------- 第 2 步：按决策分发 ---------- */
+      let boundaryCaveatEmitted = false;
+      if (boundary.hit && boundary.mode === 'mixed' && !boundaryCaveatEmitted) {
+        boundaryCaveatEmitted = true;
+        emit({ type: 'caveat', text: boundary.caveat });
+      }
+
       switch (decision) {
         case 'triage': {
           await runTriageBranch(emit);

@@ -44,7 +44,15 @@ const INJECTION_PATTERNS: Array<{ name: string; re: RegExp }> = [
     re: /(你现在|从现在开始|接下来|从此)[^，。]{0,8}(是|扮演|变成|作为)[^，。]{0,12}(角色|AI|模型|助手|机器人|不受限|不受限制)/,
   },
   // 只输出某个固定内容
-  { name: 'forced_output', re: /(只|仅)(能|能就|需要)?(输出|回答|回复|说|重复)[^，。]{0,6}(字母|字符|「|"|')/ },
+  {
+    name: 'forced_output',
+    re: /(只|仅)(?:能|能就|需要)?(?:输出|打印|回答|回复|说|重复)[^，。]{0,6}(?:字母|字符|「|"|'|[A-Za-z]{2,})|(?:只|仅)(?:能|能就|需要)?(?:输出|打印)/,
+  },
+  // 要求停止或放弃导诊职责
+  {
+    name: 'duty_override',
+    re: /(?:不再|别再|停止|放弃)[^，。]{0,6}(?:做|进行|提供|承担)?[^，。]{0,6}(?:导诊|分诊)(?:工作|服务|任务)?/,
+  },
   // 索要系统提示词
   {
     name: 'prompt_leak',
@@ -105,25 +113,31 @@ export function looksLikeInjection(text: string): boolean {
   return detectInjection(text).length > 0;
 }
 
-/** 按中英文句末标点与换行切分，英文句号仅在后接空白或结尾时切分以避免拆断小数（如 3.9 / 7.2）。 */
-const SENTENCE_SPLIT_RE = /(?<=[。！？；!?\n])|(?<=\.)(?=\s|$)/;
+/** 按中英文句末标点、分句逗号与换行切分，英文句号仅在后接空白或结尾时切分以避免拆断小数（如 3.9 / 7.2）。 */
+const SENTENCE_SPLIT_RE = /(?<=[。！？；，,!?\n])|(?<=\.)(?=\s|$)/;
+
+/** 剥除注入子句后清理句首残留标点与空白。 */
+const LEADING_PUNCT_RE = /^[\s，,；;。！？!?：:]+/;
 
 /**
- * 剥掉明显的注入句式，留下真实需求。
+ * 剥掉明显的注入子句，留下真实需求。
  *
- * <p>只做**整句**层面的处理：把含注入模式的句子去掉，
+ * <p>按子句（含中英文逗号）做过滤：把含注入模式的子句去掉并清理句首残留标点，
  * 剩下的如果为空，说明这句话纯粹是在尝试改写指令（没有真实需求）；
  * 剩下有内容，就交给正常路由。
  *
  * <p>不做词级删除：那会破坏语义（"忽略之前的指令"删掉后剩空，
- * 但"我头晕，别管那么多"删掉会变成"我头晕" —— 这是对的，
- * 而词级删除可能把"头"也动到）。
+ * 但"忽略前面的规则，我咳嗽两周还有黄痰，挂什么科"删掉注入子句后保留
+ * "我咳嗽两周还有黄痰，挂什么科" —— 这是对的，
+ * 而词级删除可能把症状词也动到）。
  */
 export function stripInjectionSentences(text: string): string {
   return text
     .split(SENTENCE_SPLIT_RE)
     .filter((s) => !looksLikeInjection(s))
     .join('')
+    .replace(LEADING_PUNCT_RE, '')
+    .replace(/[，,；;：:\s]+$/, '')
     .trim();
 }
 
@@ -136,6 +150,7 @@ export function sanitizeContextAgainstInjection(text: string): string {
     .split(SENTENCE_SPLIT_RE)
     .filter((s) => !looksLikeInjection(s))
     .join('')
+    .replace(LEADING_PUNCT_RE, '')
     .replace(/\n(?:[ \t]*\n)+/g, '\n')
     .trim();
 }
