@@ -17,6 +17,12 @@ public record BookingRequest(
         @NotBlank(message = "院区编码不能为空") String hospitalCode,
         @NotBlank(message = "科室不能为空") String department,
         @NotNull(message = "就诊时间不能为空") @Future(message = "就诊时间必须在将来") LocalDateTime visitTime,
-        String remark
+        String remark,
+        /** 可选：指定接诊医生 user_id；不传则按院区+科室匹配医生档案 */
+        Long doctorId
 ) {
+    /** 兼容旧调用：没有医生选择时由 Service 按院区+科室自动匹配 */
+    public BookingRequest(String hospitalCode, String department, LocalDateTime visitTime, String remark) {
+        this(hospitalCode, department, visitTime, remark, null);
+    }
 }

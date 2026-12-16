@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 管理端统计。
@@ -56,6 +57,7 @@ public class AdminStatsService {
     private final BookingOrderMapper bookingMapper;
     private final MedicalRecordMapper recordMapper;
     private final SysNoticeMapper noticeMapper;
+    private final AdminScopeService scopeService;
 
     /**
      * 全院口径的概览（兼容无参调用）。
@@ -86,19 +88,19 @@ public class AdminStatsService {
      * </ul>
      */
     public Overview overview(String hospitalCode) {
-        String code = normalizeCode(hospitalCode);
+        Set<String> codes = scopeService.current().effectiveFilter(hospitalCode);
         LocalDate today = LocalDate.now();
         LocalDateTime dayStart = today.atStartOfDay();
         LocalDateTime dayEnd = today.plusDays(1).atStartOfDay();
 
         long hospitalCount;
-        if (code == null) {
+        if (codes == null) {
             hospitalCount = count(hospitalMapper.selectCount(null));
         } else {
-            // 筛单院区时"院区数"只能是 1 或 0（编码不存在），
+            // 筛单院区/院区管理员时"院区数"只数被允许且真实存在的院区，
             // 不能返回全表数量 —— 那会让"院区数 2"和单院区标题同时出现
             hospitalCount = count(hospitalMapper.selectCount(new LambdaQueryWrapper<Hospital>()
-                    .eq(Hospital::getHospitalCode, code))) > 0 ? 1L : 0L;
+                    .in(Hospital::getHospitalCode, codes)));
         }
 
         return new Overview(
@@ -111,14 +113,14 @@ public class AdminStatsService {
                         .eq(SysUser::getRole, "ADMIN"))),
                 hospitalCount,
                 count(placeMapper.selectCount(new LambdaQueryWrapper<HospitalPlace>()
-                        .eq(code != null, HospitalPlace::getHospitalCode, code))),
+                        .in(codes != null, HospitalPlace::getHospitalCode, codes))),
                 count(bookingMapper.selectCount(new LambdaQueryWrapper<BookingOrder>()
-                        .eq(code != null, BookingOrder::getHospitalCode, code))),
+                        .in(codes != null, BookingOrder::getHospitalCode, codes))),
                 count(recordMapper.selectCount(new LambdaQueryWrapper<MedicalRecord>()
-                        .eq(code != null, MedicalRecord::getHospitalCode, code))),
+                        .in(codes != null, MedicalRecord::getHospitalCode, codes))),
                 count(noticeMapper.selectCount(null)),
                 count(bookingMapper.selectCount(new LambdaQueryWrapper<BookingOrder>()
-                        .eq(code != null, BookingOrder::getHospitalCode, code)
+                        .in(codes != null, BookingOrder::getHospitalCode, codes)
                         .ge(BookingOrder::getVisitTime, dayStart)
                         .lt(BookingOrder::getVisitTime, dayEnd))));
     }
@@ -147,7 +149,7 @@ public class AdminStatsService {
         int n = Math.min(MAX_TREND_DAYS, Math.max(1, days));
         LocalDate today = LocalDate.now();
         LocalDate start = today.minusDays(n - 1L);
-        String code = normalizeCode(hospitalCode);
+        Set<String> codes = scopeService.current().effectiveFilter(hospitalCode);
 
         /*
          * 按天聚合用 CAST(... AS DATE)：MySQL 与 H2（MODE=MySQL）都支持，
@@ -155,7 +157,7 @@ public class AdminStatsService {
          */
         QueryWrapper<BookingOrder> qw = new QueryWrapper<BookingOrder>()
                 .select("CAST(visit_time AS DATE) AS visit_day", "COUNT(*) AS cnt")
-                .eq(code != null, "hospital_code", code)
+                .in(codes != null, "hospital_code", codes)
                 .ge("visit_time", start.atStartOfDay())
                 .lt("visit_time", today.plusDays(1).atStartOfDay())
                 .groupBy("CAST(visit_time AS DATE)");
@@ -189,17 +191,17 @@ public class AdminStatsService {
     }
 
     public List<NameValue> departments(String hospitalCode) {
-        String code = normalizeCode(hospitalCode);
+        Set<String> codes = scopeService.current().effectiveFilter(hospitalCode);
         Map<String, Long> merged = new LinkedHashMap<>();
         collectDepartmentCounts(bookingMapper.selectMaps(new QueryWrapper<BookingOrder>()
                 .select("department AS dept_name", "COUNT(*) AS cnt")
-                .eq(code != null, "hospital_code", code)
+                .in(codes != null, "hospital_code", codes)
                 .isNotNull("department")
                 .ne("department", "")
                 .groupBy("department")), merged);
         collectDepartmentCounts(recordMapper.selectMaps(new QueryWrapper<MedicalRecord>()
                 .select("department AS dept_name", "COUNT(*) AS cnt")
-                .eq(code != null, "hospital_code", code)
+                .in(codes != null, "hospital_code", codes)
                 .isNotNull("department")
                 .ne("department", "")
                 .groupBy("department")), merged);
@@ -238,22 +240,6 @@ public class AdminStatsService {
     }
 
     /* ============================ 内部 ============================ */
-
-    /**
-     * 把院区参数归一成"真正的 null"。
-     *
-     * <p>前端下拉的"全部院区"会传空串（{@code ?hospitalCode=}），
-     * 如果直接拿去 {@code eq}，就会变成"查 hospital_code = ''"，
-     * 结果是全 0 而不是全院 —— 这种错看起来像"院里没数据"，
-     * 排查时会先怀疑数据库，实际是参数没清洗。
-     */
-    private String normalizeCode(String hospitalCode) {
-        if (hospitalCode == null) {
-            return null;
-        }
-        String trimmed = hospitalCode.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
 
     private void collectDepartmentCounts(List<Map<String, Object>> rows, Map<String, Long> target) {
         for (Map<String, Object> row : rows) {

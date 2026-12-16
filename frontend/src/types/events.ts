@@ -6,6 +6,7 @@
  * ------------------------------------------------------------------ */
 
 import type {
+  BookingAlternative,
   BookingPreview,
   Department,
   RedFlag,
@@ -60,6 +61,13 @@ export interface DepartmentCardEvent {
 export interface BookingPreviewCardEvent {
   type: 'booking_preview_card';
   preorder: BookingPreview;
+}
+
+/** AI 候补/改约推荐：原日期无号或该院区无此科时给出备选方案（不自动下单） */
+export interface BookingAlternativesEvent {
+  type: 'booking_alternatives';
+  reason: string;
+  options: BookingAlternative[];
 }
 
 export interface TimelineCardEvent {
@@ -138,6 +146,7 @@ export type AgentEvent =
   | ClarifyEvent
   | DepartmentCardEvent
   | BookingPreviewCardEvent
+  | BookingAlternativesEvent
   | TimelineCardEvent
   | ReviewTraceEvent
   | RetryEvent

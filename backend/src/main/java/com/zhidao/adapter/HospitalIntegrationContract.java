@@ -41,8 +41,8 @@ public final class HospitalIntegrationContract {
     public static Map<String, Object> describe() {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("version", VERSION);
-        root.put("summary", "智诊通院区接入契约：院方提供 4 个 HTTP JSON 端点，"
-                + "我们据此完成号源查询、下单、取消与科室目录。");
+        root.put("summary", "智诊通院区接入契约：院方提供 5 个 HTTP JSON 端点，"
+                + "我们据此完成号源查询、下单、取消、科室目录与可选实时队列查询。");
         root.put("auth", auth());
         root.put("endpoints", endpoints());
         root.put("errors", errors());
@@ -80,7 +80,50 @@ public final class HospitalIntegrationContract {
         list.add(slotsEndpoint());
         list.add(bookEndpoint());
         list.add(cancelEndpoint());
+        list.add(queueEndpoint());
         return list;
+    }
+
+    /**
+     * 5) 实时队列/叫号查询（可选）。不实现时我们自动回退本地估算。
+     */
+    private static Map<String, Object> queueEndpoint() {
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("id", "queue");
+        e.put("name", "实时队列/叫号查询（可选）");
+        e.put("method", "GET");
+        e.put("path", "/queue");
+        e.put("purpose", "按院方单号查当前排队号、当前叫号、前方人数与预计等待；不实现则自动回退本地估算。");
+        e.put("requestParams", List.of(
+                param("orderNo", "string", true, "院方下单返回的订单号")
+        ));
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("code", "int");
+        resp.put("message", "string");
+        resp.put("data", List.of(
+                item("orderNo", "string", true, "院方订单号"),
+                item("queueNo", "string", false, "患者排队号，如 A032"),
+                item("pickupCode", "string", false, "取号码；没有则可用 queueNo"),
+                item("state", "string", true, "WAITING / CALLED / IN_CONSULT / DONE / MISSED / CANCELLED"),
+                item("currentCalledNo", "string", false, "当前叫到的号"),
+                item("aheadCount", "int", false, "前面还有几位"),
+                item("estimatedWaitMinutes", "int", false, "预计等待分钟数"),
+                item("room", "string", false, "诊室/楼层"),
+                item("updatedAt", "string", true, "快照生成时间 YYYY-MM-DDTHH:mm:ss")
+        ));
+        e.put("response", resp);
+        e.put("example", example(Map.of("code", 0, "message", "ok", "data", Map.of(
+                "orderNo", "H2-20261117-1024", "queueNo", "A032", "pickupCode", "A032",
+                "state", "WAITING", "currentCalledNo", "A028", "aheadCount", 4,
+                "estimatedWaitMinutes", 20, "room", "门诊3楼 3诊室",
+                "updatedAt", "2026-11-17T08:42:10"
+        ))));
+        Map<String, Object> rules = new LinkedHashMap<>();
+        rules.put("optional", "不提供该端点时返回 404/超时，我们会回退本地估算，不影响挂号与叫号页面。");
+        rules.put("stale", "updatedAt 超过 5 分钟，我们会标记数据可能已过期并继续尝试刷新。");
+        rules.put("unknownOrder", "单号不存在返回业务错误码（如 40404），不要返回空 200。");
+        e.put("rules", rules);
+        return e;
     }
 
     /**

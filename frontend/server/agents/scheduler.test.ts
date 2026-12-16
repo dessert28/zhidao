@@ -301,6 +301,35 @@ describe('Agent：失败要给不同的话术', () => {
     expect(caveat && 'text' in caveat ? caveat.text : '').toContain('暂时没有');
   });
 
+  it('指定院区没有该科室时给出同科室其他院区的备选方案', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes('/hospitals/catalog')) {
+          return jsonResponse([
+            { code: 'Z2-JFL', name: '解放路院区（演示）', departments: ['皮肤科', '内分泌科'] },
+            { code: 'Z2-BJ', name: '滨江院区（演示）', departments: ['骨科'] },
+          ]);
+        }
+        if (url.includes('hospitalCode=Z2-JFL') && url.includes('department=')) {
+          return jsonResponse([
+            { visitTime: '2026-12-20T08:30:00', doctorName: '皮肤科 · 演示医生A', remaining: 2 },
+          ]);
+        }
+        return jsonResponse([]);
+      }),
+    );
+    const { makeScheduler } = await import('./scheduler');
+    const out = await makeScheduler()(mkInput('去滨江院区挂皮肤科'));
+    expect(out.payload.preview).toBeNull();
+    const alt = out.events.find((e) => e.type === 'booking_alternatives');
+    expect(alt).toBeTruthy();
+    if (alt && alt.type === 'booking_alternatives') {
+      expect(alt.options.some((o) => o.hospitalCode === 'Z2-JFL' && o.department === '皮肤科')).toBe(true);
+    }
+  });
+
   it('Agent 内部异常不抛出（safeRun 兜底）', async () => {
     vi.stubGlobal(
       'fetch',

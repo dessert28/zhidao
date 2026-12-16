@@ -63,16 +63,19 @@ public class DoctorBriefService {
     private final ChatMessageMapper chatMapper;
     private final AccessAuditMapper auditMapper;
     private final PatientService patientService;
+    private final FamilyMemberService memberService;
 
     /* ============================ 患者侧：签发 / 列表 / 撤销 ============================ */
 
     public IssuedShare issueShare(long userId, Long bookingId, String issuedIp) {
+        Long memberId = memberService.resolveCurrent(userId);
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expiresAt = now.plusHours(DEFAULT_TTL_HOURS);
 
         if (bookingId != null) {
             BookingOrder booking = bookingMapper.selectById(bookingId);
-            if (booking == null || !booking.getUserId().equals(userId)) {
+            if (booking == null || !booking.getUserId().equals(userId)
+                    || !java.util.Objects.equals(booking.getMemberId(), memberId)) {
                 throw new BizException(40400, "预约单不存在");
             }
             if (booking.getVisitTime() != null) {
@@ -91,6 +94,7 @@ public class DoctorBriefService {
         BriefShare share = new BriefShare();
         share.setTokenHash(tokenHash);
         share.setUserId(userId);
+        share.setMemberId(memberId);
         share.setBookingId(bookingId);
         share.setExpiresAt(expiresAt);
         share.setIssuedIp(issuedIp);
@@ -104,9 +108,12 @@ public class DoctorBriefService {
     }
 
     public List<ShareItem> listShares(long userId) {
+        Long memberId = memberService.resolveCurrent(userId);
         LocalDateTime now = LocalDateTime.now();
         return briefShareMapper.selectList(new LambdaQueryWrapper<BriefShare>()
                         .eq(BriefShare::getUserId, userId)
+                        .isNull(memberId == null, BriefShare::getMemberId)
+                        .eq(memberId != null, BriefShare::getMemberId, memberId)
                         .orderByDesc(BriefShare::getCreatedAt)
                         .orderByDesc(BriefShare::getId))
                 .stream()
@@ -181,11 +188,14 @@ public class DoctorBriefService {
 
         List<MedicalRecord> records = recordMapper.selectList(new LambdaQueryWrapper<MedicalRecord>()
                 .eq(MedicalRecord::getUserId, share.getUserId())
+                .isNull(share.getMemberId() == null, MedicalRecord::getMemberId)
+                .eq(share.getMemberId() != null, MedicalRecord::getMemberId, share.getMemberId())
                 .orderByDesc(MedicalRecord::getVisitDate)
                 .orderByDesc(MedicalRecord::getId)
                 .last("LIMIT " + RECENT_RECORD_LIMIT));
 
-        DoctorBriefView brief = buildDeidentifiedBrief(share.getUserId(), records, now);
+        DoctorBriefView brief = buildDeidentifiedBrief(share.getUserId(), records, now,
+                share.getMemberId());
         List<Long> recordIds = records.stream().map(MedicalRecord::getId).toList();
         writeAudit(share.getUserId(), AccessAudit.ACTION_BRIEF_VIEW_OK, recordIds, clientIp);
 
@@ -194,8 +204,9 @@ public class DoctorBriefService {
 
     /* ============================ 内部构造与审计 ============================ */
 
-    private DoctorBriefView buildDeidentifiedBrief(long userId, List<MedicalRecord> records, LocalDateTime now) {
-        PatientProfile profile = patientService.getProfile(userId);
+    private DoctorBriefView buildDeidentifiedBrief(long userId, List<MedicalRecord> records,
+                                                   LocalDateTime now, Long memberId) {
+        PatientProfile profile = patientService.getProfile(userId, memberId);
         List<String> allergies = nonNullList(patientService.parseJsonList(profile.getAllergyJson()));
         List<String> medications = nonNullList(patientService.parseJsonList(profile.getMedicationJson()));
         List<String> chronics = nonNullList(patientService.parseJsonList(profile.getChronicJson()));

@@ -2,8 +2,10 @@ package com.zhidao.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhidao.entity.BookingOrder;
+import com.zhidao.entity.MedicationPlan;
 import com.zhidao.entity.ReminderTask;
 import com.zhidao.mapper.BookingOrderMapper;
+import com.zhidao.mapper.MedicationPlanMapper;
 import com.zhidao.mapper.ReminderTaskMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +50,9 @@ class ReminderEngineTest {
 
     @Autowired
     private BookingOrderMapper bookingMapper;
+
+    @Autowired
+    private MedicationPlanMapper medicationPlanMapper;
 
     /**
      * 复查提醒的基准是「该科室最近一次病历」，所以要直接查病历表 ——
@@ -94,6 +99,30 @@ class ReminderEngineTest {
 
     private boolean hasTitleContaining(String fragment) {
         return all().stream().anyMatch(t -> t.getTitle() != null && t.getTitle().contains(fragment));
+    }
+
+    @Test
+    @DisplayName("用药计划到点生成服药提醒，重复扫描不重复生成")
+    void medicationPlanRemindsOnce() {
+        MedicationPlan plan = new MedicationPlan();
+        plan.setUserId(1L);
+        plan.setDrugName("二甲双胍");
+        plan.setDose("0.5g");
+        plan.setTimes("08:15");
+        plan.setEnabled(true);
+        medicationPlanMapper.insert(plan);
+        try {
+            LocalDateTime now = TODAY.atTime(8, 0);
+            engine.scanOnce(now);
+            assertThat(hasTitleContaining("该服药了：二甲双胍"))
+                    .as("用药计划到点应生成服药提醒").isTrue();
+
+            int before = all().size();
+            engine.scanOnce(now);
+            assertThat(all().size()).as("同一顿药重复扫描不应重复生成").isEqualTo(before);
+        } finally {
+            medicationPlanMapper.deleteById(plan.getId());
+        }
     }
 
     /* ============================ 规则一：禁食 ============================ */

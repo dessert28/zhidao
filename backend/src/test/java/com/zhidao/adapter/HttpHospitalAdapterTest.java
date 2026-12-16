@@ -129,6 +129,26 @@ class HttpHospitalAdapterTest {
     }
 
     @Test
+    @DisplayName("queue 拉取仿真院方实时队列快照")
+    void queueQueryWorksOverHttp() {
+        LocalDate date = LocalDate.now().plusDays(4);
+        LocalDateTime visitTime = adapter.querySlots(DEPT, date).get(0).visitTime();
+        HospitalAdapter.BookingResult booked = adapter.book(DEPT, visitTime, "queue-req-001");
+        assertThat(booked.ok()).isTrue();
+
+        assertThat(adapter.queryQueue(booked.externalNo()))
+                .as("院方支持 /queue 时应返回队列快照")
+                .isPresent()
+                .get()
+                .satisfies(q -> {
+                    assertThat(q.queueNo()).startsWith("A");
+                    assertThat(q.state()).isEqualTo("WAITING");
+                    assertThat(q.room()).contains("诊区");
+                });
+        assertThat(adapter.queryQueue("SIM-NOT-EXIST")).isEmpty();
+    }
+
+    @Test
     @DisplayName("cancel() 重复取消同一单幂等成功，且释放号源仅一次")
     void cancelIsIdempotentOverHttp() {
         LocalDate date = LocalDate.now().plusDays(3);

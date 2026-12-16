@@ -42,6 +42,9 @@ public class SysNotice {
     /** PUBLISHED / DRAFT。草稿只对管理端可见 */
     private String status;
 
+    /** NULL=全院公告；非空=仅该院区患者可见 */
+    private String hospitalCode;
+
     /**
      * 发布时间。
      *

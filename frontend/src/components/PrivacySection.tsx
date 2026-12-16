@@ -39,6 +39,8 @@ const ACTION_LABEL: Record<string, { text: string; tone: 'view' | 'warn' | 'ok' 
   DENIED: { text: '尝试调阅但被拒绝', tone: 'warn' },
   DOCTOR_VIEW: { text: '接诊医生查阅了你的健康档案', tone: 'view' },
   DOCTOR_DENIED: { text: '非接诊医生尝试查阅被拦截', tone: 'warn' },
+  DOCTOR_COMPLETE: { text: '接诊医生完成了本次就诊', tone: 'ok' },
+  DOCTOR_NOTE: { text: '接诊医生写入了接诊记录', tone: 'ok' },
   BRIEF_VIEW_OK: { text: '医生通过一次性摘要链接查看', tone: 'ok' },
   BRIEF_VIEW_REPLAY: { text: '一次性摘要链接被重复访问（已拦截）', tone: 'warn' },
   BRIEF_VIEW_EXPIRED: { text: '已过期或已撤销的摘要链接被访问', tone: 'warn' },

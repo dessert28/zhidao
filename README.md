@@ -4,7 +4,7 @@
 >
 > 2026 全国高校 AI Web 开发挑战赛（传智杯）· AI WEB 网页开发 赛道 · 团队赛
 
-[![tests](https://img.shields.io/badge/frontend%20tests-974%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-130%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors%20%7C%200%20warnings-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
+[![tests](https://img.shields.io/badge/frontend%20tests-1016%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-141%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors%20%7C%200%20warnings-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
 
 ---
 
@@ -320,13 +320,29 @@ cd frontend && pnpm verify:all      # lint → tsc → 单测 → 生产构建
 | 端侧 AI 的用途 | ✅ **已落地两项（脱敏 + 离线兜底）** | ① 浏览器端 ONNX NER 脱敏已实测跑通；③ Service Worker（`public/sw.js` 双缓存 + `OfflineBanner` + 问诊离线优雅降级）已上线，断网仍可完成脱敏与查看已缓存病历。② 端侧症状槽位分类因现有开源中文医疗轻量模型精度不足，仍走云端（答辩如实说明两项已落地、一项留云端） |
 | 三方隐私与医生端收敛 | ✅ **已实现（2026-12）** | 医生工作台按 30 天接诊窗口收敛名下患者列表、越权查详情返回 HTTP 403 并写入 `DOCTOR_DENIED` 审计、合法查阅写 `DOCTOR_VIEW` 审计；`PrivacySection.tsx` 完整展示 10 类中文审计动作与来源标签（`BRIEF`/`WORKBENCH`/`ADMIN`）；一次性脱敏预问诊摘要（32B 随机令牌 SHA-256 存库、410 防重放审计）支持 `SummaryPage.tsx` 零依赖离线内联 SVG 二维码（`src/lib/qr.ts` v1-10 ECC-L）出示 |
 | 适老模式（字号一键切） | ✅ **已实现** | 顶栏「标准 / 大 / 特大」三档，`useTextScale` 统一换算字号，5 条测试覆盖 |
-| 出错态 / 并发态 UI | ⚠️ 大部分已实现 | 后端提供 409 冲突与 410 重放审计，前端预约卡与摘要页有对应提示；问诊页已上线**断网重连一键补发队列**（`useEventStream.ts` + `ChatPage.tsx`）；**按钮防重与乐观锁版本不一致提示**仍待补充 |
+| 出错态 / 并发态 UI | ✅ 已实现 | 后端提供 409 冲突与 410 重放审计；预约单加 `@Version` 乐观锁，并发更新影响 0 行返回 40905 + 可读提示（如重复退号）；前端确认挂号/退号/签到/上传均有 submitting 防重；问诊页已上线**断网重连一键补发队列**（`useEventStream.ts` + `ChatPage.tsx`） |
 | 视频模态 | ⏳ 待开发 | 导诊场景边际价值低于图像+语音，成本显著更高，排在后续版本 |
 | 多实例部署 | ⚠️ 单实例 | 对话历史已落库（`chat_message`）；号源锁是进程内锁、限流是单实例内存，多实例需换 Redis / 分布式锁，并处理提醒引擎 `@Scheduled` 的重复扫描 |
 | 管理端/权限矩阵 | ✅ **已实现并持续完善** | 三种角色（PATIENT / DOCTOR / ADMIN）+ 管理端 5 页（概览 / 用户 / 院区科室 / 公告 / 知识库）；`AdminKnowledgePage.tsx` 已接入只读 `/api/kb` 45 条知识库浏览与检索面板（同时保留诚实的 501 上传契约）；权限由 `SecurityConfig` 兜底 |
-| 管理端统计口径 | ⚠️ **院区筛选是展示口径，不是数据权限** | `/api/admin/stats/*` 支持 `hospitalCode`：预约/病历/院内地点按院区收敛，**用户与公告始终全院**（`sys_user`、`sys_notice` 无院区字段）。院区级数据权限（管理员归属某院区）未做，需要 `sys_admin_hospital` 关联表 + 数据层拦截 |
-| MySQL profile 覆盖不全 | ⚠️ 仅基础表 | `schema-mysql.sql` 只建 7 张基础表；对话历史、到院进度、院方凭据、调阅审计共 7 张表**没有 MySQL 版本**。省赛/国赛默认 H2 不受影响，上线前需补 DDL（见 `docs/14` §4.3） |
-| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1109 个用例**（**1104 通过 / 5 跳过**：前端 64 文件 974 通过 + 5 跳过、后端 13 类 130 通过）；`typecheck` 0 errors、`lint` **0 errors, 0 warnings**；覆盖 7 类红线与子句阴性防误触（34 条）、中英文提示词与档案/记忆间接注入（18 条）、话题切换与追问逃逸（15 条）、四维自审与同族交叉过敏/倒装剂量拦截、低分闭环重试、LLM 降级、多轮滑窗与 `memory.summary`、MCP 握手、SW 离线注册与断网补发队列、适配器幂等/故障注入、医生端隐私收敛与 `DOCTOR_DENIED` 审计、提醒引擎幂等、接口状态码。另有 E2E 三套脚本实测全绿（`e2e:prod` 13/13、`e2e:multiturn` 19/19、`e2e:regressions` 9/9） |
+| 管理端院区级数据权限 | ✅ 已实现 | 新增 `sys_admin_hospital` 绑定表：无绑定 = 平台管理员看全部；有绑定 = 院区管理员，统计/院区列表/地点维护/医生档案/本院区公告只能访问绑定院区，越权请求 403。用户管理、知识库与新建/删除院区仅平台管理员可用；前端菜单与按钮按 `/api/admin/scope` 收敛，但边界以后端为准 |
+| 医生端闭环 | ✅ 已实现（2026-12-15） | 预约按「院区+科室」自动归属 `doctor_id`（也可指定医生）；医生工作台新增今日门诊队列、完成就诊、写接诊记录（写入患者 `medical_record` 并记 `DOCTOR_COMPLETE`/`DOCTOR_NOTE` 审计）；管理端新增医生档案 CRUD（DOCTOR 账号绑定院区/科室/职称）；院区公告支持 `hospital_code` 按院区分发 |
+| 院区级公告 | ✅ 已实现 | `sys_notice.hospital_code`：平台管理员可发全院/院区公告，院区管理员只能管理本院区公告；患者端只看到全院公告 + 自己有就诊/预约关系的院区公告 |
+| HIS 接入运维 | ✅ 已实现（2026-12-15） | `/api/admin/his/*`：凭据列表/创建/启停/轮换/删除（密钥只返回一次）、推送批次、调阅审计；院区管理员仅见绑定院区；前端新增 `/admin/his` 运维页 |
+| 挂号选医生与改约 | ✅ 已实现（2026-12-15） | 挂号页可选医生（`GET /api/bookings/doctors`，未选时按院区+科室自动匹配）；患者预约支持原子改约（先占新号→取消旧号→更新本地单，失败反向补偿），前端「我的预约」新增改约控件 |
+| 患者本地备份 | ✅ 已实现（2026-12-15） | 设置页新增本地病历导出/导入（JSON 文件，含原文；按 id 去重；不上传服务器） |
+| 用药提醒计划 | ✅ 已实现（2026-12-15） | 新增 `medication_plan` 表与 `/api/patient/medications` CRUD；健康管家「用药」区可维护药名/剂量/每日时间/起止日期；`ReminderEngine` 新增用药规则，按时间表生成应用内服药提醒并幂等去重 |
+| 医生报告详情 | ✅ 已实现（2026-12-15） | 新增 `GET /api/doctor/patients/{userId}/records/{recordId}`：30 天接诊窗口内查看脱敏报告正文并写 `DOCTOR_VIEW` 审计；医生工作台病历列表可展开详情 |
+| 医患随访与消息 | ✅ 已实现（2026-12-15） | 新增 `follow_up_plan` / `care_message` 表；医生在 30 天接诊窗口内给患者创建随访计划、发送消息；患者端 `/care` 查看随访、标记完成、查看并回复消息；新增医生工作台「随访与消息」面板 |
+| 医生排班与号源容量 | ✅ 已实现（2026-12-15） | 新增 `doctor_schedule` 表与 `/api/admin/schedules` CRUD；配置排班的「院区+科室+日期」覆盖适配器默认号表，按 30 分钟生成时段、容量叠加、停用即停诊；管理端 `/admin/schedules` 页面维护 |
+| 家庭成员/代管档案 | ✅ 已实现（2026-12-15） | 新增 `family_member` 表与 `/api/patient/members` CRUD；请求头 `X-Member-Id` 选择当前成员；本人（member_id=NULL）与成员档案、病历、预约、提醒、用药计划、摘要分享按成员归属；顶栏成员切换器 + `/family` 管理页 |
+| HIS 队列同步（第一阶段） | ✅ 已实现（2026-12-16） | 新增 `booking_queue_state` 表；`HospitalAdapter.queryQueue()` 可选 Pull：Mock/Http/仿真院方支持 `GET /queue`；`QueueEstimateService` 院方快照优先（5 分钟过期标记 stale）、拉取失败自动回落本地估算；前端排队卡显示院方实时/本地估算、排队号、当前叫号、诊室与更新时间，院方模式 15 秒轮询 |
+| HIS 队列同步（第二阶段） | ✅ 已实现（2026-12-16） | 新增 `POST /api/his/queue-snapshot` 与 `POST /api/his/queue-call`（appKey + HMAC 验签、按凭据院区隔离、`his_push_batch` 的 `QUEUE_SNAPSHOT/QUEUE_CALL` 幂等）；院方推送直接更新 `booking_queue_state`；接入契约补充可选 `GET /queue`；测试覆盖快照/叫号推送与重放幂等 |
+| 患者自测指标 | ✅ 已实现（2026-12-16） | 新增 `self_metric` 表与 `/api/patient/metrics`：血压/空腹血糖/体重/体温录入、删除、按家庭成员归属；健康管家新增「自测记录」，血压/血糖并入指标趋势；非法血压（收缩压≤舒张压）拒绝 |
+| 用药/过敏核对卡 | ✅ 已实现（2026-12-16） | 新增 BFF `POST /api/health/medication-check` + `server/agents/rules/medication.ts`：文字比对过敏原/同族交叉过敏/同名在用药，返回提示与 RAG 科普依据；健康管家「用药」区可输入候选药名核对；只提示咨询医生/药师，不判断相互作用/剂量/停药 |
+| AI 候补/改约备选方案 | ✅ 已实现（2026-12-16） | Scheduler 在医院无此科/两周无号时调用工具层收集同科室其他院区与替代科室的可约时段，下发新的 `booking_alternatives` 生成式卡片（最多 4 条，附原因与“去挂号页确认”链接，不自动占号）；新增测试覆盖滨江无皮肤科时推荐解放路备选 |
+| 随访反馈与医生摘要 | ✅ 已实现（2026-12-16） | 新增 `follow_up_feedback` 表；患者可对随访计划回填症状变化/用药情况/是否复查/备注，提交时自动快照当前成员最近自测指标；后端提供患者提交与医生查看接口；BFF `POST /api/care/followup-summary` 有 LLM 时生成摘要并经 Reviewer 安全规则，无 Key/失败/被拦截时回退规则拼接；医生工作台展示摘要与最近反馈 |
+| MySQL profile | ✅ 建库脚本已补全 | `schema-mysql.sql` 覆盖全部业务表（含对话历史、到院进度、院方凭据、HIS 推送幂等、绑定/调阅审计、医生档案、摘要分享、管理员院区范围）；`data.sql` 的 `MERGE ... KEY` 已换成 H2/MySQL 通用的 `INSERT IGNORE`，种子可在 MySQL 8 执行。默认演示仍走 H2 内存库 |
+| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1162 个用例**（**1157 通过 / 5 跳过**：前端 67 文件 1016 通过 + 5 跳过、后端 16 类 141 通过）；`typecheck` 0 errors、`lint` **0 errors, 0 warnings**；覆盖 7 类红线与子句阴性防误触（34 条）、中英文提示词与档案/记忆间接注入（18 条）、话题切换与追问逃逸（15 条）、四维自审与同族交叉过敏/倒装剂量拦截、低分闭环重试、LLM 降级、多轮滑窗与 `memory.summary`、MCP 握手、SW 离线注册与断网补发队列、适配器幂等/故障注入、医生端隐私收敛与 `DOCTOR_DENIED` 审计、院区管理员越权 403 与预约乐观锁、提醒引擎幂等、接口状态码。另有 E2E 三套脚本实测全绿（`e2e:prod` 13/13、`e2e:multiturn` 19/19、`e2e:regressions` 9/9） |
 
 > **逐项能力核对**（什么能用、什么不能用、按代码而非文档）见 [`HANDOFF.md` §二·五](HANDOFF.md)。
 
@@ -482,7 +498,7 @@ zhidao/
 - **前端**：React 18、Vite 6、TypeScript 5.7、React Router 6、Tailwind 3、Zustand 5、TanStack Query 5、Vercel AI SDK 4、Hono 4、idb 8、pdfjs-dist 6、zod 3
 - **端侧 AI**：`@huggingface/transformers` 4（ONNX NER 脱敏模型，权重按需下载且不入库）
 - **后端**：Spring Boot 3.2.5（web / security / validation / actuator）、MyBatis-Plus 3.5.6、JJWT 0.12.5、H2（默认）/ MySQL 8
-- **测试**：Vitest 2 + Testing Library + jsdom（前端 64 文件 974 通过 + 5 跳过）、JUnit 5（后端 13 类 130 通过）
+- **测试**：Vitest 2 + Testing Library + jsdom（前端 67 文件 1016 通过 + 5 跳过）、JUnit 5（后端 16 类 141 通过）
 
 > **中文 Windows 注意**：`pom.xml` 已固化 UTF-8，四项设置缺一处就会有中文乱码且不报错，详见 `HANDOFF.md` §五。
 >

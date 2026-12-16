@@ -4,6 +4,7 @@ import com.zhidao.common.ApiResult;
 import com.zhidao.common.PageResult;
 import com.zhidao.service.DoctorPatientService;
 import com.zhidao.vo.DoctorPatientView;
+import com.zhidao.vo.DoctorRecordView;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,6 +42,14 @@ public class DoctorWorkbenchController {
     @GetMapping("/{userId}")
     public ApiResult<DoctorPatientView> detail(@PathVariable long userId, HttpServletRequest request) {
         return ApiResult.ok(doctorPatientService.detail(userId, clientIp(request)));
+    }
+
+    /** 单份报告详情（脱敏正文），受 30 天接诊窗口约束并写审计。 */
+    @GetMapping("/{userId}/records/{recordId}")
+    public ApiResult<DoctorRecordView> recordDetail(@PathVariable long userId,
+                                                    @PathVariable long recordId,
+                                                    HttpServletRequest request) {
+        return ApiResult.ok(doctorPatientService.recordDetail(userId, recordId, clientIp(request)));
     }
 
     private static String clientIp(HttpServletRequest req) {

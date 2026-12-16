@@ -22,6 +22,7 @@ import { ocrRoutes } from './routes/ocr.js';
 import { llmConfigRoutes } from './routes/llm-config.js';
 import { reportRoutes } from './routes/report.js';
 import { kbRoutes } from './routes/kb.js';
+import { careRoutes } from './routes/care.js';
 
 loadEnv();
 
@@ -95,6 +96,7 @@ export function createApp(opts: AppOptions = {}) {
    * 供管理端知识库页浏览与按科室/关键词检索。
    */
   app.route('/api/kb', kbRoutes);
+  app.route('/api/care', careRoutes);
   /*
    * 模型文件代理。路径刻意与 HuggingFace 保持一致
    * （/{repo}/resolve/main/{file}），这样 transformers.js 只要把

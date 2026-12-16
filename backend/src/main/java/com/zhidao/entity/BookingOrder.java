@@ -31,8 +31,15 @@ public class BookingOrder {
 
     private Long userId;
 
+    /** NULL=本人；非空=家庭成员 id */
+    private Long memberId;
+
     /** 接诊医生用户 ID（关联 sys_user.id），用于医生工作台 30 天接诊窗口权限判定 */
     private Long doctorId;
+
+    /** 乐观锁版本；updateById 自动带 WHERE version=? 并 +1 */
+    @Version
+    private Integer version;
 
     private String hospitalCode;
 

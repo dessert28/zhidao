@@ -30,6 +30,7 @@ import {
   deleteAdminHospital,
   deletePlace,
   failureMessage,
+  getAdminScope,
   listAdminHospitals,
   listPlaces,
   saveAdminHospital,
@@ -104,8 +105,21 @@ export default function AdminHospitalsPage() {
   const [hospitalLoading, setHospitalLoading] = useState(true);
   const [hospitalError, setHospitalError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  /** 院区管理员不能新建/删除院区，只能维护自己院区的地点与信息 */
+  const [platform, setPlatform] = useState(true);
 
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const r = await getAdminScope();
+      if (alive && r.ok) setPlatform(r.data.platform);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const [places, setPlaces] = useState<AdminPlace[]>([]);
   const [placeLoading, setPlaceLoading] = useState(false);
@@ -301,7 +315,7 @@ export default function AdminHospitalsPage() {
     <AdminShell
       title="院区与科室"
       subtitle="左边选院区，右边维护院内地点 —— 患者导航直接读这张表"
-      action={<Button onClick={openNewHospital}>新建院区</Button>}
+      action={platform ? <Button onClick={openNewHospital}>新建院区</Button> : undefined}
     >
       {hospitalFormOpen ? (
         <Card className="mb-3">
@@ -458,9 +472,11 @@ export default function AdminHospitalsPage() {
                     <Button size="sm" variant="secondary" onClick={() => openEditHospital(selected)}>
                       编辑院区
                     </Button>
-                    <Button size="sm" variant="danger" onClick={() => void removeHospital(selected)}>
-                      删除
-                    </Button>
+                    {platform ? (
+                      <Button size="sm" variant="danger" onClick={() => void removeHospital(selected)}>
+                        删除
+                      </Button>
+                    ) : null}
                   </div>
                 }
               >

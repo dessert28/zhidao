@@ -23,6 +23,9 @@ public class BriefShare {
 
     private Long userId;
 
+    /** NULL=本人；非空=家庭成员 id */
+    private Long memberId;
+
     private Long bookingId;
 
     private LocalDateTime expiresAt;

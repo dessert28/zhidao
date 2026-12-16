@@ -9,6 +9,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -169,5 +170,37 @@ public class MockHospitalAdapter implements HospitalAdapter {
         // 幂等：不存在也视为成功，因为"取消后它确实不在了"是用户要的结果
         orders.remove(externalOrderNo);
         return BookingResult.ok(externalOrderNo);
+    }
+
+    @Override
+    public Optional<QueueInfo> queryQueue(String externalOrderNo) {
+        if (externalOrderNo == null || externalOrderNo.isBlank()) {
+            return Optional.empty();
+        }
+        LocalDateTime visitTime = orders.get(externalOrderNo);
+        if (visitTime == null) {
+            return Optional.empty();
+        }
+        String digits = externalOrderNo.replaceAll("\\D", "");
+        String tail = digits.length() >= 3 ? digits.substring(digits.length() - 3)
+                : String.format("%03d", Math.abs(externalOrderNo.hashCode()) % 1000);
+        String queueNo = "A" + tail;
+        // 同院区同时段里单号更小的排前面（Mock 的确定性近似）
+        long ahead = orders.entrySet().stream()
+                .filter(e -> e.getValue().equals(visitTime))
+                .filter(e -> e.getKey().compareTo(externalOrderNo) < 0)
+                .count();
+        int minute = Integer.parseInt(tail);
+        String called = "A" + String.format("%03d", Math.max(0, minute - (int) ahead));
+        return Optional.of(new QueueInfo(
+                externalOrderNo,
+                queueNo,
+                queueNo,
+                "WAITING",
+                called,
+                (int) ahead,
+                (int) ahead * 5,
+                displayName + " 诊区",
+                LocalDateTime.now()));
     }
 }

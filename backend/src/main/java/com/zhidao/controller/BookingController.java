@@ -99,6 +99,14 @@ public class BookingController {
         return ApiResult.ok(HospitalIntegrationContract.smokeTests());
     }
 
+    /** 挂号页可选医生：某院区某科室建立了医生档案的医生列表 */
+    @GetMapping("/doctors")
+    public ApiResult<List<Map<String, Object>>> doctors(
+            @RequestParam String hospitalCode,
+            @RequestParam String department) {
+        return ApiResult.ok(bookingService.listDoctors(hospitalCode, department));
+    }
+
     @GetMapping("/slots")
     public ApiResult<List<Map<String, Object>>> slots(
             @RequestParam String hospitalCode,
@@ -203,6 +211,13 @@ public class BookingController {
     @PostMapping("/{id}/checkin")
     public ApiResult<BookingOrder> checkin(@PathVariable long id) {
         return ApiResult.ok(bookingService.checkIn(CurrentUser.id(), id));
+    }
+
+    /** 改约：同院区同科室换就诊时间 */
+    @PostMapping("/{id}/reschedule")
+    public ApiResult<BookingOrder> reschedule(@PathVariable long id,
+                                              @Valid @RequestBody com.zhidao.dto.RescheduleRequest req) {
+        return ApiResult.ok(bookingService.reschedule(CurrentUser.id(), id, req.visitTime()));
     }
 
     /**

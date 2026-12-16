@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS brief_share (
   id         BIGINT AUTO_INCREMENT PRIMARY KEY,
   token_hash VARCHAR(64)  NOT NULL,
   user_id    BIGINT       NOT NULL,
+  member_id  BIGINT                COMMENT 'NULL=本人；非空=家庭成员 id',
   booking_id BIGINT,
   expires_at TIMESTAMP    NOT NULL,
   used_at    TIMESTAMP,

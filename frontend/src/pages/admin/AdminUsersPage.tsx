@@ -29,9 +29,11 @@ import {
   createAdminUser,
   deleteAdminUser,
   failureMessage,
+  listAdminHospitals,
   listAdminUsers,
   roleLabel,
   updateAdminUser,
+  type AdminHospital,
   type AdminUser,
   type PageData,
 } from '../../lib/api';
@@ -68,8 +70,24 @@ export default function AdminUsersPage() {
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [newRole, setNewRole] = useState('PATIENT');
+  /** 空串 = 平台管理员（全部院区）；仅新建 ADMIN 时生效 */
+  const [newScope, setNewScope] = useState('');
+  const [hospitals, setHospitals] = useState<AdminHospital[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // 院区范围下拉的数据源；失败时只留下「全部院区」一个选项
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const r = await listAdminHospitals({ size: 50 });
+      if (!alive || !r.ok) return;
+      setHospitals(r.data.records);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -104,7 +122,10 @@ export default function AdminUsersPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const records = data?.records ?? [];
 
-  async function patchUser(id: number, patch: { role?: string; enabled?: boolean }) {
+  async function patchUser(
+    id: number,
+    patch: { role?: string; enabled?: boolean; hospitalCodes?: string[] },
+  ) {
     const r = await updateAdminUser(id, patch);
     // 失败也要重拉：可能是并发被别人改过，刷新一下让界面回到真实状态
     if (!r.ok) setError(failureMessage(r.failure));
@@ -136,6 +157,7 @@ export default function AdminUsersPage() {
       displayName: displayName.trim() || undefined,
       password,
       role: newRole,
+      ...(newRole === 'ADMIN' ? { hospitalCodes: newScope ? [newScope] : [] } : {}),
     });
     setSubmitting(false);
 
@@ -150,6 +172,7 @@ export default function AdminUsersPage() {
     setDisplayName('');
     setPassword('');
     setNewRole('PATIENT');
+    setNewScope('');
     setPage(1);
     reload();
   }
@@ -209,6 +232,24 @@ export default function AdminUsersPage() {
               </select>
             </AdminField>
           </div>
+          {newRole === 'ADMIN' ? (
+            <div className="mt-2.5 max-w-xs">
+              <AdminField label="院区范围" hint="仅管理员生效；留空为平台管理员（全部院区）">
+                <select
+                  className={adminFieldClass}
+                  value={newScope}
+                  onChange={(e) => setNewScope(e.target.value)}
+                >
+                  <option value="">全部院区（平台管理员）</option>
+                  {hospitals.map((h) => (
+                    <option key={h.hospitalCode} value={h.hospitalCode}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+              </AdminField>
+            </div>
+          ) : null}
 
           {formError ? (
             <Callout tone="critical" dense className="mt-2.5">
@@ -291,6 +332,7 @@ export default function AdminUsersPage() {
                   <th className="w-[18%] px-3 py-2 font-medium">用户名</th>
                   <th className="w-[16%] px-3 py-2 font-medium">显示名</th>
                   <th className="w-[14%] px-3 py-2 font-medium">角色</th>
+                  <th className="w-[18%] px-3 py-2 font-medium">院区范围</th>
                   <th className="w-[12%] px-3 py-2 font-medium">状态</th>
                   <th className="w-[18%] px-3 py-2 font-medium">创建时间</th>
                   <th className="w-[12%] px-3 py-2 text-right font-medium">操作</th>
@@ -318,6 +360,32 @@ export default function AdminUsersPage() {
                           <option value={u.role}>{roleLabel(u.role)}</option>
                         ) : null}
                       </select>
+                    </td>
+                    <td className="px-3 py-2 md:py-2.5">
+                      {u.role === 'ADMIN' ? (
+                        <select
+                          className="h-8 max-w-full rounded-lg border border-gray-200 bg-surface px-1.5 text-xs text-gray-700 outline-none focus:border-brand-400"
+                          value={u.hospitalCodes?.length === 1 ? u.hospitalCodes[0] : ''}
+                          aria-label={`修改 ${u.username} 的院区范围`}
+                          onChange={(e) =>
+                            void patchUser(u.id, {
+                              hospitalCodes: e.target.value ? [e.target.value] : [],
+                            })
+                          }
+                        >
+                          {u.hospitalCodes && u.hospitalCodes.length > 1 ? (
+                            <option value="">多个院区（点击收敛）</option>
+                          ) : null}
+                          <option value="">全部院区（平台管理员）</option>
+                          {hospitals.map((h) => (
+                            <option key={h.hospitalCode} value={h.hospitalCode}>
+                              {h.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
                     </td>
                     <td className="px-3 py-2 md:py-2.5">
                       <button

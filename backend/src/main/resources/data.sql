@@ -128,8 +128,8 @@ X线诊断：心肺未见明显异常。',
 
 -- 预约单：一条已确认（明天早上，触发"今晚禁食"提醒），一条待确认
 INSERT INTO booking_order (user_id, hospital_code, department, visit_time, status, external_order_no, remark) VALUES
-  (1, 'Z2-JFL', '内分泌科', TIMESTAMPADD(MINUTE, 510, TIMESTAMPADD(DAY, 1, CAST(CURRENT_DATE AS TIMESTAMP))), 'CONFIRMED', 'Z2-JFL-1001', '空腹抽血，需禁食'),
-  (1, 'Z2-JFL', '心血管内科', TIMESTAMPADD(MINUTE, 840, TIMESTAMPADD(DAY, 8, CAST(CURRENT_DATE AS TIMESTAMP))), 'CREATED', NULL, NULL);
+  (1, 'Z2-JFL', '内分泌科', TIMESTAMPADD(MINUTE, 510, TIMESTAMPADD(DAY, 1, CURRENT_DATE)), 'CONFIRMED', 'Z2-JFL-1001', '空腹抽血，需禁食'),
+  (1, 'Z2-JFL', '心血管内科', TIMESTAMPADD(MINUTE, 840, TIMESTAMPADD(DAY, 8, CURRENT_DATE)), 'CREATED', NULL, NULL);
 
 -- 提醒任务：只种一条**已经过期但仍在补发窗口内**的，用来验证引擎的扫描与补发。
 -- 其余两类（复查到期、预约待确认）故意不种 —— 让引擎自己算出来，
@@ -137,7 +137,7 @@ INSERT INTO booking_order (user_id, hospital_code, department, visit_time, statu
 INSERT INTO reminder_task (user_id, ref_type, ref_id, title, detail, reason, due_at, status) VALUES
   (1, 'BOOKING', 1, '明天早上空腹抽血，今晚 22 点后禁食',
    '内分泌科复诊需要空腹血糖，请从今晚 22 点后停止进食，可少量饮水。',
-   '距就诊还有 24 小时，且该科室开具了空腹抽血项目', TIMESTAMPADD(MINUTE, 30, CAST(CURRENT_DATE AS TIMESTAMP)), 'PENDING');
+   '距就诊还有 24 小时，且该科室开具了空腹抽血项目', TIMESTAMPADD(MINUTE, 30, CURRENT_DATE), 'PENDING');
 
 -- ============================================================
 -- 样例：浙江大学医学院附属第二医院（浙大二院）解放路院区
@@ -154,10 +154,11 @@ INSERT INTO reminder_task (user_id, ref_type, ref_id, title, detail, reason, due
 -- 院区名来自公开信息（浙大二院在杭州有解放路院区与滨江院区），
 -- 这里只做解放路院区。
 -- ============================================================
--- 用 MERGE：测试会创建多个 Spring 上下文，共用同一个 H2 内存库，
+-- 用 INSERT IGNORE：测试会创建多个 Spring 上下文，共用同一个 H2 内存库，
 -- 第二次执行 data.sql 时普通 INSERT 会撞唯一索引 uk_hospital_code。
--- MERGE 幂等，重复执行无副作用。
-MERGE INTO hospital (hospital_code, name, level, city, adapter_type) KEY (hospital_code) VALUES
+-- 同时它是 H2（MySQL 模式）与 MySQL 8 都支持的语法 —— 原来的 MERGE ... KEY
+-- 只有 H2 认识，切 mysql profile 会在灌种子时直接失败。
+INSERT IGNORE INTO hospital (hospital_code, name, level, city, adapter_type) VALUES
   ('Z2-JFL', '浙江大学医学院附属第二医院（解放路院区）（演示）', '三甲', '杭州市上城区解放路88号', 'DEMO'),
   -- 第二家院区：**跨院**是这个产品的核心卖点，只有一家演示不出来。
   -- 同样用真实院名 +（演示）：抽象成"演示市第 N 医院"会让评审感知不到真实场景，
@@ -408,8 +409,7 @@ INSERT INTO hospital_place (hospital_code, place_type, department, name, buildin
 -- 推送一次之后，院内导航的 data_quality 就是真正的 REAL ——
 -- 不再是我们从公开来源整理的，而是院方系统给的。
 -- ============================================================
-MERGE INTO hospital_credential (hospital_code, app_key, app_secret, label, contact, enabled)
-KEY (app_key) VALUES
+INSERT IGNORE INTO hospital_credential (hospital_code, app_key, app_secret, label, contact, enabled) VALUES
   ('Z2-JFL', 'z2jfl-demo-key',
    'z2jfl-demo-secret-please-rotate-in-production',
    'DEMO', '信息科 0571-87783777', TRUE);
@@ -443,10 +443,10 @@ INSERT INTO access_preference (user_id, auto_grant) VALUES (1, TRUE);
 -- 哈希与 demo 完全相同，明文都是 demo1234（BCrypt cost=10）。
 -- 用同一套密码是为了演示方便，**真实部署必须在首次登录后改掉**。
 --
--- 用 MERGE ... KEY (username)：data.sql 会被多个 Spring 上下文重复执行，
--- 普通 INSERT 第二次就撞 uk_user_username。MERGE 幂等。
+-- 用 INSERT IGNORE：data.sql 会被多个 Spring 上下文重复执行，
+-- 普通 INSERT 第二次就撞 uk_user_username；INSERT IGNORE 在 H2 与 MySQL 下都幂等。
 -- ============================================================
-MERGE INTO sys_user (username, display_name, password_hash, role, enabled) KEY (username) VALUES
+INSERT IGNORE INTO sys_user (username, display_name, password_hash, role, enabled) VALUES
   ('admin', '院方管理员', '$2a$10$A8hrJ98MEdtngRppd5VVTOnxcg6SSOrhtjYUo9l3o3qQEY7.AYcwG', 'ADMIN', TRUE),
   ('doctor', '王医生', '$2a$10$A8hrJ98MEdtngRppd5VVTOnxcg6SSOrhtjYUo9l3o3qQEY7.AYcwG', 'DOCTOR', TRUE);
 
@@ -472,11 +472,11 @@ DELETE FROM sys_notice WHERE title IN (
 INSERT INTO sys_notice (title, content, level, pinned, status, published_at) VALUES
   ('门诊时间调整：周六门诊调整为 8:00-12:00',
    '为方便上班族就诊，周六门诊时间调整为 8:00-12:00。请提前在预约页面选择对应时段，并按预约时间到院。',
-   'INFO', FALSE, 'PUBLISHED', TIMESTAMPADD(MINUTE, 540, TIMESTAMPADD(DAY, -5, CAST(CURRENT_DATE AS TIMESTAMP)))),
+   'INFO', FALSE, 'PUBLISHED', TIMESTAMPADD(MINUTE, 540, TIMESTAMPADD(DAY, -5, CURRENT_DATE))),
 
   ('流感高发期，发热患者请先到发热门诊分诊',
    '近期流感就诊人数明显增加。如有发热、咳嗽等症状，请先到发热门诊分诊，不要直接前往普通门诊候诊区，以免交叉感染。',
-   'WARN', TRUE, 'PUBLISHED', TIMESTAMPADD(MINUTE, 480, TIMESTAMPADD(DAY, -2, CAST(CURRENT_DATE AS TIMESTAMP)))),
+   'WARN', TRUE, 'PUBLISHED', TIMESTAMPADD(MINUTE, 480, TIMESTAMPADD(DAY, -2, CURRENT_DATE))),
 
   ('【草稿】近期大型义诊活动安排',
    '草稿：活动时间、地点与参与科室尚未最终确定，请勿对外发布。',

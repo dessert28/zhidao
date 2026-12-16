@@ -3,6 +3,7 @@ package com.zhidao.adapter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 院区适配器 —— 跨院能力的技术边界。
@@ -68,6 +69,35 @@ public interface HospitalAdapter {
 
     /** 取消。幂等：重复取消同一单不应报错 */
     BookingResult cancel(String externalOrderNo);
+
+    /**
+     * 可选：查询院方实时排队/叫号状态。
+     * 不支持该能力的院区返回 Optional.empty()，由调用方走本地估算兜底。
+     */
+    default Optional<QueueInfo> queryQueue(String externalOrderNo) {
+        return Optional.empty();
+    }
+
+    /**
+     * 院方队列快照。
+     *
+     * @param state          WAITING / CALLED / IN_CONSULT / DONE / MISSED / CANCELLED
+     * @param aheadCount     前面还有几位；院方未提供时为 null
+     * @param waitMinutes    预计等待分钟数；院方未提供时为 null
+     * @param updatedAt      院方数据生成时间
+     */
+    record QueueInfo(
+            String externalOrderNo,
+            String queueNo,
+            String pickupCode,
+            String state,
+            String currentCalledNo,
+            Integer aheadCount,
+            Integer waitMinutes,
+            String room,
+            LocalDateTime updatedAt
+    ) {
+    }
 
     /**
      * 一个号源。

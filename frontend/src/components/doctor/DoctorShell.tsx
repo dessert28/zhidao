@@ -116,8 +116,8 @@ export function DoctorShell({ title, subtitle, action, children }: DoctorShellPr
 
         <div className="mt-3 border-t border-gray-100 pt-3">
           <div className="rounded-xl bg-gray-50/80 px-3 py-2.5 text-2xs leading-relaxed text-gray-500">
-            <div className="font-medium text-gray-600">只读视图</div>
-            <div className="mt-0.5">患者授权范围内，不提供诊断建议</div>
+            <div className="font-medium text-gray-600">医生工作台</div>
+            <div className="mt-0.5">接诊记录由医生填写；系统不提供 AI 诊断/用药建议</div>
           </div>
         </div>
       </aside>
@@ -174,7 +174,7 @@ export function DoctorShell({ title, subtitle, action, children }: DoctorShellPr
 
             {/* 临床边界放在视线上方，不埋在侧栏底部或页尾 */}
             <div className="mb-4 rounded-lg border border-clinical-line bg-clinical-soft px-3 py-2 text-xs leading-relaxed text-clinical">
-              只读视图 · 所查资料限于患者授权范围 · 本系统不提供诊断或用药建议
+              患者资料限于授权范围 · 接诊记录由医生本人填写 · 本系统不提供 AI 诊断或用药建议
             </div>
 
             <header className="mb-4 md:mb-5">

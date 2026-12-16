@@ -29,8 +29,11 @@ import { SectionTitle } from '../../components/ui/SectionTitle';
 import {
   deleteAdminNotice,
   failureMessage,
+  getAdminScope,
+  listAdminHospitals,
   listAdminNotices,
   saveAdminNotice,
+  type AdminHospital,
   type Notice,
 } from '../../lib/api';
 
@@ -51,6 +54,8 @@ interface NoticeForm {
   level: string;
   pinned: boolean;
   status: string;
+  /** 空串 = 全院公告（仅平台管理员）；否则为院区编码 */
+  hospitalCode: string;
 }
 
 const EMPTY_FORM: NoticeForm = {
@@ -59,6 +64,7 @@ const EMPTY_FORM: NoticeForm = {
   level: 'INFO',
   pinned: false,
   status: 'DRAFT',
+  hospitalCode: '',
 };
 
 function formatTime(iso: string | null | undefined): string {
@@ -78,6 +84,24 @@ export default function AdminNoticesPage() {
   const [form, setForm] = useState<NoticeForm>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [platform, setPlatform] = useState(true);
+  const [hospitals, setHospitals] = useState<AdminHospital[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const [scopeR, hospR] = await Promise.all([
+        getAdminScope(),
+        listAdminHospitals({ size: 50 }),
+      ]);
+      if (!alive) return;
+      if (scopeR.ok) setPlatform(scopeR.data.platform);
+      if (hospR.ok) setHospitals(hospR.data.records);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -102,7 +126,10 @@ export default function AdminNoticesPage() {
 
   function openNew() {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      hospitalCode: platform ? '' : (hospitals[0]?.hospitalCode ?? ''),
+    });
     setFormError(null);
     setEditorOpen(true);
   }
@@ -115,6 +142,7 @@ export default function AdminNoticesPage() {
       level: n.level,
       pinned: n.pinned,
       status: n.status,
+      hospitalCode: n.hospitalCode ?? '',
     });
     setFormError(null);
     setEditorOpen(true);
@@ -139,6 +167,7 @@ export default function AdminNoticesPage() {
         level: form.level,
         pinned: form.pinned,
         status: form.status,
+        hospitalCode: form.hospitalCode || null,
       },
       editingId ?? undefined,
     );
@@ -204,7 +233,21 @@ export default function AdminNoticesPage() {
               />
             </AdminField>
 
-            <div className="grid gap-2.5 sm:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <AdminField label="发布范围" hint={platform ? '全院公告或指定院区公告' : '院区管理员只能发布本院区公告'}>
+                <select
+                  className={adminFieldClass}
+                  value={form.hospitalCode}
+                  onChange={(e) => setForm({ ...form, hospitalCode: e.target.value })}
+                >
+                  {platform ? <option value="">全院公告</option> : null}
+                  {hospitals.map((h) => (
+                    <option key={h.hospitalCode} value={h.hospitalCode}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+              </AdminField>
               <AdminField label="级别">
                 <select
                   className={adminFieldClass}
@@ -305,6 +348,13 @@ export default function AdminNoticesPage() {
                     {n.pinned ? (
                       <span className="rounded bg-gray-900 px-1.5 py-0.5 text-2xs text-white">置顶</span>
                     ) : null}
+                    {n.hospitalCode ? (
+                      <span className="rounded bg-gray-100 px-1.5 py-0.5 text-2xs text-gray-600">
+                        院区 {n.hospitalCode}
+                      </span>
+                    ) : (
+                      <span className="rounded bg-gray-100 px-1.5 py-0.5 text-2xs text-gray-600">全院</span>
+                    )}
                     <span className="ml-auto text-2xs tabular-nums text-gray-400">
                       {formatTime(n.publishedAt ?? n.createdAt)}
                     </span>

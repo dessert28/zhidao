@@ -37,9 +37,11 @@ import { ChevronLeftIcon, ChevronRightIcon } from '../components/ui/icons';
 import {
   createBooking,
   ensureLogin,
+  getBookingDoctors,
   getSlots,
   loadHospitalCatalog,
   type BackendFailure,
+  type DoctorOption,
   type HospitalCatalogEntry,
   type SlotItem,
 } from '../lib/api';
@@ -106,6 +108,8 @@ export default function BookingPage() {
     return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : toDateStr(new Date());
   });
 
+  const [doctors, setDoctors] = useState<DoctorOption[]>([]);
+  const [doctorId, setDoctorId] = useState('');
   const [slots, setSlots] = useState<SlotItem[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotsError, setSlotsError] = useState<string | null>(null);
@@ -232,6 +236,34 @@ export default function BookingPage() {
     if (!allowed.includes(department)) setDepartment(allowed[0]!);
   }, [recommended, catalog, department]);
 
+  /* ---------- 可选医生 ---------- */
+  useEffect(() => {
+    let alive = true;
+    if (!hospitalCode || !department) {
+      setDoctors([]);
+      setDoctorId('');
+      return () => {
+        alive = false;
+      };
+    }
+    void (async () => {
+      const r = await getBookingDoctors(hospitalCode, department);
+      if (!alive) return;
+      if (r.ok) {
+        setDoctors(r.data);
+        setDoctorId((prev) =>
+          prev && r.data.some((d) => String(d.userId) === prev) ? prev : '',
+        );
+      } else {
+        setDoctors([]);
+        setDoctorId('');
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [hospitalCode, department]);
+
   /* ---------- 查号源 ---------- */
   const loadSlots = useCallback(
     async (opts?: { keepSelection?: boolean }) => {
@@ -305,6 +337,7 @@ export default function BookingPage() {
       hospitalCode,
       department,
       visitTime: selected.visitTime,
+      ...(doctorId ? { doctorId: Number(doctorId) } : {}),
     });
     setSubmitting(false);
 
@@ -485,6 +518,28 @@ export default function BookingPage() {
           <p className="text-sm text-gray-400">这个院区还没有配置可约科室。</p>
         )}
       </Section>
+
+      {/* ---------- 可选医生 ---------- */}
+      {doctors.length > 0 ? (
+        <Section title="选医生（可选）">
+          <select
+            value={doctorId}
+            onChange={(e) => setDoctorId(e.target.value)}
+            className="h-9 w-full max-w-xs rounded-lg border border-gray-200 bg-surface px-3 text-sm text-gray-800 outline-none focus:border-brand-400"
+            aria-label="选择接诊医生"
+          >
+            <option value="">系统按科室自动匹配</option>
+            {doctors.map((d) => (
+              <option key={d.userId} value={String(d.userId)}>
+                {(d.displayName || d.username || `医生 #${d.userId}`)}${d.title ? ` · ${d.title}` : ''}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-2xs text-gray-400">
+            不选时预约会归到该院区该科室的医生档案；选了则归属到指定医生。
+          </p>
+        </Section>
+      ) : null}
 
       {/* ---------- 日期 ---------- */}
       <Section title="选日期">

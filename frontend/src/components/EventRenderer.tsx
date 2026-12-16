@@ -12,7 +12,7 @@
 import type { StreamEvent } from '../hooks/useEventStream';
 import { useTts } from '../hooks/useTts';
 import { Link, useInRouterContext } from 'react-router-dom';
-import type { BookingPreview } from '@shared/types/contract';
+import type { BookingAlternative, BookingPreview } from '@shared/types/contract';
 import { WaitingIndicator } from './WaitingIndicator';
 import { ChevronRightIcon } from './ui/icons';
 
@@ -140,6 +140,62 @@ export function BookingPreviewCard({ preorder }: { preorder: BookingPreview }) {
             到挂号页挑时段再确认，这里不会直接占号
           </span>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function BookingAlternativesCard({
+  reason,
+  options,
+}: {
+  reason: string;
+  options: BookingAlternative[];
+}) {
+  return (
+    <div className="animate-fade-up rounded-xl border border-amber-200 bg-surface">
+      <div className="border-b border-amber-100 bg-amber-50/60 px-4 py-2.5">
+        <span className="text-xs font-medium text-amber-800">AI 备选方案</span>
+      </div>
+      <div className="px-4 py-3">
+        <p className="text-xs leading-relaxed text-gray-600">{reason}</p>
+        <ul className="mt-2 space-y-2">
+          {options.map((o) => {
+            const params = new URLSearchParams({
+              hospital: o.hospitalCode,
+              department: o.department,
+              date: o.slot.slice(0, 10),
+              slot: o.slot,
+            });
+            return (
+              <li
+                key={`${o.hospitalCode}-${o.department}-${o.slot}`}
+                className="rounded-lg border border-gray-200 bg-surface px-3 py-2"
+              >
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span className="text-sm font-medium text-gray-900">{o.department}</span>
+                  <span className="text-xs text-gray-500">{o.hospital}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-700">
+                  <span className="tabular-nums">
+                    {o.slot.slice(5, 10)} {o.slot.slice(11, 16)}
+                  </span>
+                  <span>{o.doctor ?? '普通门诊'}</span>
+                  <span className="text-2xs text-gray-400">{o.reason}</span>
+                  <Link
+                    to={`/booking?${params.toString()}`}
+                    className="ml-auto rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs text-brand-700"
+                  >
+                    去挂号页确认
+                  </Link>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-2 text-2xs leading-relaxed text-gray-400">
+          只是备选建议，不会自动替你占号或下单；请在挂号页确认后再提交。
+        </p>
       </div>
     </div>
   );
@@ -328,6 +384,8 @@ export function EventRenderer({
      */
     case 'booking_preview_card':
       return <BookingPreviewCard preorder={event.preorder} />;
+    case 'booking_alternatives':
+      return <BookingAlternativesCard reason={event.reason} options={event.options} />;
 
     /* 过程事件不再单行散落：TurnView 把它们聚合成「AI 处理过程」折叠块。
        tool_result 带 html 时的 RAG 依据卡仍外露（它是证据，不是日志） */

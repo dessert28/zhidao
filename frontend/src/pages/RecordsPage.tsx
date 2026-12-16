@@ -26,9 +26,11 @@ import {
   getProfile,
   getRecords,
   getReminders,
+  getSlots,
   markReminder,
   hospitalName,
   loadHospitalCatalog,
+  rescheduleBooking,
   shortDate,
   type BackendFailure,
   type BookingOrder,
@@ -36,6 +38,7 @@ import {
   type MedicalRecord,
   type PatientProfile,
   type ReminderTask,
+  type SlotItem,
 } from '../lib/api';
 import { SubPageHeader } from '../components/ui/SubPageHeader';
 import { SectionTitle } from '../components/ui/SectionTitle';
@@ -748,6 +751,144 @@ function ProfileStrip({ profile }: { profile: PatientProfile }) {
  * <p>每张单下面挂一个排队估算卡。为什么不在列表里直接显示：
  * 估算要按单查（每单的时段不同），而且失败时不该拖垮整个列表。
  */
+/** 改约控件：选日期后列该院区该科室的可约时段，确认后调用后端原子改约。 */
+function RescheduleControl({
+  order,
+  onDone,
+}: {
+  order: BookingOrder;
+  onDone: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE'));
+  const [slots, setSlots] = useState<SlotItem[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setLoading(true);
+    setSelected(null);
+    setMsg(null);
+    void (async () => {
+      const r = await getSlots({
+        hospitalCode: order.hospitalCode,
+        department: order.department,
+        date,
+      });
+      if (!alive) return;
+      if (r.ok) setSlots(r.data.filter((s) => s.remaining > 0));
+      else {
+        setSlots([]);
+        setMsg('号源查询失败，请稍后重试。');
+      }
+      setLoading(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [open, date, order.hospitalCode, order.department]);
+
+  async function submit() {
+    if (!selected) return;
+    setSaving(true);
+    setMsg(null);
+    const r = await rescheduleBooking(order.id, selected);
+    setSaving(false);
+    if (!r.ok) {
+      setMsg(
+        r.failure.kind === 'unreachable'
+          ? '改约服务连不上，请稍后重试。'
+          : 'message' in r.failure
+            ? r.failure.message
+            : '改约失败，请稍后重试。',
+      );
+      return;
+    }
+    setOpen(false);
+    onDone();
+  }
+
+  return (
+    <div className="mt-1.5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="text-xs text-gray-500 underline underline-offset-2 hover:text-gray-800"
+      >
+        {open ? '收起改约' : '改约'}
+      </button>
+      {open ? (
+        <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-gray-500">改约日期</span>
+            <input
+              type="date"
+              value={date}
+              min={new Date().toLocaleDateString('sv-SE')}
+              onChange={(e) => setDate(e.target.value)}
+              className="h-8 rounded-lg border border-gray-200 bg-surface px-2 text-xs text-gray-800 outline-none focus:border-brand-400"
+            />
+          </div>
+          {loading ? (
+            <p className="mt-2 text-xs text-gray-400">查询号源中…</p>
+          ) : slots.length === 0 ? (
+            <p className="mt-2 text-xs text-gray-400">这一天没有可改约的号源。</p>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {slots.map((s) => {
+                const active = selected === s.visitTime;
+                return (
+                  <button
+                    key={s.visitTime}
+                    type="button"
+                    onClick={() => setSelected(s.visitTime)}
+                    className={
+                      'rounded-lg border px-2.5 py-1 text-xs ' +
+                      (active
+                        ? 'border-brand-500 bg-action text-white'
+                        : 'border-gray-200 bg-surface text-gray-700 hover:border-gray-300')
+                    }
+                  >
+                    {s.visitTime.slice(11, 16)}
+                    {s.doctorName ? (
+                      <span className={active ? 'ml-1 text-white/80' : 'ml-1 text-gray-400'}>
+                        {s.doctorName}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {msg ? <p className="mt-2 text-xs text-amber-700">{msg}</p> : null}
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              disabled={!selected || saving}
+              onClick={() => void submit()}
+              className="rounded-lg bg-action px-3 py-1 text-xs font-medium text-white disabled:bg-gray-300"
+            >
+              {saving ? '改约中…' : '确认改约'}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setOpen(false)}
+              className="rounded-lg border border-gray-300 bg-surface px-3 py-1 text-xs text-gray-600"
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function AppointmentsSection() {
   const [orders, setOrders] = useState<BookingOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -839,6 +980,9 @@ function AppointmentsSection() {
             <div className="mt-2">
               <QueueEstimateCard orderId={o.id} />
             </div>
+
+            {/* 改约：同院区同科室换时间 */}
+            <RescheduleControl order={o} onDone={reload} />
 
             {/* 退号：能不能退由后端政策决定，前端只负责展示与确认 */}
             <CancelBookingButton orderId={o.id} onCancelled={reload} />

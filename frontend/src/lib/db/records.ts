@@ -174,3 +174,26 @@ export async function localUsage(): Promise<{ count: number; bytes: number }> {
     bytes: records.reduce((sum, r) => sum + r.fileSize, 0),
   };
 }
+
+/**
+ * 从本地备份恢复记录。
+ *
+ * <p>按 id 去重：同一份备份导入两次不会产生重复记录；id 冲突时保留本地已有版本。
+ * 返回实际写入的条数。原文仍然只写进 IndexedDB，不经过任何网络。
+ */
+export async function importRecords(records: readonly LocalRecord[]): Promise<number> {
+  const db = await getDB();
+  if (!db) return 0;
+  let written = 0;
+  for (const r of records) {
+    if (!r || typeof r.id !== 'string' || !r.id) continue;
+    const existing = await db.get(STORE, r.id);
+    if (existing) continue;
+    await db.put(STORE, {
+      ...r,
+      uploadedAt: Number.isFinite(r.uploadedAt) ? r.uploadedAt : Date.now(),
+    });
+    written += 1;
+  }
+  return written;
+}

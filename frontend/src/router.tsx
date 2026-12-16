@@ -146,6 +146,26 @@ export const router = createBrowserRouter([
       },
       {
         /*
+         * 家庭成员：老人/儿童代管档案与当前就诊人切换。
+         */
+        path: 'family',
+        lazy: async () => {
+          const { default: FamilyMembersPage } = await import('./pages/FamilyMembersPage');
+          return { Component: FamilyMembersPage };
+        },
+      },
+      {
+        /*
+         * 随访与消息：患者查看医生开的随访计划与消息。
+         */
+        path: 'care',
+        lazy: async () => {
+          const { default: PatientCarePage } = await import('./pages/PatientCarePage');
+          return { Component: PatientCarePage };
+        },
+      },
+      {
+        /*
          * 就诊摘要。单独一页而不是挂在病历页下面：
          * 它的使用场景是「打印出来带去门诊」，需要一个干净的、
          * 可以直接 Ctrl+P 的页面，不能被其他区块干扰。
@@ -194,10 +214,31 @@ export const router = createBrowserRouter([
         },
       },
       {
+        path: 'admin/schedules',
+        lazy: async () => {
+          const { default: AdminSchedulesPage } = await import('./pages/admin/AdminSchedulesPage');
+          return { Component: AdminSchedulesPage };
+        },
+      },
+      {
+        path: 'admin/doctors',
+        lazy: async () => {
+          const { default: AdminDoctorsPage } = await import('./pages/admin/AdminDoctorsPage');
+          return { Component: AdminDoctorsPage };
+        },
+      },
+      {
         path: 'admin/hospitals',
         lazy: async () => {
           const { default: AdminHospitalsPage } = await import('./pages/admin/AdminHospitalsPage');
           return { Component: AdminHospitalsPage };
+        },
+      },
+      {
+        path: 'admin/his',
+        lazy: async () => {
+          const { default: AdminHisPage } = await import('./pages/admin/AdminHisPage');
+          return { Component: AdminHisPage };
         },
       },
       {

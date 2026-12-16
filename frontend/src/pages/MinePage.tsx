@@ -268,6 +268,24 @@ export default function MinePage() {
             />
 
             <HubCard
+              to="/family"
+              Icon={UserIcon}
+              title="家庭成员"
+              meta="老人 / 儿童代管"
+              cta="管理"
+              lines={[{ text: '添加家庭成员并切换当前就诊人；预约/病历/摘要/提醒按成员归属', tone: 'muted' }]}
+            />
+
+            <HubCard
+              to="/care"
+              Icon={RecordsIcon}
+              title="随访与消息"
+              meta="医生随访计划 · 消息"
+              cta="查看"
+              lines={[{ text: '查看医生在接诊窗口内开的随访计划与消息', tone: 'muted' }]}
+            />
+
+            <HubCard
               to="/summary"
               Icon={SheetIcon}
               title="就诊摘要"

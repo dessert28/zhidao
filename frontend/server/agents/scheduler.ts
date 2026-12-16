@@ -31,6 +31,7 @@
 import type {
   AgentInput,
   AgentOutput,
+  BookingAlternative,
   BookingPreview,
   SchedulerPayload,
   TimelineTask,
@@ -368,6 +369,46 @@ export function buildTimeline(department: string, visitTime: string): TimelineTa
   return tasks;
 }
 
+/**
+ * 收集备选方案：按科室 × 院区找最近 7 天第一个有号时段。
+ * 只生成建议，不下单；最多 4 条，避免卡片撑满对话。
+ */
+async function collectAlternatives(
+  hospitals: HospitalCatalogEntry[],
+  departments: string[],
+  reasonLabel: string,
+): Promise<BookingAlternative[]> {
+  const out: BookingAlternative[] = [];
+  const seen = new Set<string>();
+  for (const d of departments) {
+    for (const h of hospitals) {
+      if (h.departments.length > 0 && !h.departments.includes(d)) continue;
+      for (const date of nextDays(todayLocal(), 7)) {
+        const r = await querySlots(h.code, d, date);
+        if (r.ok && r.slots.length > 0) {
+          const slot = r.slots[0]!;
+          const key = `${h.code}|${d}|${slot.visitTime}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            out.push({
+              hospitalCode: h.code,
+              hospital: h.name,
+              department: d,
+              slot: slot.visitTime,
+              doctor: slot.doctorName ?? null,
+              reason: reasonLabel,
+            });
+          }
+          break;
+        }
+        if (!r.ok && r.reason === 'unreachable') break;
+      }
+      if (out.length >= 4) return out;
+    }
+  }
+  return out;
+}
+
 /* ============================ Agent ============================ */
 
 export interface SchedulerInputPayload {
@@ -423,13 +464,33 @@ export function makeScheduler() {
     // 用户没点名院区时，优先查"真的开了这个科"的那几家
     const candidates = hospitals.filter((h) => offersDepartment(h, department));
 
-    /* ---- 一家都没这个科：直接说，别白查一轮再报没号 ---- */
+    /* ---- 一家都没这个科：给出同科室其他院区/替代科室建议 ---- */
     if (candidates.length === 0) {
-      const listed = hospitals.map((h) => `${h.name}（${h.departments.join('、')}）`).join('；');
-      events.push({
-        type: 'caveat',
-        text: `已接入的院区里暂时没有「${department}」。\n当前可约科室：${listed}。\n换个科室，或直接到门诊导诊台咨询。`,
-      });
+      const allHospitals = await resolveHospitals(null);
+      const altDepartments = Array.from(
+        new Set([
+          ...(input.payload.departmentOptions ?? []).filter((d) => d && d !== department),
+          '全科医学科',
+        ]),
+      );
+      const alternatives = [
+        ...(await collectAlternatives(allHospitals, [department], '同科室 · 其他院区')),
+        ...(await collectAlternatives(allHospitals, altDepartments, '替代科室')),
+      ].slice(0, 4);
+
+      if (alternatives.length > 0) {
+        events.push({
+          type: 'booking_alternatives',
+          reason: `当前院区没有「${department}」，可参考以下备选方案（不会自动替你挂号）。`,
+          options: alternatives,
+        });
+      } else {
+        const listed = hospitals.map((h) => `${h.name}（${h.departments.join('、')}）`).join('；');
+        events.push({
+          type: 'caveat',
+          text: `已接入的院区里暂时没有「${department}」。\n当前可约科室：${listed}。\n换个科室，或直接到门诊导诊台咨询。`,
+        });
+      }
       return {
         status: 'ok',
         payload: { action: 'query', preview: null, timeline: [] },
@@ -502,12 +563,28 @@ export function makeScheduler() {
       };
     }
 
-    /* ---- 真的没号 ---- */
+    /* ---- 真的没号：推荐替代科室的可用时段 ---- */
     if (!found) {
-      events.push({
-        type: 'caveat',
-        text: `${department}在最近两周内没有可预约的号源。可以换个科室，或直接到门诊导诊台咨询加号。`,
-      });
+      const altDepartments = Array.from(
+        new Set([
+          ...(input.payload.departmentOptions ?? []).filter((d) => d && d !== department),
+          '全科医学科',
+        ]),
+      );
+      const alternatives = (await collectAlternatives(candidates, altDepartments, '替代科室'))
+        .slice(0, 4);
+      if (alternatives.length > 0) {
+        events.push({
+          type: 'booking_alternatives',
+          reason: `「${department}」在最近两周内没有可预约号源，可参考以下替代科室方案（不会自动替你挂号）。`,
+          options: alternatives,
+        });
+      } else {
+        events.push({
+          type: 'caveat',
+          text: `${department}在最近两周内没有可预约的号源。可以换个科室，或直接到门诊导诊台咨询加号。`,
+        });
+      }
       return {
         status: 'ok',
         payload: { action: 'query', preview: null, timeline: [] },

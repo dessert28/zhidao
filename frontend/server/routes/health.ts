@@ -3,6 +3,8 @@ import { describeConfig, isLlmConfigured, readVisionConfig } from '../llm/client
 import { envSource } from '../env.js';
 import { chatMetrics } from '../metrics-instance.js';
 import { limiter } from './chat.js';
+import { checkMedication } from '../agents/rules/medication.js';
+import { hybridSearch } from '../rag/search.js';
 
 export const healthRoutes = new Hono();
 
@@ -49,6 +51,52 @@ healthRoutes.get('/', (c) =>
  *
  * <p>这里暴露的是**聚合值**，不含任何用户文本 —— 隐私边界不变。
  */
+/**
+ * 患者用药/过敏文字核对。
+ *
+ * 输入来自患者自己填写的档案；服务端只做规则比对 + 检索相关科普证据，
+ * 不调用模型下结论，不返回剂量/停药建议。
+ */
+healthRoutes.post('/medication-check', async (c) => {
+  let body: {
+    allergies?: unknown;
+    currentMedications?: unknown;
+    candidate?: unknown;
+  };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, message: '请求格式不对' }, 400);
+  }
+  const toStrings = (v: unknown): string[] =>
+    Array.isArray(v)
+      ? v.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 80)).slice(0, 40)
+      : [];
+  const candidate =
+    typeof body.candidate === 'string' ? body.candidate.trim().slice(0, 80) : '';
+  const result = checkMedication({
+    allergies: toStrings(body.allergies),
+    currentMedications: toStrings(body.currentMedications),
+    candidate,
+  });
+
+  let sources: Array<{ docId: string; title: string; snippet: string }> = [];
+  try {
+    const query = [candidate, ...result.warnings.map((w) => w.title)].filter(Boolean).join(' ')
+      || '用药 过敏 就诊准备';
+    const hits = await hybridSearch(query, 2);
+    sources = hits.map((h) => ({
+      docId: h.doc.docId,
+      title: h.doc.title,
+      snippet: h.doc.content.slice(0, 120),
+    }));
+  } catch {
+    sources = [];
+  }
+
+  return c.json({ ok: true, ...result, sources });
+});
+
 healthRoutes.get('/metrics', (c) =>
   c.json({
     ok: true,

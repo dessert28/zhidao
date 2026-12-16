@@ -301,6 +301,49 @@ public class HospitalSimulatorController {
         return ResponseEntity.ok(ApiResult.ok(Map.of("cancelled", true, "orderNo", orderNo)));
     }
 
+    @GetMapping("/queue")
+    public ResponseEntity<ApiResult<?>> queue(
+            @RequestParam("orderNo") String orderNo,
+            @RequestHeader(value = "X-App-Key", required = false) String appKey,
+            @RequestHeader(value = "X-Timestamp", required = false) String timestamp,
+            @RequestHeader(value = "X-Nonce", required = false, defaultValue = "") String nonce,
+            @RequestHeader(value = "X-Signature", required = false) String signature,
+            @RequestParam(value = "fault", required = false) String faultParam,
+            @RequestHeader(value = "X-Sim-Fault", required = false) String faultHeader,
+            HttpServletRequest request) {
+
+        ResponseEntity<ApiResult<?>> denied = verifyAndCheckFault(
+                appKey, timestamp, nonce, signature, "", faultParam, faultHeader, request);
+        if (denied != null) {
+            return denied;
+        }
+        BookingRecord order = orders.get(orderNo);
+        if (order == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResult.fail(40404, "ORDER_NOT_FOUND: 院方预约单不存在"));
+        }
+        String digits = orderNo.replaceAll("\\D", "");
+        String tail = digits.length() >= 3 ? digits.substring(digits.length() - 3) : "001";
+        String queueNo = "A" + tail;
+        long ahead = orders.entrySet().stream()
+                .filter(e -> !e.getValue().cancelled()
+                        && e.getValue().visitTime().equals(order.visitTime())
+                        && e.getKey().compareTo(orderNo) < 0)
+                .count();
+        String called = "A" + String.format("%03d", Math.max(0, Integer.parseInt(tail) - (int) ahead));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("orderNo", orderNo);
+        data.put("queueNo", queueNo);
+        data.put("pickupCode", queueNo);
+        data.put("state", order.cancelled() ? "CANCELLED" : "WAITING");
+        data.put("currentCalledNo", called);
+        data.put("aheadCount", (int) ahead);
+        data.put("estimatedWaitMinutes", (int) ahead * 5);
+        data.put("room", order.department() + " 诊区 3 诊室");
+        data.put("updatedAt", LocalDateTime.now().format(ISO_DT));
+        return ResponseEntity.ok(ApiResult.ok(data));
+    }
+
     private ResponseEntity<ApiResult<?>> verifyAndCheckFault(
             String appKey, String timestamp, String nonce, String signature, String body,
             String faultParam, String faultHeader, HttpServletRequest request) {

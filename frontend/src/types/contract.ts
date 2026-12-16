@@ -199,6 +199,16 @@ export interface BookingPreview {
   holdExpiresAt: string;
 }
 
+/** AI 候补/改约备选方案：未下单，只供患者带到挂号页确认 */
+export interface BookingAlternative {
+  hospitalCode: string;
+  hospital: string;
+  department: string;
+  slot: string;
+  doctor: string | null;
+  reason: string;
+}
+
 export interface SchedulerPayload {
   action: 'preview_booking' | 'query' | 'timeline' | 'cancel';
   preview: BookingPreview | null;

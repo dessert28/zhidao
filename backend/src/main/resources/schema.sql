@@ -12,6 +12,7 @@
 -- ============================================================
 
 DROP TABLE IF EXISTS sys_notice;
+DROP TABLE IF EXISTS sys_admin_hospital;
 DROP TABLE IF EXISTS reminder_task;
 DROP TABLE IF EXISTS booking_order;
 DROP TABLE IF EXISTS medical_record;
@@ -54,6 +55,18 @@ CREATE TABLE hospital (
 );
 CREATE UNIQUE INDEX uk_hospital_code ON hospital (hospital_code);
 
+-- ---------------- 管理员院区范围 ----------------
+-- 空绑定 = 平台管理员（可看全部院区）；有绑定 = 院区管理员（只能看绑定的院区）。
+-- 用独立关联表而不是 sys_user 上加一个 hospital_code：一个管理员可以管多个院区，
+-- 且院区是外部编码，按约定不建外键。
+CREATE TABLE sys_admin_hospital (
+  id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+  admin_user_id BIGINT       NOT NULL COMMENT '管理员 user_id',
+  hospital_code VARCHAR(32)  NOT NULL COMMENT '允许管理的院区编码',
+  created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX uk_admin_hospital ON sys_admin_hospital (admin_user_id, hospital_code);
+
 -- ---------------- 患者档案 ----------------
 -- 刻意不存：真名 / 身份证 / 手机号 / 住址。
 -- 这些留在浏览器；服务端只需要能区分"这是同一个人"。
@@ -86,6 +99,7 @@ CREATE TABLE medical_record (
   visit_date      DATE         NOT NULL,
   department      VARCHAR(64),
   diagnosis_brief VARCHAR(500)          COMMENT '脱敏后的诊断摘要',
+  member_id       BIGINT                COMMENT 'NULL=本人；非空=家庭成员 id',
   ocr_text        TEXT                  COMMENT '脱敏后文本；原文不落库',
   file_name       VARCHAR(255)          COMMENT '文件名保留，用于展示"我上传过什么"',
   file_size       BIGINT,
@@ -101,6 +115,7 @@ CREATE INDEX idx_record_user_hospital ON medical_record (user_id, hospital_code)
 CREATE TABLE booking_order (
   id              BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id         BIGINT       NOT NULL,
+  member_id       BIGINT                COMMENT 'NULL=本人；非空=家庭成员 id',
   hospital_code   VARCHAR(32)  NOT NULL,
   department      VARCHAR(64)  NOT NULL,
   visit_time      TIMESTAMP    NOT NULL,
@@ -111,6 +126,8 @@ CREATE TABLE booking_order (
   -- 患者自助签到的时间。NULL 表示还没签到。
   -- 刻意不放进状态机：签到不改变"能不能取消"，只多一个时间点。
   checkin_at      TIMESTAMP             COMMENT '本地签到时间；不代表院方侧已报到',
+  doctor_id       BIGINT                COMMENT '接诊医生 user_id',
+  version         INT          NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
   created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   deleted         TINYINT      NOT NULL DEFAULT 0
@@ -124,6 +141,7 @@ CREATE INDEX idx_booking_status ON booking_order (status, visit_time);
 CREATE TABLE reminder_task (
   id              BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id         BIGINT       NOT NULL,
+  member_id       BIGINT                COMMENT 'NULL=本人；非空=家庭成员 id',
   -- 关联对象：可以是 booking 也可以是 record，用类型区分
   ref_type        VARCHAR(20)  NOT NULL COMMENT 'BOOKING / RECORD / PLAN',
   ref_id          BIGINT                COMMENT '可能为空，表示不挂具体单据',
@@ -204,6 +222,7 @@ CREATE TABLE IF NOT EXISTS sys_notice (
   level         VARCHAR(20)  NOT NULL DEFAULT 'INFO' COMMENT 'INFO 通知 / WARN 提醒 / URGENT 紧急',
   pinned        TINYINT      NOT NULL DEFAULT 0 COMMENT '置顶；排序优先于发布时间',
   status        VARCHAR(20)  NOT NULL DEFAULT 'DRAFT' COMMENT 'PUBLISHED / DRAFT，草稿只对管理端可见',
+  hospital_code VARCHAR(32)           COMMENT 'NULL=全院公告；非空=仅该院区患者可见',
   -- 发布时间与创建时间分开：支持「提前写好、到点发布」，
   -- 患者端按 published_at <= now 过滤
   published_at  TIMESTAMP             COMMENT 'null 表示尚未发布',
@@ -213,3 +232,158 @@ CREATE TABLE IF NOT EXISTS sys_notice (
 );
 -- 患者端每次打开首页都要查「已发布且已到发布时间」的前几条，按这两列走索引
 CREATE INDEX IF NOT EXISTS idx_notice_published ON sys_notice (status, published_at);
+CREATE INDEX IF NOT EXISTS idx_notice_hospital ON sys_notice (hospital_code, status, published_at);
+
+-- ============================================================
+-- 患者用药计划 —— 供提醒引擎生成每日服药提醒
+-- times 用逗号分隔的 HH:mm（如 08:00,12:30,20:00），由患者自己填写
+-- ============================================================
+CREATE TABLE IF NOT EXISTS medication_plan (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id    BIGINT       NOT NULL,
+  member_id  BIGINT                COMMENT 'NULL=本人；非空=家庭成员 id',
+  drug_name  VARCHAR(128) NOT NULL,
+  dose       VARCHAR(64)           COMMENT '如 1 片 / 5mg',
+  times      VARCHAR(200) NOT NULL COMMENT 'HH:mm 逗号分隔',
+  start_date DATE,
+  end_date   DATE,
+  enabled    TINYINT      NOT NULL DEFAULT 1,
+  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted    TINYINT      NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_med_plan_user ON medication_plan (user_id, enabled);
+
+-- ============================================================
+-- 医患随访与消息
+-- ============================================================
+CREATE TABLE IF NOT EXISTS follow_up_plan (
+  id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+  doctor_user_id  BIGINT       NOT NULL,
+  patient_user_id BIGINT       NOT NULL,
+  title           VARCHAR(200) NOT NULL,
+  content         VARCHAR(2000),
+  due_date        DATE,
+  status          VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE / DONE / CANCELLED',
+  created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted         TINYINT      NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_followup_doctor_patient ON follow_up_plan (doctor_user_id, patient_user_id);
+CREATE INDEX IF NOT EXISTS idx_followup_patient ON follow_up_plan (patient_user_id, status);
+
+CREATE TABLE IF NOT EXISTS care_message (
+  id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+  sender_user_id  BIGINT       NOT NULL,
+  receiver_user_id BIGINT      NOT NULL,
+  content         VARCHAR(2000) NOT NULL,
+  read_at         TIMESTAMP,
+  created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted         TINYINT      NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_care_msg_pair ON care_message (sender_user_id, receiver_user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_care_msg_receiver ON care_message (receiver_user_id, read_at);
+
+-- ============================================================
+-- 医生排班 / 号源容量（配置了排班后，该院区该科室该日期以排班为准）
+-- enabled=0 表示停诊/停用；同一时段多行容量相加
+-- ============================================================
+CREATE TABLE IF NOT EXISTS doctor_schedule (
+  id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+  doctor_user_id BIGINT       NOT NULL,
+  hospital_code  VARCHAR(32)  NOT NULL,
+  department     VARCHAR(64)  NOT NULL,
+  work_date      DATE         NOT NULL,
+  start_time     VARCHAR(5)   NOT NULL COMMENT 'HH:mm',
+  end_time       VARCHAR(5)   NOT NULL COMMENT ' HH:mm，不含端点',
+  capacity       INT          NOT NULL DEFAULT 3 COMMENT '每 30 分钟时段容量',
+  enabled        TINYINT      NOT NULL DEFAULT 1,
+  created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted        TINYINT      NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_lookup ON doctor_schedule (hospital_code, department, work_date, enabled);
+
+-- ============================================================
+-- 院方队列/叫号最近快照（Pull 或 Push 写入；前端只读这一份）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS booking_queue_state (
+  id                BIGINT AUTO_INCREMENT PRIMARY KEY,
+  external_order_no VARCHAR(64)  NOT NULL,
+  hospital_code     VARCHAR(32)  NOT NULL,
+  department        VARCHAR(64),
+  queue_no          VARCHAR(32),
+  pickup_code       VARCHAR(32),
+  state             VARCHAR(20)  NOT NULL DEFAULT 'WAITING',
+  current_called_no VARCHAR(32),
+  ahead_count       INT,
+  wait_minutes      INT,
+  room              VARCHAR(128),
+  source            VARCHAR(16)  NOT NULL DEFAULT 'HIS',
+  reported_at       TIMESTAMP,
+  created_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_queue_state_order ON booking_queue_state (hospital_code, external_order_no);
+
+-- ============================================================
+-- 患者自测指标（血压 / 血糖 / 体重 / 体温）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS self_metric (
+  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id     BIGINT       NOT NULL,
+  member_id   BIGINT                COMMENT 'NULL=本人；非空=家庭成员 id',
+  metric_type VARCHAR(20)  NOT NULL COMMENT 'BP / GLUCOSE / WEIGHT / TEMP',
+  value1      DOUBLE       NOT NULL COMMENT 'BP=收缩压, GLUCOSE=值, WEIGHT=kg, TEMP=℃',
+  value2      DOUBLE                COMMENT 'BP=舒张压',
+  unit        VARCHAR(20),
+  measured_at DATE         NOT NULL,
+  note        VARCHAR(200),
+  created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted     TINYINT      NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_self_metric_user ON self_metric (user_id, member_id, measured_at);
+
+-- ============================================================
+-- 随访反馈（患者回填，医生工作台查看并生成摘要）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS follow_up_feedback (
+  id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
+  plan_id             BIGINT       NOT NULL,
+  patient_user_id     BIGINT       NOT NULL,
+  doctor_user_id      BIGINT       NOT NULL,
+  member_id           BIGINT                COMMENT 'NULL=本人；非空=家庭成员 id',
+  symptom_change      VARCHAR(20)  NOT NULL COMMENT 'BETTER / SAME / WORSE',
+  symptom_note        VARCHAR(1000),
+  medication_adherence VARCHAR(20) COMMENT 'REGULAR / OCCASIONAL_MISSED / NOT_TAKING / NO_MEDICATION',
+  medication_note     VARCHAR(500),
+  rechecked           TINYINT      NOT NULL DEFAULT 0,
+  rechecked_date      DATE,
+  metric_snapshot     VARCHAR(1000)         COMMENT '提交时最近自测指标快照',
+  note                VARCHAR(1000),
+  created_at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted             TINYINT      NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_followup_feedback_plan ON follow_up_feedback (plan_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_followup_feedback_doctor ON follow_up_feedback (doctor_user_id, patient_user_id, created_at);
+
+-- ============================================================
+-- 家庭成员 / 代管档案
+-- 患者本人仍用 patient_profile（member_id 为 NULL 的历史数据视为本人）；
+-- 额外成员存本表，业务表通过 member_id 归属
+-- ============================================================
+CREATE TABLE IF NOT EXISTS family_member (
+  id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+  owner_user_id BIGINT       NOT NULL,
+  name         VARCHAR(64)  NOT NULL,
+  relation     VARCHAR(20),
+  birth_year   INT,
+  gender       VARCHAR(10),
+  allergy_json VARCHAR(2000) NOT NULL DEFAULT '[]',
+  chronic_json VARCHAR(2000) NOT NULL DEFAULT '[]',
+  medication_json VARCHAR(2000) NOT NULL DEFAULT '[]',
+  created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted      TINYINT      NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_family_owner ON family_member (owner_user_id);

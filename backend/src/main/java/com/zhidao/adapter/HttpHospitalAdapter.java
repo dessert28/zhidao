@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -284,6 +285,54 @@ public class HttpHospitalAdapter implements HospitalAdapter {
             return BookingResult.fail(outcome.message());
         }
         return BookingResult.ok(externalOrderNo);
+    }
+
+    @Override
+    public Optional<QueueInfo> queryQueue(String externalOrderNo) {
+        if (externalOrderNo == null || externalOrderNo.isBlank()) {
+            return Optional.empty();
+        }
+        URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + "/queue")
+                .queryParam("orderNo", externalOrderNo)
+                .build()
+                .encode()
+                .toUri();
+        CallOutcome outcome = executeWithRetry(HttpMethod.GET, uri, "");
+        if (!outcome.ok()) {
+            log.warn("查询院方队列失败 hospital={} orderNo={} reason={}",
+                    hospitalCode, externalOrderNo, outcome.message());
+            return Optional.empty();
+        }
+        JsonNode data = outcome.data();
+        if (data == null || !data.isObject()) {
+            return Optional.empty();
+        }
+        try {
+            String queueNo = data.path("queueNo").asText(null);
+            String pickupCode = data.path("pickupCode").asText(queueNo);
+            String state = data.path("state").asText("WAITING");
+            String currentCalled = data.path("currentCalledNo").asText(null);
+            Integer ahead = data.has("aheadCount") && !data.path("aheadCount").isNull()
+                    ? data.path("aheadCount").asInt() : null;
+            Integer wait = data.has("estimatedWaitMinutes") && !data.path("estimatedWaitMinutes").isNull()
+                    ? data.path("estimatedWaitMinutes").asInt() : null;
+            String room = data.path("room").asText(null);
+            LocalDateTime updatedAt = null;
+            String updatedRaw = data.path("updatedAt").asText("");
+            if (!updatedRaw.isBlank()) {
+                try {
+                    updatedAt = LocalDateTime.parse(updatedRaw, ISO_DT);
+                } catch (RuntimeException ignored) {
+                    updatedAt = null;
+                }
+            }
+            return Optional.of(new QueueInfo(
+                    externalOrderNo, queueNo, pickupCode, state, currentCalled,
+                    ahead, wait, room, updatedAt == null ? LocalDateTime.now() : updatedAt));
+        } catch (RuntimeException e) {
+            log.warn("解析院方队列响应失败 hospital={} orderNo={}: {}", hospitalCode, externalOrderNo, e.getMessage());
+            return Optional.empty();
+        }
     }
 
     private CallOutcome executeWithRetry(HttpMethod method, URI uri, String body) {

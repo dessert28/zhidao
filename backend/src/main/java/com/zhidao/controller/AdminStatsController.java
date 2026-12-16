@@ -31,10 +31,10 @@ public class AdminStatsController {
     /**
      * 概览。
      *
-     * <p>{@code hospitalCode} 可选：不传 = 全部院区汇总，传了 = 该院区视角。
-     * <b>不是权限参数</b>，只是一个展示口径 —— 谁能调这个接口由
-     * {@code SecurityConfig} 的 {@code hasRole("ADMIN")} 决定，
-     * 与院区无关（当前设计里管理员是平台级角色，没有归属院区）。
+     * <p>{@code hospitalCode} 可选：不传 = 全部院区汇总（院区管理员则是其
+     * 可访问的全部院区），传了 = 指定院区视角。是否允许访问该院区由
+     * {@code AdminScopeService} 按当前管理员在 {@code sys_admin_hospital}
+     * 里的绑定判断：平台管理员（无绑定）可看全部，院区管理员越权请求返回 403。
      */
     @GetMapping("/overview")
     public ApiResult<AdminStatsService.Overview> overview(

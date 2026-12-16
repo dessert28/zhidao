@@ -15,7 +15,10 @@ import com.zhidao.mapper.BookingOrderMapper;
 import com.zhidao.mapper.DoctorProfileMapper;
 import com.zhidao.mapper.MedicalRecordMapper;
 import com.zhidao.mapper.SysUserMapper;
+import com.zhidao.dto.DoctorNoteRequest;
 import com.zhidao.vo.DoctorPatientView;
+import com.zhidao.vo.DoctorQueueItem;
+import com.zhidao.vo.DoctorRecordView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -25,7 +28,11 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 医生工作台的患者列表与详情。
@@ -155,6 +162,138 @@ public class DoctorPatientService {
         return new CallerContext(id, hasDoctor, hasAdmin);
     }
 
+    /**
+     * 今日门诊队列：医生本人名下、指定日期的预约（不含已取消）。
+     * 管理员没有医生档案时用于核对全量当日预约。
+     */
+    public List<DoctorQueueItem> queue(LocalDate date) {
+        CallerContext caller = currentCaller();
+        LocalDate day = date == null ? LocalDate.now() : date;
+        LocalDateTime start = day.atStartOfDay();
+        LocalDateTime end = day.plusDays(1).atStartOfDay();
+
+        LambdaQueryWrapper<BookingOrder> qw = new LambdaQueryWrapper<BookingOrder>()
+                .ge(BookingOrder::getVisitTime, start)
+                .lt(BookingOrder::getVisitTime, end)
+                .ne(BookingOrder::getStatus, BookingOrder.STATUS_CANCELLED)
+                .orderByAsc(BookingOrder::getVisitTime)
+                .orderByAsc(BookingOrder::getId);
+        if (caller.isScopedDoctor()) {
+            if (caller.userId() == null) {
+                return List.of();
+            }
+            qw.eq(BookingOrder::getDoctorId, caller.userId());
+        } else if (!caller.isAdmin()) {
+            return List.of();
+        }
+
+        List<BookingOrder> orders = bookingMapper.selectList(qw);
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> patientIds = orders.stream()
+                .map(BookingOrder::getUserId)
+                .collect(Collectors.toSet());
+        Map<Long, SysUser> users = new HashMap<>();
+        for (SysUser u : userMapper.selectBatchIds(patientIds)) {
+            users.put(u.getId(), u);
+        }
+        return orders.stream()
+                .map(o -> {
+                    SysUser u = users.get(o.getUserId());
+                    return new DoctorQueueItem(
+                            o.getId(), o.getUserId(),
+                            u == null ? null : u.getDisplayName(),
+                            o.getHospitalCode(), o.getDepartment(), o.getVisitTime(),
+                            o.getStatus(), o.getCheckinAt());
+                })
+                .toList();
+    }
+
+    /** 医生完成就诊：只允许操作自己名下的预约（管理员可核对） */
+    public BookingOrder completeVisit(long bookingId, String clientIp) {
+        CallerContext caller = currentCaller();
+        BookingOrder order = requireOwnedBooking(caller, bookingId);
+        if (BookingOrder.STATUS_CANCELLED.equals(order.getStatus())
+                || BookingOrder.STATUS_COMPLETED.equals(order.getStatus())) {
+            throw new BizException(40901, "当前预约状态不能标记为已完成");
+        }
+        order.setStatus(BookingOrder.STATUS_COMPLETED);
+        if (bookingMapper.updateById(order) == 0) {
+            throw new BizException(40905, "这张预约单刚刚被其他操作修改过，请刷新后重试。");
+        }
+        insertDoctorAudit(caller, order.getUserId(), AccessAudit.ACTION_DOCTOR_COMPLETE,
+                List.of(), clientIp);
+        return order;
+    }
+
+    /** 医生写接诊记录：写入患者的跨院就诊记录（来源标记 DOCTOR） */
+    public MedicalRecord writeNote(long bookingId, DoctorNoteRequest req, String clientIp) {
+        CallerContext caller = currentCaller();
+        BookingOrder order = requireOwnedBooking(caller, bookingId);
+        MedicalRecord record = new MedicalRecord();
+        record.setUserId(order.getUserId());
+        record.setHospitalCode(order.getHospitalCode());
+        record.setVisitDate(order.getVisitTime().toLocalDate());
+        record.setDepartment(order.getDepartment());
+        record.setDiagnosisBrief(req.diagnosisBrief().trim());
+        String note = req.note() == null ? null : req.note().trim();
+        record.setOcrText(note == null || note.isEmpty() ? null : note);
+        record.setFileName("医生接诊记录");
+        record.setSource("DOCTOR");
+        recordMapper.insert(record);
+        insertDoctorAudit(caller, order.getUserId(), AccessAudit.ACTION_DOCTOR_NOTE,
+                List.of(record.getId()), clientIp);
+        return record;
+    }
+
+    /**
+     * 单份报告详情：仅限授权窗口内的患者，读取后写 DOCTOR_VIEW 审计。
+     * 返回脱敏后的报告正文（ocrText），不返回任何原文/附件。
+     */
+    public DoctorRecordView recordDetail(long patientId, long recordId, String clientIp) {
+        CallerContext caller = currentCaller();
+        SysUser u = userMapper.selectById(patientId);
+        if (u == null || !PATIENT.equals(u.getRole())) {
+            throw new BizException(40401, "患者不存在");
+        }
+        if (caller.isScopedDoctor()) {
+            if (caller.userId() == null || !hasActiveWindow(caller.userId(), patientId)) {
+                insertDoctorAudit(caller, patientId, AccessAudit.ACTION_DOCTOR_DENIED,
+                        List.of(), clientIp);
+                throw new BizException(40301, "无权查阅非本人接诊窗口内的患者档案");
+            }
+        } else if (!caller.isAdmin()) {
+            throw new BizException(40301, "无权查阅该患者");
+        }
+        MedicalRecord r = recordMapper.selectById(recordId);
+        if (r == null || !r.getUserId().equals(patientId)) {
+            throw new BizException(40401, "病历不存在");
+        }
+        insertDoctorAudit(caller, patientId, AccessAudit.ACTION_DOCTOR_VIEW,
+                List.of(recordId), clientIp);
+        return new DoctorRecordView(r.getId(), r.getVisitDate(), r.getHospitalCode(),
+                r.getDepartment(), r.getDiagnosisBrief(), r.getOcrText(), r.getFileName(),
+                r.getSource(), r.getCreatedAt());
+    }
+
+    private BookingOrder requireOwnedBooking(CallerContext caller, long bookingId) {
+        BookingOrder order = bookingMapper.selectById(bookingId);
+        if (order == null) {
+            throw new BizException(40401, "预约不存在");
+        }
+        if (caller.isScopedDoctor()) {
+            if (caller.userId() == null || !caller.userId().equals(order.getDoctorId())) {
+                insertDoctorAudit(caller, order.getUserId(), AccessAudit.ACTION_DOCTOR_DENIED,
+                        List.of(), null);
+                throw new BizException(40301, "无权操作非本人接诊的预约");
+            }
+        } else if (!caller.isAdmin()) {
+            throw new BizException(40301, "无权操作该预约");
+        }
+        return order;
+    }
+
     private List<Long> authorizedPatientIds(long doctorId) {
         LocalDateTime windowStart = LocalDateTime.now().minusDays(WINDOW_DAYS);
         return bookingMapper.selectList(new LambdaQueryWrapper<BookingOrder>()
@@ -248,7 +387,7 @@ public class DoctorPatientService {
     private DoctorPatientView build(SysUser u, List<DoctorPatientView.RecordItem> records,
                                     List<DoctorPatientView.BookingItem> bookings) {
         long userId = u.getId();
-        PatientProfile p = patientService.getProfile(userId);
+        PatientProfile p = patientService.getProfile(userId, null);
 
         Long recordCount = recordMapper.selectCount(new LambdaQueryWrapper<MedicalRecord>()
                 .eq(MedicalRecord::getUserId, userId));
