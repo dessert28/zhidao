@@ -105,7 +105,7 @@ describe('EventRenderer', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('plan 将 decision 映射为中文并展示 reason', () => {
+  it('plan 步骤聚合进「AI 处理过程」折叠块，decision 映射为中文并展示 reason', () => {
     const cases: Array<[StreamEvent & { type: 'plan' }, string]> = [
       [
         {
@@ -155,34 +155,44 @@ describe('EventRenderer', () => {
     ];
 
     for (const [event, expected] of cases) {
-      render(<EventRenderer event={event} />);
+      const { container } = render(
+        <TurnView userText="我不舒服" text="" status="done" events={[event]} />,
+      );
+      const details = container.querySelector('details');
+      expect(details).toBeTruthy();
+      expect(details?.open).toBe(false);
+      expect(details?.querySelector('summary')?.textContent).toContain('AI 处理过程 · 1 步');
       expect(screen.getByText(expected)).toBeTruthy();
       cleanup();
     }
   });
 
   it('plan 的 reason 为空时仅展示中文 decision；未知 decision 回退原值', () => {
-    render(
-      <EventRenderer
-        event={{
-          type: 'plan',
-          decision: 'triage',
-          reason: '   ',
-          agents: ['triage'],
-        }}
+    const { container } = render(
+      <TurnView
+        userText="我不舒服"
+        text=""
+        status="done"
+        events={[{ type: 'plan', decision: 'triage', reason: '   ', agents: ['triage'] }]}
       />,
     );
+    expect(container.querySelector('details')).toBeTruthy();
     expect(screen.getByText('调度：分诊')).toBeTruthy();
     cleanup();
 
     render(
-      <EventRenderer
-        event={{
-          type: 'plan',
-          decision: 'custom_step' as unknown as 'triage',
-          reason: '自定义步骤',
-          agents: [],
-        }}
+      <TurnView
+        userText="我不舒服"
+        text=""
+        status="done"
+        events={[
+          {
+            type: 'plan',
+            decision: 'custom_step' as unknown as 'triage',
+            reason: '自定义步骤',
+            agents: [],
+          },
+        ]}
       />,
     );
     expect(screen.getByText('调度（custom_step）：自定义步骤')).toBeTruthy();
@@ -331,5 +341,46 @@ describe('TurnView', () => {
     );
 
     expect(screen.getAllByRole('link', { name: '去挂号' })).toHaveLength(1);
+  });
+
+  it('过程轨迹按序列出 plan/tool_call/retry，retry 带 alert 安全高亮', () => {
+    const { container } = render(
+      <TurnView
+        userText="我头疼，建议吃点布洛芬吗"
+        text="我先核对一下你的用药记录。"
+        status="done"
+        events={[
+          {
+            type: 'plan',
+            decision: 'retrieve',
+            reason: '需要检索用药规范',
+            agents: ['retrieval'],
+          },
+          {
+            type: 'tool_call',
+            name: 'knowledge_search',
+            args: { query: '布洛芬 禁忌' },
+          },
+          {
+            type: 'retry',
+            reason: '缺少用药冲突核对',
+            from: 'reviewer',
+            to: 'triage',
+            round: 2,
+          },
+        ]}
+      />,
+    );
+
+    expect(container.querySelector('details')).toBeTruthy();
+    expect(screen.getByText('AI 处理过程 · 3 步')).toBeTruthy();
+    expect(screen.getByText('调度（循证检索）：需要检索用药规范')).toBeTruthy();
+    expect(screen.getByText('调用工具 knowledge_search')).toBeTruthy();
+    expect(screen.getByText('{"query":"布洛芬 禁忌"}')).toBeTruthy();
+
+    const retryStep = screen.getByText('自检未通过 · 第 2 次重试');
+    expect(retryStep.className).toContain('text-alert');
+    const dot = retryStep.parentElement?.querySelector('span[aria-hidden="true"]');
+    expect(dot?.className).toContain('bg-alert-solid');
   });
 });

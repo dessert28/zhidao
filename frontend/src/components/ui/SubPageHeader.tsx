@@ -16,7 +16,7 @@
  *
  * 病历页滚到时间轴还剩半屏，此时最常做的两个动作是"切去看指标"
  * 和"回到我的"。这两个动作都在这条带上，所以它得跟着走。
- * `top-14` 正好让开高度 56px 的顶栏，滚动时不会叠在一起。
+ * `top-[var(--app-header-h)]` 让开顶栏（手机两行、桌面单行），滚动时不会叠在一起。
  * ------------------------------------------------------------------ */
 
 import type { ReactNode } from 'react';
@@ -87,7 +87,7 @@ export function SubPageHeader({ title, subtitle, action }: SubPageHeaderProps) {
       */}
       <nav
         aria-label="健康档案分页"
-        className="sticky top-14 z-10 -mx-4 mt-3 border-b border-gray-100 bg-gray-50/90 px-4 py-2 backdrop-blur-md"
+        className="sticky top-[var(--app-header-h)] z-10 -mx-4 mt-3 border-b border-gray-100 bg-gray-50/90 px-4 py-2 backdrop-blur-md"
       >
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100/80 p-1">
           {TABS.map(({ to, label, Icon }) => {

@@ -47,8 +47,11 @@ export function buttonClass({
   className,
 }: ButtonClassOptions = {}): string {
   return cn(
-    'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors',
-    'disabled:cursor-not-allowed disabled:opacity-100',
+    'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium',
+    'transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out-soft',
+    // 按压反馈：轻微下陷，让"点到了"有手感；减少动画偏好下关闭
+    'active:scale-[0.97] motion-reduce:active:scale-100',
+    'disabled:cursor-not-allowed disabled:opacity-100 disabled:active:scale-100',
     VARIANT[variant],
     SIZE[size],
     className,

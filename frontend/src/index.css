@@ -115,6 +115,16 @@
     --neutral: 71 85 105;
 
     color-scheme: light;
+
+    /* 患者端顶栏高度：手机两行（控件行+导航行），≥640px 单行。
+       SubPageHeader 吸顶与 ChatPage 的 min-h 都引用它，避免三处各写一个 56px。 */
+    --app-header-h: 6rem;
+  }
+
+  @media (min-width: 640px) {
+    :root {
+      --app-header-h: 3.5rem;
+    }
   }
 
   /* ------------------------------------------------------------------
@@ -247,7 +257,7 @@
   }
 
   body {
-    @apply bg-gray-50 text-gray-900;
+    @apply bg-gray-50 text-gray-900 transition-colors duration-300;
     font-feature-settings: 'tnum';
   }
 
@@ -355,6 +365,29 @@
   }
   .stagger-1 > *:nth-child(3) {
     animation: fade-up 220ms ease-out 90ms both;
+  }
+
+  /* 加载骨架：一层极淡的扫光，表示"在加载"而不是"空白"。
+     用同一组变量色，深色下自动收敛。keyframes 放这里保证不依赖 utility 被扫描。 */
+  .skeleton {
+    @apply rounded-lg bg-gray-100;
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(var(--surface) / 0.7) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
   }
 }
 

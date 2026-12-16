@@ -303,12 +303,13 @@ export default function TodayPage() {
        * 骨架必须包含英雄区，且高度接近。
        * 原来这里是 3 个 h-24，内容一到位整页会往下跳一截 ——
        * 滑到一半被顶开比"多看一眼骨架"更难受。
+       * .skeleton 的扫光说明"正在读"，比纯灰块更像内容马上就来。
        */
       <div className="space-y-5">
-        <div className="h-[300px] animate-pulse rounded-3xl bg-gray-100" />
+        <div className="skeleton h-[300px] rounded-3xl" />
         <div className="space-y-2">
           {[0, 1].map((i) => (
-            <div key={i} className="h-20 animate-pulse rounded-xl bg-gray-100" />
+            <div key={i} className="skeleton h-20 rounded-xl" />
           ))}
         </div>
       </div>
@@ -357,8 +358,9 @@ export default function TodayPage() {
         pb-20：给底部那条悬浮的「问一句」留位置。
         不留的话，最后一行说明会被它压住 —— 而那行字恰好是免责说明，
         是这个产品最不能含糊的一句话。
+        stagger-1：前三个区块错峰入场，视线从上往下落，不整屏一起闪。
       */}
-      <div className="space-y-5 pb-20">
+      <div className="stagger-1 space-y-5 pb-20">
         {/* 公告放在英雄区之前：院方停诊/时间调整这类信息，先于"今天吃什么药" */}
         <NoticeBar />
 

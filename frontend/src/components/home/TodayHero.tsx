@@ -136,11 +136,12 @@ export function TodayHero({
 
         <QuickActions />
 
-        {/* 卡底：核心数字 + 主行动。两者都在拇指热区 */}
-        <div className="mt-4 flex items-center gap-3 border-t border-gray-200/80 pt-3.5">
+        {/* 卡底：核心数字 + 主行动。两者都在拇指热区。
+            窄屏/特大档一行放不下时主行动换到下一行，不挤断文案 */}
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-gray-200/80 pt-3.5">
           {slotsTotal > 0 ? <ProgressRing taken={recorded} total={slotsTotal} /> : null}
 
-          <p className="min-w-0 flex-1 text-xs leading-relaxed text-gray-600">
+          <p className="min-w-[10rem] flex-1 text-xs leading-relaxed text-gray-600">
             {slotsTotal === 0 ? (
               '还没有从病历里读到用药安排'
             ) : recorded === 0 ? (

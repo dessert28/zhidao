@@ -27,6 +27,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Logo from './components/ui/Logo';
 import { currentRole, isSignedOut } from './lib/api';
 import DemoGuide from './components/DemoGuide';
+import MemberSwitcher from './components/MemberSwitcher';
 import { GearIcon, GuideIcon, MoonIcon, SunIcon, TypeIcon } from './components/ui/icons';
 import { TEXT_SCALE_OPTIONS } from './hooks/useTextScale';
 import { UiPrefsProvider, useUiPrefs } from './hooks/ui-prefs';
@@ -141,12 +142,12 @@ function AppShell() {
   return (
     <div className="flex min-h-dvh flex-col">
       <OfflineBanner />
-      <header className="sticky top-0 z-20 border-b border-gray-200/80 bg-surface/80 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-2xl items-center gap-2.5 px-4">
+      <header className="sticky top-0 z-20 border-b border-gray-200/80 bg-surface/80 backdrop-blur-md transition-colors">
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center gap-x-2.5 px-4">
           <Link
             to="/"
             aria-label="智诊通 · 回到首页"
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap"
+            className="flex h-14 shrink-0 items-center gap-2 whitespace-nowrap"
           >
             <Logo size={36} />
             <span className="hidden text-sm font-semibold tracking-wide text-gray-900 sm:inline">
@@ -155,13 +156,13 @@ function AppShell() {
           </Link>
 
           {/*
-            导航可横向滚动，不换行。
-            开了"特大"（132%）之后五项目标在 420px 屏上仍然放不下 ——
-            宁可让用户横滑，也不能让「到院」竖着排成两行。
-            右侧渐隐是必须的：不加的话最后一项会被硬切一半，看起来像排版坏了。
+            手机（<640px）：导航独占第二行，五项全可见、不横滑 ——
+            横滑意味着「到院」「我的」等于不存在，特大档下尤其如此。
+            桌面（≥640px）：回到单行，保留横滑 + 右侧渐隐兜底。
+            只渲染一份链接：窄屏靠 order-last + w-full 换行，宽屏还原原位。
           */}
           <nav
-            className="ml-auto flex min-w-0 items-center gap-0.5 overflow-x-auto whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-18px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="order-last flex w-full items-center justify-between gap-0.5 pb-2 whitespace-nowrap sm:order-none sm:ml-auto sm:w-auto sm:min-w-0 sm:justify-start sm:overflow-x-auto sm:pb-0 sm:[mask-image:linear-gradient(to_right,black_calc(100%-18px),transparent)] sm:[scrollbar-width:none] sm:[&::-webkit-scrollbar]:hidden"
             aria-label="主导航"
           >
             {NAV.map((n) => {
@@ -184,73 +185,78 @@ function AppShell() {
             })}
           </nav>
 
-          {/*
-            演示导览：四张卡片把分散在四个页面的亮点串成一条 2 分钟路径。
-            窄屏只留图标，避免把五个导航项挤没。
-          */}
-          <button
-            type="button"
-            onClick={() => setGuideOpen(true)}
-            aria-label="打开演示导览"
-            title="2 分钟看懂智诊通"
-            className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-1.5 text-brand-700 transition-colors hover:bg-brand-100 sm:px-2"
-          >
-            <GuideIcon size={15} />
-            <span className="hidden text-2xs font-medium sm:inline">演示导览</span>
-          </button>
+          {/* 控件组：常驻第一行右侧，手机/桌面同一份，不与导航抢位置 */}
+          <div className="ml-auto flex h-14 items-center gap-2.5">
+            {/*
+              演示导览：四张卡片把分散在四个页面的亮点串成一条 2 分钟路径。
+              窄屏只留图标，第一行更宽松。
+            */}
+            <MemberSwitcher />
 
-          {/*
-            字号：一个按钮循环三档。
-            需要它的人不会去翻设置，翻不到就等于没有 —— 所以它必须在顶栏。
-          */}
-          <button
-            type="button"
-            onClick={() => setScale(nextScale.value)}
-            aria-label={`字号：当前${scaleLabel}，点一下切到${nextScale.label}`}
-            title={`字号：${scaleLabel}（点一下切到${nextScale.label}）`}
-            className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-gray-200 bg-surface px-1.5 text-gray-500 transition-colors hover:text-gray-900"
-          >
-            <TypeIcon size={15} />
-            <span className="text-2xs font-medium tabular-nums">{scaleLabel}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              aria-label="打开演示导览"
+              title="2 分钟看懂智诊通"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-1.5 text-brand-700 transition-colors hover:bg-brand-100 sm:px-2"
+            >
+              <GuideIcon size={15} />
+              <span className="hidden text-2xs font-medium sm:inline">演示导览</span>
+            </button>
 
-          {/*
-            深色切换。只放一个图标，而不是"跟随系统/浅色/深色"三段控件 ——
-            顶栏放不下，三选一留在「我的」页。
-          */}
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={resolved === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
-            title={
-              resolved === 'dark'
-                ? '切换到浅色模式'
-                : `切换到深色模式${mode === 'system' ? '（现在是跟随系统）' : ''}`
-            }
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-surface text-gray-500 transition-colors hover:text-gray-900"
-          >
-            {resolved === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
-          </button>
+            {/*
+              字号：一个按钮循环三档。
+              需要它的人不会去翻设置，翻不到就等于没有 —— 所以它必须在顶栏。
+            */}
+            <button
+              type="button"
+              onClick={() => setScale(nextScale.value)}
+              aria-label={`字号：当前${scaleLabel}，点一下切到${nextScale.label}`}
+              title={`字号：${scaleLabel}（点一下切到${nextScale.label}）`}
+              className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-gray-200 bg-surface px-1.5 text-gray-500 transition-colors hover:text-gray-900"
+            >
+              <TypeIcon size={15} />
+              <span className="text-2xs font-medium tabular-nums">{scaleLabel}</span>
+            </button>
 
-          {/*
-            设置单独一个图标。
-            理由：评审现场要现场填 Key 时，找不到它等于这个功能不存在。
-            「我的」页里也有入口，但顶栏这个是不需要思考的那条路。
-          */}
-          <Link
-            to="/settings"
-            aria-label="模型设置"
-            title="模型设置（填 API Key）"
-            aria-current={pathname === '/settings' ? 'page' : undefined}
-            className={
-              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ' +
-              (pathname === '/settings'
-                ? 'border-brand-300 bg-brand-50 text-brand-700'
-                : 'border-gray-200 bg-surface text-gray-500 hover:text-gray-900')
-            }
-          >
-            <GearIcon size={16} />
-          </Link>
+            {/*
+              深色切换。只放一个图标，而不是"跟随系统/浅色/深色"三段控件 ——
+              顶栏放不下，三选一留在「我的」页。
+            */}
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={resolved === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+              title={
+                resolved === 'dark'
+                  ? '切换到浅色模式'
+                  : `切换到深色模式${mode === 'system' ? '（现在是跟随系统）' : ''}`
+              }
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-surface text-gray-500 transition-colors hover:text-gray-900"
+            >
+              {resolved === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
+            </button>
+
+            {/*
+              设置单独一个图标。
+              理由：评审现场要现场填 Key 时，找不到它等于这个功能不存在。
+              「我的」页里也有入口，但顶栏这个是不需要思考的那条路。
+            */}
+            <Link
+              to="/settings"
+              aria-label="模型设置"
+              title="模型设置（填 API Key）"
+              aria-current={pathname === '/settings' ? 'page' : undefined}
+              className={
+                'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ' +
+                (pathname === '/settings'
+                  ? 'border-brand-300 bg-brand-50 text-brand-700'
+                  : 'border-gray-200 bg-surface text-gray-500 hover:text-gray-900')
+              }
+            >
+              <GearIcon size={16} />
+            </Link>
+          </div>
         </div>
       </header>
 

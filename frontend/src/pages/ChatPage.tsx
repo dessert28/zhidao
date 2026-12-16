@@ -153,14 +153,14 @@ export default function ChatPage() {
 
   return (
     /*
-      高度用 dvh - header(56) - main 的上下 padding(48)，把输入区稳定压在底部。
-      之前算的是 8rem（=128px），比实际可用高度少了一截，
-      结果输入区下面还留着一条空白，而屏幕底部又什么都没接住，
-      在 800px 高的窗口里看起来像"内容漂在半空"。
+      高度用 dvh - 顶栏(--app-header-h) - main 的上下 padding(3.5rem)，
+      把输入区稳定压在底部。顶栏手机是两行（6rem）、≥640px 单行（3.5rem），
+      所以必须跟着 CSS 变量走：写死单行高度，手机上输入区下面会多出一截空白，
+      屏幕底部又什么都没接住，看起来像"内容漂在半空"。
       dvh 而不是 vh：移动端浏览器的地址栏收起/展开会改变可视高度，
       用 vh 会让输入框被地址栏遮住半截。
     */
-    <div className="flex min-h-[calc(100dvh-7rem)] flex-col">
+    <div className="flex min-h-[calc(100dvh-var(--app-header-h)-3.5rem)] flex-col">
       {turns.length === 0 ? (
         <div className="flex flex-1 flex-col justify-center py-8">
           <h1 className="text-xl font-semibold tracking-tight text-gray-900">
@@ -184,12 +184,14 @@ export default function ChatPage() {
             </p>
           ) : null}
 
+          {/* 错峰入场：每张卡比上一张晚 45ms，与 .stagger-1 的节奏一致 */}
           <div className="mt-6 grid gap-2 sm:grid-cols-2">
-            {EXAMPLES.map((e) => (
+            {EXAMPLES.map((e, idx) => (
               <button
                 key={e.label}
                 type="button"
                 onClick={() => void submit(e.text)}
+                style={{ animationDelay: `${idx * 45}ms` }}
                 className="group animate-fade-up rounded-xl border border-gray-200 bg-surface p-3 text-left transition-all duration-150 hover:-translate-y-px hover:border-brand-300 hover:shadow-sm"
               >
                 <div className="text-2xs font-medium uppercase tracking-wider text-brand-700">

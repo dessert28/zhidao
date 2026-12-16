@@ -221,10 +221,22 @@ export default {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
         },
+        // 折叠面板/卡片展开：从 98% 放大到 100%，幅度小才不"跳"
+        'scale-in': {
+          '0%': { opacity: '0', transform: 'scale(0.98)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
+        // 吸顶条/折叠内容下落
+        'slide-down': {
+          '0%': { opacity: '0', transform: 'translateY(-4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
       },
       animation: {
         'fade-up': 'fade-up 220ms ease-out both',
         'fade-in': 'fade-in 180ms ease-out both',
+        'scale-in': 'scale-in 160ms ease-out both',
+        'slide-down': 'slide-down 180ms ease-out both',
       },
       transitionTimingFunction: {
         'out-soft': 'cubic-bezier(0.22, 1, 0.36, 1)',

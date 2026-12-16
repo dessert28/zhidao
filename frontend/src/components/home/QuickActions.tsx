@@ -69,10 +69,10 @@ export function QuickActions() {
           >
             <Icon size={16} />
           </span>
-          <span className="truncate">{label}</span>
+          <span className="min-w-0 leading-snug">{label}</span>
           <ChevronRightIcon
             size={12}
-            className="ml-auto shrink-0 text-brand-500 opacity-0 transition-opacity group-hover:opacity-100"
+            className="ml-auto hidden shrink-0 text-brand-500 opacity-0 transition-opacity group-hover:opacity-100 sm:block"
           />
         </Link>
       ))}

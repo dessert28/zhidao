@@ -124,6 +124,7 @@ export default function BookingPage() {
    * 日期条是横向滚动的，但原版没有任何"右边还有"的提示 ——
    * 截图里最后一天被切掉一半，评委很容易以为页面排版坏了。
    * 用两侧箭头 + 边缘渐隐把"可滑动"这件事说出来，按钮只在真有内容时显示。
+   * 横滑容器 pr-9 给右侧圆形箭头让位：滑到底时最后一枚日期完整可读。
    */
   const dateStripRef = useRef<HTMLDivElement>(null);
   const [stripEdges, setStripEdges] = useState({ left: false, right: true });
@@ -497,7 +498,7 @@ export default function BookingPage() {
             ref={dateStripRef}
             onScroll={updateStripEdges}
             className={
-              '-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ' +
+              '-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 pr-9 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ' +
               (stripEdges.left && stripEdges.right
                 ? '[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]'
                 : stripEdges.left

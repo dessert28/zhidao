@@ -14,6 +14,7 @@ import { useTts } from '../hooks/useTts';
 import { Link, useInRouterContext } from 'react-router-dom';
 import type { BookingPreview } from '@shared/types/contract';
 import { WaitingIndicator } from './WaitingIndicator';
+import { ChevronRightIcon } from './ui/icons';
 
 /** 服务端渲染的卡片：直接注入 HTML */
 function ServerCard({ html }: { html: string }) {
@@ -25,16 +26,6 @@ function ServerCard({ html }: { html: string }) {
       // 因此这里注入是安全的。
       dangerouslySetInnerHTML={{ __html: html }}
     />
-  );
-}
-
-/** 未渲染的上下文事件：折叠成一行浅色说明，不干扰主内容 */
-function MetaLine({ label }: { label: string }) {
-  return (
-    <div className="flex items-center gap-2 text-xs text-gray-400">
-      <span className="h-px w-4 bg-gray-200" />
-      {label}
-    </div>
   );
 }
 
@@ -197,6 +188,89 @@ function formatPlanLabel(decision: string, reason?: string): string {
   return trimmedReason ? `调度（${label}）：${trimmedReason}` : `调度：${label}`;
 }
 
+/** args 摘要：JSON 截断到约 80 字，够看清「查了什么」就行，不倾倒完整参数 */
+function summarizeArgs(args: Record<string, unknown>): string {
+  const json = JSON.stringify(args);
+  return json.length > 80 ? `${json.slice(0, 80)}…` : json;
+}
+
+/**
+ * 「AI 处理过程」折叠块（docs/24 暂缓项 3 的落地）。
+ *
+ * <p>过程事件（plan/tool_call/tool_result/retry）原来以单行灰色 MetaLine
+ * 散落在回答里，患者不该一边读结论一边读调度日志。现在结论留在外面、
+ * 过程收进里面：默认收起，标题报步数，想核对的人点开逐步看。
+ *
+ * <p>两类内容仍外露、不进轨迹：review_trace 自检结果面板，以及
+ * tool_result 带 html 时的 RAG 依据卡 —— 它们是「结论的证据」，
+ * 不是过程日志；轨迹里只为后者列一行步骤。
+ *
+ * <p>retry（自检打回重做）与失败的工具调用是安全相关事件，
+ * 用 alert 语义色高亮 —— 这是本块唯一的彩色，其余一律灰字。
+ */
+function ProcessTrace({ steps }: { steps: StreamEvent[] }) {
+  if (steps.length === 0) return null;
+
+  return (
+    <details className="group">
+      <summary
+        className={
+          'inline-flex cursor-pointer select-none list-none items-center gap-1 rounded ' +
+          'py-0.5 pr-1 text-xs leading-relaxed text-gray-500 transition-colors ' +
+          'hover:text-brand-700 [&::-webkit-details-marker]:hidden'
+        }
+      >
+        <ChevronRightIcon
+          size={11}
+          className="shrink-0 text-gray-400 transition-transform duration-150 group-open:rotate-90"
+        />
+        AI 处理过程 · {steps.length} 步
+      </summary>
+      <ol className="mt-1.5 space-y-1 group-open:animate-slide-down">
+        {steps.map((e, i) => {
+          let label: string;
+          let extra: string | null = null;
+          let safety = false;
+          switch (e.type) {
+            case 'plan':
+              label = formatPlanLabel(e.decision, e.reason);
+              break;
+            case 'tool_call':
+              label = `调用工具 ${e.name}`;
+              extra = summarizeArgs(e.args);
+              break;
+            case 'tool_result':
+              label = `${e.name} · ${e.ok ? '成功' : '失败'}`;
+              safety = !e.ok;
+              break;
+            case 'retry':
+              label = `自检未通过 · 第 ${e.round} 次重试`;
+              safety = true;
+              break;
+            default:
+              return null;
+          }
+          return (
+            <li
+              key={`${e.type}-${i}`}
+              className="flex items-start gap-2 text-xs leading-relaxed text-gray-500"
+            >
+              <span
+                aria-hidden="true"
+                className={`mt-2 h-1 w-1 shrink-0 rounded-full ${safety ? 'bg-alert-solid' : 'bg-gray-300'}`}
+              />
+              <span className={safety ? 'font-medium text-alert' : undefined}>
+                {label}
+                {extra ? <span className="ml-1 break-all text-gray-400">{extra}</span> : null}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </details>
+  );
+}
+
 export function EventRenderer({
   event,
   onQuickReply,
@@ -255,13 +329,12 @@ export function EventRenderer({
     case 'booking_preview_card':
       return <BookingPreviewCard preorder={event.preorder} />;
 
-    /* 以下为过程事件，不做视觉呈现，只在开发时可见 */
+    /* 过程事件不再单行散落：TurnView 把它们聚合成「AI 处理过程」折叠块。
+       tool_result 带 html 时的 RAG 依据卡仍外露（它是证据，不是日志） */
     case 'plan':
-      return <MetaLine label={formatPlanLabel(event.decision, event.reason)} />;
     case 'retry':
-      return <MetaLine label={`自检未通过，第 ${event.round} 次重试`} />;
     case 'tool_call':
-      return <MetaLine label={`调用工具 ${event.name}`} />;
+      return null;
     case 'tool_result':
       return event.html ? <ServerCard html={event.html} /> : null;
     case 'token':
@@ -327,6 +400,12 @@ export function TurnView({
     .map((d) => d.name.trim())
     .filter((name) => Boolean(name) && name !== '门诊导诊台');
 
+  /* 过程事件聚合成折叠轨迹，放在回答与卡片之后：先结论，后过程 */
+  const processSteps = events.filter(
+    (e) =>
+      e.type === 'plan' || e.type === 'tool_call' || e.type === 'tool_result' || e.type === 'retry',
+  );
+
   return (
     <div className="space-y-3">
       {/* 用户气泡：右对齐 */}
@@ -353,6 +432,8 @@ export function TurnView({
             quickReplyDisabled={quickReplyDisabled}
           />
         ))}
+
+        <ProcessTrace steps={processSteps} />
 
         {status === 'done' && !hasBookingPreview && fallbackDepartments.length > 0 ? (
           <FallbackBookingEntry departments={fallbackDepartments} />
