@@ -383,4 +383,35 @@ describe('TurnView', () => {
     const dot = retryStep.parentElement?.querySelector('span[aria-hidden="true"]');
     expect(dot?.className).toContain('bg-alert-solid');
   });
+
+  it('RAG 检索结果在轨迹中列出依据条数与来源标题', () => {
+    const { container } = render(
+      <TurnView
+        userText="肺结节怎么复查"
+        text="按报告建议的时间复查。"
+        status="done"
+        events={[
+          {
+            type: 'tool_result',
+            name: 'hybrid_search',
+            ok: true,
+            result: {
+              count: 2,
+              sources: [
+                { docId: 'kb-027', title: '胸部 CT 发现肺结节的随访与就诊' },
+                { docId: 'kb-009', title: '慢性病复诊的间隔建议' },
+              ],
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(container.querySelector('details')).toBeTruthy();
+    expect(screen.getByText('AI 处理过程 · 1 步')).toBeTruthy();
+    expect(screen.getByText(/检索到 2 条循证依据/)).toBeTruthy();
+    expect(
+      screen.getByText(/胸部 CT 发现肺结节的随访与就诊、慢性病复诊的间隔建议/),
+    ).toBeTruthy();
+  });
 });

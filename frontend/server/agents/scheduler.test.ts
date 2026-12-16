@@ -222,6 +222,8 @@ const mkInput = (
 describe('Agent：失败要给不同的话术', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
     vi.resetModules();
   });
 
@@ -263,6 +265,22 @@ describe('Agent：失败要给不同的话术', () => {
     const caveat = out.events.find((e) => e.type === 'caveat');
     expect(caveat && 'text' in caveat ? caveat.text : '').toContain('没有可预约的号源');
   });
+
+  it(
+    'MCP_TRANSPORT=stdio：stdio 启动失败降级 inproc，排程链路仍走通',
+    async () => {
+      stubCatalogAndSlots();
+      vi.stubEnv('MCP_TRANSPORT', 'stdio');
+      vi.stubEnv('MCP_STDIO_COMMAND', 'zhidao-mcp-missing-binary-for-test');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { makeScheduler } = await import('./scheduler');
+      const out = await makeScheduler()(mkInput('挂内分泌科'));
+      expect(out.events.some((e) => e.type === 'booking_preview_card')).toBe(true);
+      expect(out.payload.preview?.hospitalCode).toBe('Z2-JFL');
+      expect(warn).toHaveBeenCalled();
+    },
+    20_000,
+  );
 
   it('有号 → 发出 booking_preview_card 与 timeline_card', async () => {
     stubCatalogAndSlots();

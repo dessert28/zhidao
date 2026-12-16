@@ -169,8 +169,8 @@ async function parseSseResponse(res: Response): Promise<ParsedChatSse> {
 }
 
 function mockHospitalTools() {
-  vi.doMock('../agents/tools/mcp-hospital.js', () => ({
-    listHospitalCatalog: {
+  vi.doMock('../agents/tools/mcp-hospital.js', () => {
+    const listHospitalCatalog = {
       name: 'list_hospital_catalog',
       description: 'mock',
       inputSchema: { type: 'object', properties: {}, required: [] },
@@ -184,14 +184,14 @@ function mockHospitalTools() {
           },
         ],
       }),
-    },
-    listHospitals: {
+    };
+    const listHospitals = {
       name: 'list_hospitals',
       description: 'mock',
       inputSchema: { type: 'object', properties: {}, required: [] },
       handler: async () => ({ status: 'ok' as const, data: ['Z2-JFL'] }),
-    },
-    listSlots: {
+    };
+    const listSlots = {
       name: 'list_slots',
       description: 'mock',
       inputSchema: { type: 'object', properties: {}, required: [] },
@@ -201,8 +201,8 @@ function mockHospitalTools() {
           { visitTime: '2026-12-10T09:00:00', doctorName: '张医生', remaining: 5 },
         ],
       }),
-    },
-    holdSlot: {
+    };
+    const holdSlot = {
       name: 'hold_slot',
       description: 'mock',
       inputSchema: { type: 'object', properties: {}, required: [] },
@@ -210,8 +210,25 @@ function mockHospitalTools() {
         status: 'ok' as const,
         data: { id: 1, externalOrderNo: null },
       }),
-    },
-  }));
+    };
+    // MCP 客户端 inproc 通道经 getTool / HOSPITAL_TOOLS 查找工具；
+    // 只导出 handler 对象会让调度器在测试里拿到 unknown tool。
+    const tools = [listSlots, holdSlot, listHospitals, listHospitalCatalog];
+    return {
+      listHospitalCatalog,
+      listHospitals,
+      listSlots,
+      holdSlot,
+      HOSPITAL_TOOLS: tools,
+      getTool: (name: string) => tools.find((t) => t.name === name),
+      toolManifest: () =>
+        tools.map((t) => ({
+          name: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema,
+        })),
+    };
+  });
 }
 
 describe('/api/chat 路由级会话复位与安全审查', () => {

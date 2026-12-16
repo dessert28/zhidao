@@ -295,10 +295,29 @@ function ProcessTrace({ steps }: { steps: StreamEvent[] }) {
               label = `调用工具 ${e.name}`;
               extra = summarizeArgs(e.args);
               break;
-            case 'tool_result':
-              label = `${e.name} · ${e.ok ? '成功' : '失败'}`;
-              safety = !e.ok;
+            case 'tool_result': {
+              /*
+               * 检索类工具把 RAG 来源放在 result.sources 里（retrieval.ts
+               * 复用 tool_result 承载引用）。轨迹里直接报出检索到几条、
+               * 标题是什么，患者点开过程就能核对结论依据了哪几条资料；
+               * 完整摘要仍由外露的引用卡展示。
+               */
+              const sources =
+                e.name === 'hybrid_search'
+                  ? ((e.result as { sources?: Array<{ title?: unknown }> } | null)?.sources ?? [])
+                  : [];
+              const titles = sources
+                .map((s) => (typeof s?.title === 'string' ? s.title : ''))
+                .filter(Boolean);
+              if (e.name === 'hybrid_search' && e.ok) {
+                label = `检索到 ${sources.length} 条循证依据`;
+                extra = titles.length > 0 ? `：${titles.join('、')}` : null;
+              } else {
+                label = `${e.name} · ${e.ok ? '成功' : '失败'}`;
+                safety = !e.ok;
+              }
               break;
+            }
             case 'retry':
               label = `自检未通过 · 第 ${e.round} 次重试`;
               safety = true;

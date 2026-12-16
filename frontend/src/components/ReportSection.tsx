@@ -31,7 +31,11 @@ import {
 } from '../lib/health/reports';
 import { interpretReport, hasInterpretation, type ReportInterpretation } from '../lib/health/interpret';
 import type { TermHit } from '../lib/health/glossary';
-import { fetchAiTerms } from '../lib/health/interpret-ai';
+import {
+  fetchReportInterpretation,
+  type FollowUpReminderDraft,
+  type ReportSource,
+} from '../lib/health/interpret-ai';
 import {
   parseLabValues,
   summarizeLabValues,
@@ -334,13 +338,24 @@ function flagText(flag: LabFlag): string {
   return '';
 }
 
-/** 术语注解 + 免责脚注 */
+/** 术语注解 + 循证依据 + 复查提醒草稿 + 免责脚注 */
 function TermNotes({ interp, record }: { interp: ReportInterpretation; record: MedicalRecord }) {
   const [ai, setAi] = useState<{
     state: 'idle' | 'loading' | 'done' | 'failed';
     terms: TermHit[];
+    sources: ReportSource[];
+    reminderDraft: FollowUpReminderDraft | null;
+    caveat: string;
+    termsUnavailable: { reason: string; message: string } | null;
     message?: string;
-  }>({ state: 'idle', terms: [] });
+  }>({
+    state: 'idle',
+    terms: [],
+    sources: [],
+    reminderDraft: null,
+    caveat: '',
+    termsUnavailable: null,
+  });
 
   const terms = useMemo(() => {
     // AI 补的词排在后面：内置词库是核对过的，先看它
@@ -349,17 +364,43 @@ function TermNotes({ interp, record }: { interp: ReportInterpretation; record: M
   }, [interp.terms, ai.terms]);
 
   async function askAi() {
-    setAi({ state: 'loading', terms: ai.terms });
-    const r = await fetchAiTerms(
+    setAi((prev) => ({ ...prev, state: 'loading', message: undefined }));
+    const r = await fetchReportInterpretation(
       record.ocrText ?? '',
       terms.map((t) => t.term),
+      { fileName: record.fileName },
     );
     if (r.ok) {
-      setAi({ state: 'done', terms: [...ai.terms, ...r.terms] });
+      setAi((prev) => {
+        const seen = new Set(prev.terms.map((t) => t.term));
+        const merged = [...prev.terms];
+        for (const t of r.terms) {
+          if (seen.has(t.term)) continue;
+          seen.add(t.term);
+          merged.push(t);
+        }
+        return {
+          ...prev,
+          state: 'done',
+          terms: merged,
+          sources: r.sources,
+          reminderDraft: r.reminderDraft,
+          caveat: r.caveat,
+          termsUnavailable: r.termsUnavailable,
+          message: undefined,
+        };
+      });
     } else {
-      setAi({ state: 'failed', terms: ai.terms, message: r.message });
+      setAi((prev) => ({
+        ...prev,
+        state: 'failed',
+        termsUnavailable: r.termsUnavailable ?? prev.termsUnavailable,
+        message: r.message,
+      }));
     }
   }
+
+  const failureMessage = ai.message ?? ai.termsUnavailable?.message;
 
   return (
     <div className="mt-2.5 border-t border-dashed border-gray-200 pt-2">
@@ -396,18 +437,87 @@ function TermNotes({ interp, record }: { interp: ReportInterpretation; record: M
             'disabled:cursor-wait disabled:opacity-60'
           }
         >
-          {ai.state === 'loading' ? '补充中…' : '让 AI 补充没收录的术语'}
+          {ai.state === 'loading' ? '解读中…' : 'AI 补充术语与依据'}
         </button>
-        {ai.state === 'failed' && ai.message ? (
-          <span className="text-2xs text-gray-400">{ai.message}</span>
+        {ai.state === 'failed' && failureMessage ? (
+          <span className="text-2xs text-gray-400">{failureMessage}</span>
         ) : null}
-        {ai.state === 'done' && ai.terms.length === 0 ? (
+        {ai.state === 'done' && ai.termsUnavailable ? (
+          <span className="text-2xs text-gray-400">{ai.termsUnavailable.message}</span>
+        ) : null}
+        {ai.state === 'done' && !ai.termsUnavailable && ai.terms.length === 0 ? (
           <span className="text-2xs text-gray-400">没有补出新的术语</span>
         ) : null}
       </div>
 
+      {ai.state === 'done' ? (
+        <>
+          <EvidenceSources sources={ai.sources} />
+          {ai.reminderDraft?.shouldRemind ? (
+            <ReminderDraftCard draft={ai.reminderDraft} />
+          ) : null}
+          {ai.caveat ? (
+            <p className="mt-1.5 text-2xs leading-relaxed text-gray-400">{ai.caveat}</p>
+          ) : null}
+        </>
+      ) : null}
+
       {/* 脚注常驻：它是这块内容的性质说明，不能折 */}
       <p className="mt-2 text-2xs leading-relaxed text-gray-400">{interp.caveat}</p>
+    </div>
+  );
+}
+
+/** 循证依据：折叠区，列出知识库条目标题 / 摘要 / 编号 */
+function EvidenceSources({ sources }: { sources: ReportSource[] }) {
+  return (
+    <details className="mt-2 rounded-lg border border-gray-200 bg-surface/60 px-2.5 py-2">
+      <summary className="cursor-pointer text-2xs font-medium text-gray-500">
+        依据（{sources.length} 条）
+      </summary>
+      {sources.length > 0 ? (
+        <ul className="mt-1.5 space-y-1.5">
+          {sources.map((s, i) => (
+            <li key={`${s.docId}-${i}`} className="text-xs leading-relaxed text-gray-600">
+              <div className="flex flex-wrap items-baseline gap-1.5">
+                <span className="font-medium text-gray-700">{s.title}</span>
+                <span className="text-3xs text-gray-400">{s.docId}</span>
+              </div>
+              <p className="mt-0.5 text-gray-500">{s.snippet}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-xs leading-relaxed text-gray-500">
+          知识库里暂时没找到与这份报告直接相关的科普条目，请以报告原文与医生意见为准。
+        </p>
+      )}
+    </details>
+  );
+}
+
+/** 复查提醒草稿：只展示，不落库、不自动创建 */
+function ReminderDraftCard({ draft }: { draft: FollowUpReminderDraft }) {
+  return (
+    <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/60 px-2.5 py-2">
+      <div className="flex flex-wrap items-baseline gap-1.5">
+        <span className="text-2xs font-medium text-amber-800">复查提醒草稿</span>
+        <span className="rounded bg-amber-600 px-1 py-0.5 text-3xs text-white">草稿</span>
+      </div>
+      <p className="mt-1 text-xs font-medium leading-relaxed text-gray-800">{draft.title}</p>
+      <p className="mt-1 text-xs leading-relaxed text-gray-600">{draft.detail}</p>
+      <p className="mt-1 text-2xs leading-relaxed text-gray-500">{draft.reason}</p>
+      <p className="mt-1 text-2xs leading-relaxed text-gray-600">
+        {draft.suggestedDate
+          ? `建议日期（按报告区间下限估算）：${draft.suggestedDate}`
+          : '未从报告文字中提取到明确复查时间'}
+      </p>
+      {draft.dueHint ? (
+        <p className="mt-0.5 text-2xs leading-relaxed text-gray-500">{draft.dueHint}</p>
+      ) : null}
+      <p className="mt-1.5 text-2xs leading-relaxed text-amber-800">
+        草稿，不会自动创建，请以报告原文与医生意见为准。
+      </p>
     </div>
   );
 }

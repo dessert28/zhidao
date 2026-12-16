@@ -40,12 +40,8 @@ import type { AgentEvent } from '@shared/types/events';
 import { emptyOutput, safeRun } from './safe-run.js';
 // 院方能力走工具层（MCP 形状，见 docs/10 D3）。
 // 不在这里直接 fetch：超时与错误分类由工具层统一做一份。
-import {
-  listSlots,
-  listHospitalCatalog,
-  type SlotDto,
-  type HospitalCatalogEntry,
-} from './tools/mcp-hospital.js';
+import { callHospitalTool } from '../mcp/client.js';
+import type { SlotDto, HospitalCatalogEntry } from './tools/mcp-hospital.js';
 
 export const SCHEDULER_TIMEOUT_MS = 8000;
 
@@ -226,10 +222,9 @@ type SlotQueryResult =
 /**
  * 查某个院区某科室的号源。
  *
- * <p>实现改为走工具层（`tools/mcp-hospital.ts` 的 `listSlots`），
- * 不再在这里直接 fetch —— 工具层统一做超时、错误分类，
- * 而且签名与 MCP tool schema 对齐（docs/10 D3），
- * 将来换 transport 不用动这个 Agent。
+ * <p>实现走统一 MCP 客户端入口（`mcp/client.ts` 的 `callHospitalTool`），
+ * 可按 MCP_TRANSPORT 切换 inproc / stdio；不再在这里直接 fetch ——
+ * 工具层统一做超时、错误分类。
  *
  * <p>这里只把工具的三态结果翻译成本 Agent 需要的四种情况：
  * 三种失败给三种话术 —— "后端没起"让用户去起服务，
@@ -241,7 +236,11 @@ async function querySlots(
   department: string,
   date: string,
 ): Promise<SlotQueryResult> {
-  const r = await listSlots.handler({ hospitalCode, department, date });
+  const r = await callHospitalTool<SlotDto[]>('list_slots', {
+    hospitalCode,
+    department,
+    date,
+  });
 
   if (r.status === 'ok') {
     return { ok: true, slots: r.data, hospitalCode };
@@ -275,7 +274,7 @@ function hospitalNameFrom(entry: HospitalCatalogEntry | undefined, code: string)
  * 体验上等同于系统坏了。
  */
 async function resolveHospitals(preferred: string | null): Promise<HospitalCatalogEntry[]> {
-  const r = await listHospitalCatalog.handler({});
+  const r = await callHospitalTool<HospitalCatalogEntry[]>('list_hospital_catalog', {});
   const catalog: HospitalCatalogEntry[] =
     r.status === 'ok'
       ? r.data
