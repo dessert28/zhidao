@@ -97,9 +97,9 @@ export function QueueEstimateCard({ orderId }: QueueEstimateCardProps) {
   const isMissed = e.state === 'MISSED';
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-surface">
+    <section aria-label="排队情况" className="rounded-xl border border-gray-200 bg-surface">
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-3 py-2">
-        <span className="text-xs font-medium text-gray-700">排队情况</span>
+        <h2 className="text-xs font-medium text-gray-700">排队情况</h2>
         <span className={`text-xs ${meta.tone}`}>
           · {isHis ? '院方实时' : meta.label}
         </span>
@@ -171,7 +171,7 @@ export function QueueEstimateCard({ orderId }: QueueEstimateCardProps) {
         {/* 免责说明常驻，不可关闭 —— 见文件头第 1 点 */}
         <p className="mt-1.5 text-xs leading-relaxed text-gray-400">{e.disclaimer}</p>
       </div>
-    </div>
+    </section>
   );
 }
 

@@ -376,10 +376,10 @@ export default function HealthPage() {
 /* ============================ 一句话总结 ============================ */
 
 const HEADLINE_TONE = {
-  alert: 'border-alert-line bg-alert-soft',
-  clinical: 'border-clinical-line bg-clinical-soft',
-  done: 'border-done-line bg-done-soft',
-  neutral: 'border-gray-200 bg-surface',
+  alert: { card: 'border-gray-200 border-l-4 border-l-alert bg-surface', label: 'text-alert' },
+  clinical: { card: 'border-gray-200 border-l-4 border-l-clinical bg-surface', label: 'text-clinical' },
+  done: { card: 'border-gray-200 border-l-4 border-l-done bg-surface', label: 'text-done' },
+  neutral: { card: 'border-gray-200 border-l-4 border-l-gray-300 bg-surface', label: 'text-gray-500' },
 } as const;
 
 function HeadlineCard({
@@ -391,9 +391,10 @@ function HeadlineCard({
   label: string;
   text: string;
 }) {
+  const meta = HEADLINE_TONE[tone];
   return (
-    <div className={`rounded-2xl border p-4 shadow-card ${HEADLINE_TONE[tone]}`}>
-      <div className="text-2xs font-medium tracking-wide text-gray-500">{label}</div>
+    <div className={`rounded-2xl border p-4 shadow-card ${meta.card}`}>
+      <div className={`text-2xs font-medium tracking-wide ${meta.label}`}>{label}</div>
       <p className="mt-1 text-sm leading-relaxed text-gray-900">{text}</p>
     </div>
   );
@@ -601,7 +602,7 @@ function MedicationSection({
                     {m.visitDate || ''}
                   </span>
                 ) : (
-                  <span className="ml-auto rounded bg-amber-600 px-1.5 py-0.5 text-xs text-white">
+                  <span className="ml-auto rounded bg-alert-solid px-1.5 py-0.5 text-xs text-white">
                     用法未记录
                   </span>
                 )}
@@ -675,13 +676,13 @@ function MedicationCheckCard({
           value={candidate}
           onChange={(e) => setCandidate(e.target.value)}
           placeholder="例如 阿莫西林 / 布洛芬"
-          className="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 bg-surface px-2.5 text-xs text-gray-800 outline-none focus:border-brand-400"
+          className="h-10 min-w-0 flex-1 rounded-lg border border-gray-200 bg-surface px-2.5 text-xs text-gray-800 outline-none focus:border-brand-700"
         />
         <button
           type="button"
           disabled={loading}
           onClick={() => void run()}
-          className="h-9 shrink-0 rounded-lg bg-action px-3 text-xs font-medium text-white disabled:bg-gray-300"
+          className="h-10 shrink-0 rounded-lg bg-action px-3 text-xs font-medium text-white disabled:bg-gray-300"
         >
           {loading ? '核对中…' : '核对一下'}
         </button>
@@ -847,7 +848,7 @@ function MedicationPlanSection() {
               value={drugName}
               onChange={(e) => setDrugName(e.target.value)}
               placeholder="例如 二甲双胍"
-              className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2.5 text-xs text-gray-800 outline-none focus:border-brand-400"
+              className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2.5 text-xs text-gray-800 outline-none focus:border-brand-700"
             />
           </label>
           <label className="text-2xs text-gray-500">
@@ -856,7 +857,7 @@ function MedicationPlanSection() {
               value={dose}
               onChange={(e) => setDose(e.target.value)}
               placeholder="例如 0.5g 1 片"
-              className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2.5 text-xs text-gray-800 outline-none focus:border-brand-400"
+              className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2.5 text-xs text-gray-800 outline-none focus:border-brand-700"
             />
           </label>
           <label className="text-2xs text-gray-500">
@@ -865,7 +866,7 @@ function MedicationPlanSection() {
               value={times}
               onChange={(e) => setTimes(e.target.value)}
               placeholder="08:00,20:00"
-              className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2.5 text-xs text-gray-800 outline-none focus:border-brand-400"
+              className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2.5 text-xs text-gray-800 outline-none focus:border-brand-700"
             />
           </label>
           <div className="grid grid-cols-2 gap-2">
@@ -875,7 +876,7 @@ function MedicationPlanSection() {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs text-gray-800 outline-none focus:border-brand-400"
+                className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs text-gray-800 outline-none focus:border-brand-700"
               />
             </label>
             <label className="text-2xs text-gray-500">
@@ -884,7 +885,7 @@ function MedicationPlanSection() {
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs text-gray-800 outline-none focus:border-brand-400"
+                className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs text-gray-800 outline-none focus:border-brand-700"
               />
             </label>
           </div>
@@ -1035,7 +1036,7 @@ function SelfMetricSection({
           <select
             value={type}
             onChange={(e) => setType(e.target.value)}
-            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-400"
+            className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-700"
           >
             {Object.entries(SELF_METRIC_LABEL).map(([k, label]) => (
               <option key={k} value={k}>
@@ -1050,7 +1051,7 @@ function SelfMetricSection({
             value={v1}
             onChange={(e) => setV1(e.target.value)}
             inputMode="decimal"
-            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-400"
+            className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-700"
           />
         </label>
         {type === 'BP' ? (
@@ -1060,7 +1061,7 @@ function SelfMetricSection({
               value={v2}
               onChange={(e) => setV2(e.target.value)}
               inputMode="decimal"
-              className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-400"
+              className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-700"
             />
           </label>
         ) : null}
@@ -1071,7 +1072,7 @@ function SelfMetricSection({
             value={measuredAt}
             max={today}
             onChange={(e) => setMeasuredAt(e.target.value)}
-            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-400"
+            className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-700"
           />
         </label>
         <label className="text-2xs text-gray-500">
@@ -1079,7 +1080,7 @@ function SelfMetricSection({
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-400"
+            className="mt-1 h-10 w-full rounded-lg border border-gray-200 bg-surface px-2 text-xs outline-none focus:border-brand-700"
           />
         </label>
       </div>
@@ -1264,6 +1265,24 @@ function TrendSection({ trends, recordCount }: { trends: MarkerTrend[]; recordCo
 function TrendCard({ trend }: { trend: MarkerTrend }) {
   const last = trend.points[trend.points.length - 1]!;
   const abnormal = last.level !== 'normal';
+  /* 只画最近 5 次：更早的数据交给病历和趋势文字，不再挤进一条小折线 */
+  const recent = trend.points.slice(-5);
+  const values = recent.map((p) => p.value);
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = max - min || 1;
+  const W = 120;
+  const H = 36;
+  const PAD = 4;
+  const coords = recent.map((p, i) => ({
+    ...p,
+    x: PAD + (i * (W - PAD * 2)) / Math.max(recent.length - 1, 1),
+    y: PAD + (1 - (p.value - min) / span) * (H - PAD * 2),
+  }));
+  const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const summary = `最近 ${recent.length} 次：${recent
+    .map((p) => `${p.date.slice(5, 10)} ${p.value}${trend.unit}`)
+    .join('，')}`;
 
   return (
     <div
@@ -1282,7 +1301,7 @@ function TrendCard({ trend }: { trend: MarkerTrend }) {
         </span>
         <span className="text-xs text-gray-500">{trend.unit}</span>
         {abnormal ? (
-          <span className="ml-auto rounded bg-amber-600 px-1.5 py-0.5 text-xs text-white">
+          <span className="ml-auto rounded bg-alert-solid px-1.5 py-0.5 text-xs text-white">
             {last.level === 'high' ? '偏高' : '偏低'}
           </span>
         ) : (
@@ -1294,27 +1313,51 @@ function TrendCard({ trend }: { trend: MarkerTrend }) {
 
       <p className="mt-1 text-xs leading-relaxed text-gray-600">{trend.trendText}</p>
 
-      {/* 少量数据点时画出简单的走势：三个以上的点才有意义 */}
-      {trend.points.length >= 2 ? (
-        <div className="mt-2 flex items-end gap-1.5">
-          {trend.points.map((p) => {
-            const max = Math.max(...trend.points.map((x) => x.value));
-            const min = Math.min(...trend.points.map((x) => x.value));
-            const span = max - min || 1;
-            const h = 8 + ((p.value - min) / span) * 24;
-            return (
-              <div key={p.date} className="flex flex-col items-center gap-0.5">
-                <div
-                  className={`w-2 rounded-sm ${
-                    p.level === 'normal' ? 'bg-gray-300' : 'bg-amber-500'
-                  }`}
-                  style={{ height: `${h}px` }}
-                  title={`${p.date}: ${p.value}`}
-                />
-                <span className="text-3xs text-gray-400">{p.date.slice(5, 7)}月</span>
-              </div>
-            );
-          })}
+      {/* 折线 + 数据点：两个以上的点才有走势可看；正常点用品牌色，异常点用警示实心色 */}
+      {recent.length >= 2 ? (
+        <div className="mt-2 flex items-center gap-3">
+          <svg
+            role="img"
+            aria-label={`${trend.name}${summary}`}
+            viewBox={`0 0 ${W} ${H}`}
+            className="h-10 w-32 shrink-0 text-brand-700"
+          >
+            <title>{`${trend.name}${summary}`}</title>
+            <polyline
+              points={polyline}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {coords.map((c, i) => (
+              <circle
+                key={`${c.date}-${i}`}
+                cx={c.x}
+                cy={c.y}
+                r="2.5"
+                className={c.level === 'normal' ? 'fill-brand-700' : 'fill-alert-solid'}
+              >
+                <title>{`${c.date}: ${c.value}${trend.unit}`}</title>
+              </circle>
+            ))}
+          </svg>
+          <div className="min-w-0 text-3xs text-gray-500">
+            <div>最近 {recent.length} 次</div>
+            <div className="tabular-nums">
+              {recent[0]!.date.slice(5, 10)} – {recent[recent.length - 1]!.date.slice(5, 10)}
+            </div>
+          </div>
+          <ul className="sr-only">
+            {recent.map((p, i) => (
+              <li key={`${p.date}-${i}`}>
+                {p.date}：{p.value}
+                {trend.unit}
+                {p.level === 'normal' ? '，参考范围内' : p.level === 'high' ? '，偏高' : '，偏低'}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
     </div>

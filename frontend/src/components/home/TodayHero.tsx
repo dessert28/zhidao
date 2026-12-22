@@ -44,6 +44,8 @@ export interface TodayHeroProps {
   todayCount: number;
   /** 今天有没有任何安排 */
   hasAnything: boolean;
+  /** 是否已经上传过记录（决定主行动文案） */
+  hasRecords: boolean;
   /** 今天是否要去医院（决定主行动文案） */
   hasVisitToday: boolean;
   /** 有没有未来的预约 */
@@ -63,6 +65,7 @@ export function TodayHero({
   skipped,
   todayCount,
   hasAnything,
+  hasRecords,
   hasVisitToday,
   hasUpcomingBooking,
 }: TodayHeroProps) {
@@ -80,9 +83,9 @@ export function TodayHero({
     ? { to: '/visit', label: '今天怎么走' }
     : hasUpcomingBooking
       ? { to: '/visit', label: '看我的预约' }
-      : slotsTotal > 0
-        ? { to: '/chat', label: '去问诊' }
-        : { to: '/records', label: '上传病历' };
+      : hasAnything || hasRecords
+        ? { to: '/chat', label: '问 AI 导诊' }
+        : { to: '/records', label: '上传第一份病历' };
 
   /*
    * 副标题：有数据就说数据，没数据就说能做什么。
@@ -93,9 +96,10 @@ export function TodayHero({
     todayCount > 0 ? `${todayCount} 项待办要确认` : '',
   ].filter(Boolean);
 
-  const subtitle = hasAnything
-    ? `${facts.join('，')}。`
-    : '把病历交给我，我帮你看懂指标、记住要吃的药，告诉你今天该做什么、到院怎么走。';
+  const subtitle =
+    hasAnything || hasRecords
+      ? `${facts.join('，') || '已整理你的跨院记录'}。`
+      : '把散落在各家医院的病历收回到自己手里：该挂什么科、做过哪些检查、哪些可能重复、什么时候复查，先帮你理清。';
 
   return (
     <section
@@ -103,18 +107,20 @@ export function TodayHero({
       aria-label="今天的概况"
     >
       <div className="relative">
-        {/* 身份徽标：第一眼说明这是"患者端"，也是全页唯一的品牌露出处 */}
+        {/* 身份徽标：第一眼说明这是"患者端 + 跨院健康档案"，不是又一个挂号 App */}
         <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2 py-0.5 text-2xs font-semibold tracking-wide text-brand-700 ring-1 ring-brand-200">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-500" />
             智诊通 · 患者端
           </span>
-          <span className="text-2xs text-gray-500">一生连续的跨院健康管理</span>
+          <span className="text-2xs font-medium tracking-wide text-accent">
+            跨院健康档案 AI 助手
+          </span>
         </div>
 
         {/* 身份行：Hi + 日期胶囊。日期在右，和"今天"这个主题呼应 */}
         <div className="flex items-start gap-3">
-          <span className="font-serif text-[30px] font-bold italic leading-none tracking-tight text-brand-700">
+          <span className="font-serif text-3xl font-bold italic leading-none tracking-tight text-brand-700">
             Hi
           </span>
           <div
@@ -122,14 +128,14 @@ export function TodayHero({
             aria-label={`${month}${day}日`}
           >
             <span className="block text-2xs font-semibold text-brand-700">{month}</span>
-            <span className="block text-[17px] font-bold leading-tight tabular-nums text-gray-900">
+            <span className="block text-base font-bold leading-tight tabular-nums text-gray-900">
               {day}
             </span>
           </div>
         </div>
 
-        <h1 className="mt-2.5 text-[23px] font-bold leading-snug tracking-tight text-gray-900 sm:text-2xl">
-          我是你的 AI 导诊助手
+        <h1 className="mt-2.5 text-2xl font-bold leading-snug tracking-tight text-gray-900">
+          把散落在各家医院的病历，收回到你自己手里。
         </h1>
 
         <p className="mt-1.5 text-sm font-medium leading-relaxed text-gray-700">{subtitle}</p>
@@ -169,8 +175,7 @@ export function TodayHero({
             to={primary.to}
             className={buttonClass({
               size: 'md',
-              className:
-                'shrink-0 rounded-full bg-gradient-to-br from-brand-600 to-brand-700 shadow-card hover:brightness-105',
+              className: 'shrink-0 rounded-full shadow-card',
             })}
           >
             {primary.label}

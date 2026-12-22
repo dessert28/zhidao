@@ -1066,8 +1066,16 @@ export function rememberHospitalCatalog(list: readonly HospitalCatalogEntry[]): 
   for (const h of list) hospitalNames.set(h.code, h.name);
 }
 
+/**
+ * 去掉院区展示名里的「（演示）」后缀。
+ * 合规提示统一由页面顶部的演示数据集横幅承担，列表里每条重复一遍只会污染阅读。
+ */
+export function displayHospitalName(name: string): string {
+  return name.replace(/（演示）/g, '').trim();
+}
+
 export function hospitalName(code: string): string {
-  return hospitalNames.get(code) ?? code;
+  return displayHospitalName(hospitalNames.get(code) ?? code);
 }
 
 /** 拉一次院区目录并记住。调用失败不抛：展示名降级为编码，其他功能不受影响 */

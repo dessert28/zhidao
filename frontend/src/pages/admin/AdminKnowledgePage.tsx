@@ -296,7 +296,7 @@ export default function AdminKnowledgePage() {
               className={
                 'rounded-full px-2.5 py-1 text-2xs font-medium transition-colors ' +
                 (kbDepartment === ''
-                  ? 'bg-brand-600 text-white'
+                  ? 'bg-action text-white'
                   : 'border border-gray-200 bg-surface text-gray-600 hover:border-brand-300')
               }
             >
@@ -312,7 +312,7 @@ export default function AdminKnowledgePage() {
                   className={
                     'rounded-full px-2.5 py-1 text-2xs font-medium transition-colors ' +
                     (active
-                      ? 'bg-brand-600 text-white'
+                      ? 'bg-action text-white'
                       : 'border border-gray-200 bg-surface text-gray-600 hover:border-brand-300')
                   }
                 >

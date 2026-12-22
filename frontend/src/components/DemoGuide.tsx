@@ -31,7 +31,7 @@ interface DemoStep {
 
 const STEPS: DemoStep[] = [
   {
-    title: 'AI 问诊',
+    title: 'AI 导诊',
     desc: '四类示例一次看清：急症红线短路、信息不足追问、直接分诊、越界安全改写。',
     cta: '去试试 →',
     to: '/chat',
@@ -110,7 +110,7 @@ export function DemoGuide({ open, onClose }: DemoGuideProps) {
             type="button"
             onClick={onClose}
             aria-label="关闭导览"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 text-lg leading-none text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gray-200 text-lg leading-none text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
           >
             ×
           </button>
@@ -140,7 +140,7 @@ export function DemoGuide({ open, onClose }: DemoGuideProps) {
                   />
                 </span>
                 <span className="mt-1 block text-xs leading-relaxed text-gray-600">{desc}</span>
-                <span className="mt-1.5 block text-2xs font-medium text-brand-700">{cta}</span>
+                <span className="mt-1.5 block text-2xs font-medium text-accent-strong">{cta}</span>
               </span>
             </Link>
           ))}

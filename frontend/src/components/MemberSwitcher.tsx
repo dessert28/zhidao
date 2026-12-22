@@ -37,7 +37,7 @@ export default function MemberSwitcher() {
         setValue(id);
         window.location.reload();
       }}
-      className="h-8 max-w-[86px] shrink-0 rounded-lg border border-gray-200 bg-surface px-1.5 text-2xs text-gray-700 outline-none focus:border-brand-400"
+      className="h-10 max-w-[96px] shrink-0 rounded-lg border border-gray-200 bg-surface px-1.5 text-2xs text-gray-700 outline-none focus:border-brand-700"
       title="切换家庭成员"
     >
       {members.map((m) => (

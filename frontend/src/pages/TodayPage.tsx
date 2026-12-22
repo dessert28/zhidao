@@ -24,6 +24,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AiDailyBrief } from '../components/home/AiDailyBrief';
 import { AskBar } from '../components/home/AskBar';
 import { JourneyStrip } from '../components/home/JourneyStrip';
 import { NextBookingBanner, type UpcomingBooking } from '../components/home/NextBookingBanner';
@@ -58,7 +59,9 @@ import {
   type DoseLog,
   type DoseStatus,
 } from '../lib/health/dose-log';
-import { dedupeByLatest, extractMedications } from '../lib/health/medications';
+import { dedupeByLatest, extractMedications, isInstructionComplete } from '../lib/health/medications';
+import { detectDuplicateExams } from '../lib/exam/duplicate';
+import { useIntroVisibility } from '../hooks/useJudgeMode';
 
 interface State {
   loading: boolean;
@@ -87,6 +90,7 @@ export default function TodayPage() {
    * 后端挂了也该照常显示（患者最需要它的时刻，往往正是别的都不响的时刻）。
    */
   const [doseLog, setDoseLog] = useState<DoseLog>(() => readDoseLog());
+  const { show: showIntro } = useIntroVisibility();
 
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, failure: null }));
@@ -144,14 +148,30 @@ export default function TodayPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  const plan = useMemo(() => {
+  const meds = useMemo(() => {
     const all = state.records.flatMap((r) =>
       extractMedications(r.ocrText ?? '', r.hospitalCode, r.visitDate),
     );
-    return buildDosePlan(dedupeByLatest(all));
+    return dedupeByLatest(all);
   }, [state.records]);
+  const plan = useMemo(() => buildDosePlan(meds), [meds]);
+
+  const duplicateCount = useMemo(() => detectDuplicateExams(state.records).length, [state.records]);
+  const hospitalCount = useMemo(
+    () => new Set(state.records.map((r) => r.hospitalCode)).size,
+    [state.records],
+  );
+  const medsToAskCount = useMemo(
+    () => meds.filter((m) => !isInstructionComplete(m)).length,
+    [meds],
+  );
 
   const today = todayStr(now);
+  const dueReminderCount = useMemo(
+    () =>
+      state.reminders.filter((r) => r.status === 'PENDING' && r.dueAt.slice(0, 10) <= today).length,
+    [state.reminders, today],
+  );
   const todayStatus = getDayStatus(doseLog, today);
   const progress = summarizeProgress(
     plan.slots.map((s) => s.id),
@@ -351,6 +371,7 @@ export default function TodayPage() {
   const medCount = countDistinctMeds(plan.slots);
   // 只算「今天」：明天有预约不代表今天有安排，标题不能替用户把话说满
   const hasAnything = plan.slots.length > 0 || agenda.todayItems.length > 0;
+  const hasRecords = state.records.length > 0;
 
   return (
     <>
@@ -359,6 +380,7 @@ export default function TodayPage() {
         不留的话，最后一行说明会被它压住 —— 而那行字恰好是免责说明，
         是这个产品最不能含糊的一句话。
         stagger-1：前三个区块错峰入场，视线从上往下落，不整屏一起闪。
+        桌面端两列：左列是定位、AI 简报与叙事，右列是今天的药与待办。
       */}
       <div className="stagger-1 space-y-5 pb-20">
         {/* 公告放在英雄区之前：院方停诊/时间调整这类信息，先于"今天吃什么药" */}
@@ -366,53 +388,79 @@ export default function TodayPage() {
 
         {nextBooking ? <NextBookingBanner booking={nextBooking} /> : null}
 
-        <TodayHero
-          now={now}
-          slotsTotal={plan.slots.length}
-          medCount={medCount}
-          taken={progress.taken}
-          skipped={progress.skipped}
-          todayCount={agenda.todayItems.length}
-          hasAnything={hasAnything}
-          hasVisitToday={nextBooking?.today ?? false}
-          hasUpcomingBooking={nextBooking != null}
-        />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start">
+          <div className="space-y-5">
+            <TodayHero
+              now={now}
+              slotsTotal={plan.slots.length}
+              medCount={medCount}
+              taken={progress.taken}
+              skipped={progress.skipped}
+              todayCount={agenda.todayItems.length}
+              hasAnything={hasAnything}
+              hasRecords={hasRecords}
+              hasVisitToday={nextBooking?.today ?? false}
+              hasUpcomingBooking={nextBooking != null}
+            />
 
-        {/* 差异化叙事与信任边界：原来只在 README 里，评委第一屏看不到 */}
-        <TrustStrip />
-        <JourneyStrip />
+            {/*
+              差异化叙事与信任边界：首次访问或评审模式完整展示，
+              日常模式只留一行「了解隐私边界」入口，首页回到今天要做什么。
+            */}
+            {showIntro ? (
+              <>
+                <TrustStrip />
+                <JourneyStrip />
+              </>
+            ) : (
+              <p className="text-xs leading-relaxed text-gray-600">
+                文本病历原文留在本机，发送前先脱敏。
+                <Link to="/privacy" className="ml-1 font-medium text-brand-700 underline underline-offset-2">
+                  了解隐私边界
+                </Link>
+              </p>
+            )}
+          </div>
 
-      {/* 空态不再单独占一张卡 —— 英雄区已经说了"今天没有安排"并给出唯一动作，
-          两张卡说同一句话只会让人以为漏翻了什么 */}
+          <div className="space-y-5">
+            <AiDailyBrief
+              recordsCount={state.records.length}
+              hospitalCount={hospitalCount}
+              medCount={meds.length}
+              duplicateCount={duplicateCount}
+              dueReminderCount={dueReminderCount}
+              medsToAskCount={medsToAskCount}
+            />
 
-      {/* 今天的药 */}
-      {plan.slots.length > 0 ? (
-        <DoseSection
-          slots={plan.slots}
-          now={now}
-          status={todayStatus}
-          onMark={markSlot}
-          progressText={progress.text}
-        />
-      ) : null}
+            {/* 今天的药 */}
+            {plan.slots.length > 0 ? (
+              <DoseSection
+                slots={plan.slots}
+                now={now}
+                status={todayStatus}
+                onMark={markSlot}
+                progressText={progress.text}
+              />
+            ) : null}
 
-      {/* 用法未记录的药：单独列出，不猜 */}
-      {plan.unscheduled.length > 0 ? (
-        <Callout tone="neutral" title="病历里未具体说明这些药的用法" dense>
-          {plan.unscheduled.map((u) => u.name).join('、')}
-          —— 建议按药盒说明服用，有疑问问医生或药师。
-        </Callout>
-      ) : null}
+            {/* 用法未记录的药：单独列出，不猜 */}
+            {plan.unscheduled.length > 0 ? (
+              <Callout tone="neutral" title="病历里未具体说明这些药的用法" dense>
+                {plan.unscheduled.map((u) => u.name).join('、')}
+                —— 建议按药盒说明服用，有疑问问医生或药师。
+              </Callout>
+            ) : null}
 
-      {/* 今天 + 接下来 */}
-      {agenda.todayItems.length > 0 ? (
-        <AgendaSection title="今天" items={agenda.todayItems} highlight />
-      ) : null}
-      {agenda.soonItems.length > 0 ? (
-        <AgendaSection title="接下来" items={agenda.soonItems} />
-      ) : null}
+            {/* 今天 + 接下来 */}
+            {agenda.todayItems.length > 0 ? (
+              <AgendaSection title="今天" items={agenda.todayItems} highlight />
+            ) : null}
+            {agenda.soonItems.length > 0 ? (
+              <AgendaSection title="接下来" items={agenda.soonItems} />
+            ) : null}
+          </div>
+        </div>
 
-        {/* 底部入口不再重复导航 —— 六个快捷入口已经在英雄区里 */}
         <p className="text-xs leading-relaxed text-gray-500">
           服药时间来自病历上的频次与时机。病历只写「饭后」「睡前」时，这里给的是一段时间
           （如早饭后），不是某个钟点 —— 按你那天实际的吃饭时间把握即可。

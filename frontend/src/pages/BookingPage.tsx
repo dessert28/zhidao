@@ -36,6 +36,7 @@ import { SectionTitle } from '../components/ui/SectionTitle';
 import { ChevronLeftIcon, ChevronRightIcon } from '../components/ui/icons';
 import {
   createBooking,
+  displayHospitalName,
   ensureLogin,
   getBookingDoctors,
   getSlots,
@@ -440,7 +441,7 @@ export default function BookingPage() {
                     : 'border-gray-200 bg-surface hover:border-gray-300')
                 }
               >
-                <div className="text-sm font-medium text-gray-900">{h.name}</div>
+                <div className="text-sm font-medium text-gray-900">{displayHospitalName(h.name)}</div>
                 <div className="mt-0.5 text-xs text-gray-500">
                   {h.departments.length} 个科室可约
                 </div>

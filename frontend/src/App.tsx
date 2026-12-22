@@ -32,6 +32,8 @@ import { GearIcon, GuideIcon, MoonIcon, SunIcon, TypeIcon } from './components/u
 import { TEXT_SCALE_OPTIONS } from './hooks/useTextScale';
 import { UiPrefsProvider, useUiPrefs } from './hooks/ui-prefs';
 import OfflineBanner from './components/OfflineBanner';
+import DemoDataBanner from './components/home/DemoDataBanner';
+import { useJudgeMode } from './hooks/useJudgeMode';
 
 /**
  * 五个一级入口。
@@ -42,7 +44,7 @@ import OfflineBanner from './components/OfflineBanner';
  */
 const NAV = [
   { to: '/', label: '首页' },
-  { to: '/chat', label: '问诊' },
+  { to: '/chat', label: '导诊' },
   { to: '/booking', label: '挂号' },
   { to: '/visit', label: '到院' },
   { to: '/mine', label: '我的' },
@@ -79,7 +81,8 @@ function AppShell() {
   const { pathname } = useLocation();
   const { scale, setScale, resolvedTheme: resolved, themeMode: mode, toggleTheme: toggle } =
     useUiPrefs();
-  /** 演示导览：默认关，评委/新用户自己点开，不抢首屏注意力 */
+  /** 评审模式（?judge=1）才展示演示导览与模型设置，日常患者界面不暴露开发工具 */
+  const judge = useJudgeMode();
   const [guideOpen, setGuideOpen] = useState(false);
 
   /*
@@ -120,6 +123,7 @@ function AppShell() {
   if (pathname.startsWith('/admin') || pathname.startsWith('/doctor')) {
     return (
       <>
+        <DemoDataBanner />
         <OfflineBanner />
         <Suspense
           fallback={<div className="py-20 text-center text-sm text-gray-400">载入中…</div>}
@@ -139,11 +143,14 @@ function AppShell() {
   const nextScale = TEXT_SCALE_OPTIONS[(scaleIndex + 1) % TEXT_SCALE_OPTIONS.length] ?? TEXT_SCALE_OPTIONS[0]!;
   const scaleLabel = TEXT_SCALE_OPTIONS[scaleIndex]?.label ?? '标准';
 
+  const wide = pathname === '/' || pathname === '/records' || pathname === '/summary' || pathname === '/health';
+
   return (
     <div className="flex min-h-dvh flex-col">
+      <DemoDataBanner />
       <OfflineBanner />
       <header className="sticky top-0 z-20 border-b border-gray-200/80 bg-surface/80 backdrop-blur-md transition-colors">
-        <div className="mx-auto flex max-w-2xl flex-wrap items-center gap-x-2.5 px-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2.5 px-4">
           <Link
             to="/"
             aria-label="智诊通 · 回到首页"
@@ -193,16 +200,18 @@ function AppShell() {
             */}
             <MemberSwitcher />
 
-            <button
-              type="button"
-              onClick={() => setGuideOpen(true)}
-              aria-label="打开演示导览"
-              title="2 分钟看懂智诊通"
-              className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-1.5 text-brand-700 transition-colors hover:bg-brand-100 sm:px-2"
-            >
-              <GuideIcon size={15} />
-              <span className="hidden text-2xs font-medium sm:inline">演示导览</span>
-            </button>
+            {judge ? (
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                aria-label="打开演示导览"
+                title="2 分钟看懂智诊通"
+                className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2 text-brand-700 transition-colors hover:bg-brand-100 sm:px-2.5"
+              >
+                <GuideIcon size={15} />
+                <span className="hidden text-2xs font-medium sm:inline">演示导览</span>
+              </button>
+            ) : null}
 
             {/*
               字号：一个按钮循环三档。
@@ -213,7 +222,7 @@ function AppShell() {
               onClick={() => setScale(nextScale.value)}
               aria-label={`字号：当前${scaleLabel}，点一下切到${nextScale.label}`}
               title={`字号：${scaleLabel}（点一下切到${nextScale.label}）`}
-              className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-gray-200 bg-surface px-1.5 text-gray-500 transition-colors hover:text-gray-900"
+              className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-0.5 rounded-lg border border-gray-200 bg-surface px-2 text-gray-500 transition-colors hover:text-gray-900"
             >
               <TypeIcon size={15} />
               <span className="text-2xs font-medium tabular-nums">{scaleLabel}</span>
@@ -232,30 +241,30 @@ function AppShell() {
                   ? '切换到浅色模式'
                   : `切换到深色模式${mode === 'system' ? '（现在是跟随系统）' : ''}`
               }
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-surface text-gray-500 transition-colors hover:text-gray-900"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-surface text-gray-500 transition-colors hover:text-gray-900"
             >
               {resolved === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
             </button>
 
             {/*
-              设置单独一个图标。
-              理由：评审现场要现场填 Key 时，找不到它等于这个功能不存在。
-              「我的」页里也有入口，但顶栏这个是不需要思考的那条路。
+              模型设置只属于评审/开发场景：日常患者顶栏只保留字号与主题。
             */}
-            <Link
-              to="/settings"
-              aria-label="模型设置"
-              title="模型设置（填 API Key）"
-              aria-current={pathname === '/settings' ? 'page' : undefined}
-              className={
-                'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ' +
-                (pathname === '/settings'
-                  ? 'border-brand-300 bg-brand-50 text-brand-700'
-                  : 'border-gray-200 bg-surface text-gray-500 hover:text-gray-900')
-              }
-            >
-              <GearIcon size={16} />
-            </Link>
+            {judge ? (
+              <Link
+                to="/settings"
+                aria-label="模型设置"
+                title="模型设置（填 API Key）"
+                aria-current={pathname === '/settings' ? 'page' : undefined}
+                className={
+                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ' +
+                  (pathname === '/settings'
+                    ? 'border-brand-300 bg-brand-50 text-brand-700'
+                    : 'border-gray-200 bg-surface text-gray-500 hover:text-gray-900')
+                }
+              >
+                <GearIcon size={16} />
+              </Link>
+            ) : null}
           </div>
         </div>
       </header>
@@ -265,7 +274,12 @@ function AppShell() {
         明确的参照：外层不给 flex 上下文，内层的 flex-1 就撑不满，
         输入区会浮在半空而不是贴在内容底部。
       */}
-      <main className="page-bg mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 py-5">
+      <main
+        className={
+          'page-bg mx-auto flex w-full flex-1 flex-col px-4 py-5 ' +
+          (wide ? 'max-w-6xl' : 'max-w-2xl')
+        }
+      >
         <Suspense
           fallback={<div className="py-20 text-center text-sm text-gray-400">载入中…</div>}
         >
@@ -286,7 +300,7 @@ function AppShell() {
         </footer>
       ) : null}
 
-      <DemoGuide open={guideOpen} onClose={() => setGuideOpen(false)} />
+      {judge ? <DemoGuide open={guideOpen} onClose={() => setGuideOpen(false)} /> : null}
     </div>
   );
 }

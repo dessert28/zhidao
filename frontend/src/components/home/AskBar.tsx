@@ -33,7 +33,7 @@ export function AskBar() {
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-gray-50 via-gray-50/92 to-transparent px-4 pb-3.5 pt-6">
       <Link
         to="/chat"
-        aria-label="去问诊：把今天的情况告诉 AI 导诊助手"
+        aria-label="去 AI 导诊：把今天的情况告诉 AI 导诊助手"
         className="pointer-events-auto mx-auto flex max-w-[640px] animate-fade-up items-center gap-2.5 rounded-full border border-brand-200/80 bg-gradient-to-r from-surface via-surface to-brand-50/80 py-2 pl-2.5 pr-2 shadow-lift ring-1 ring-brand-100/60 transition-[border-color,box-shadow] hover:border-brand-300 hover:shadow-[0_14px_36px_-14px_rgb(16_40_40/0.38)]"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700">

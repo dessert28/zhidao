@@ -105,7 +105,7 @@ export function ReportSection({ records }: Props) {
   return (
     <section>
       <SectionTitle>
-        报告解读
+        看懂报告
         <span className="ml-2 text-xs font-normal text-gray-400">
           {rows.length} 份
           {termCount > 0 ? ` · ${termCount} 个术语` : ''}
@@ -170,7 +170,7 @@ function ReportCard({
           {interp.title}
         </span>
         {flag ? (
-          <span className="rounded bg-amber-600 px-1.5 py-0.5 text-3xs text-white">
+          <span className="rounded bg-alert-solid px-1.5 py-0.5 text-3xs text-white">
             报告建议复查
           </span>
         ) : null}
@@ -502,7 +502,7 @@ function ReminderDraftCard({ draft }: { draft: FollowUpReminderDraft }) {
     <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/60 px-2.5 py-2">
       <div className="flex flex-wrap items-baseline gap-1.5">
         <span className="text-2xs font-medium text-amber-800">复查提醒草稿</span>
-        <span className="rounded bg-amber-600 px-1 py-0.5 text-3xs text-white">草稿</span>
+        <span className="rounded bg-alert-solid px-1 py-0.5 text-3xs text-white">草稿</span>
       </div>
       <p className="mt-1 text-xs font-medium leading-relaxed text-gray-800">{draft.title}</p>
       <p className="mt-1 text-xs leading-relaxed text-gray-600">{draft.detail}</p>

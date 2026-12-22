@@ -145,7 +145,7 @@ export function HospitalNav({ hospitalCode, department, visitTime, needsFasting 
 
       {/* 现在该去哪 —— 单独摘出来放大，这是患者最需要的一行 */}
       {current ? (
-        <div className="mb-3 rounded-xl border-2 border-brand-500 bg-brand-50 p-4">
+        <div className="mb-3 rounded-xl border border-gray-200 border-l-4 border-l-brand-700 bg-surface p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-brand-700">
             <span className="flex h-1.5 w-1.5 rounded-full bg-action" />
             现在去这里

@@ -18,24 +18,30 @@
     --gray-100: 243 244 246;
     --gray-200: 229 231 235;
     --gray-300: 209 213 219;
-    --gray-400: 156 163 175;
-    --gray-500: 107 114 128;
-    --gray-600: 75 85 99;
+    /* 浅色辅助文字至少 4.5:1（#6B7280 on white ≈ 4.83，on gray-50 ≈ 4.6） */
+    --gray-400: 107 114 128;
+    --gray-500: 87 96 110;
+    --gray-600: 68 78 92;
     --gray-700: 55 65 81;
     --gray-800: 31 41 55;
     --gray-900: 17 24 39;
 
-    /* 品牌青绿 */
+    /* 品牌青绿：加深以托住白字，500 仅用于图形/装饰 */
     --brand-50: 240 253 250;
     --brand-100: 204 251 241;
     --brand-200: 153 246 228;
     --brand-300: 94 234 212;
     --brand-400: 45 212 191;
-    --brand-500: 20 184 166;
-    --brand-600: 13 148 136;
-    --brand-700: 15 118 110;
-    --brand-800: 17 94 89;
-    --brand-900: 19 78 74;
+    --brand-500: 26 154 142;
+    --brand-600: 18 117 108;
+    --brand-700: 15 91 84;
+    --brand-800: 14 75 70;
+    --brand-900: 11 59 56;
+
+    /* 暖赭点睛：只做 AI 洞察/标题强调，不做错误/警示 */
+    --accent-soft: 246 231 221;
+    --accent: 176 81 46;
+    --accent-strong: 154 62 31;
 
     /* 提醒琥珀 */
     --amber-50: 255 251 235;
@@ -78,9 +84,9 @@
     /* 卡片面：替代 bg-white。
        不能把 white 本身变量化 —— 那样 38 处按钮上的 text-white 会一起翻转 */
     --surface: 255 255 255;
-    /* 主按钮底：恒定深青绿，白字 5.5:1 */
-    --action: 15 118 110;
-    --action-hover: 17 94 89;
+    /* 主按钮底：深青绿 #0F5B54，白字 7.94:1 */
+    --action: 15 91 84;
+    --action-hover: 14 75 70;
     /* 深色实心标签的底（原 bg-gray-800） */
     --ink-strong: 31 41 55;
 
@@ -108,7 +114,7 @@
     --done-soft: 240 253 244;
     --done-line: 187 247 208;
     --done: 21 128 61;
-    --done-solid: 22 163 74;
+    --done-solid: 21 128 61;
 
     --neutral-soft: 248 250 252;
     --neutral-line: 229 231 235;
@@ -128,25 +134,23 @@
   }
 
   /* ------------------------------------------------------------------
-   * 深色 —— 刻意不用纯黑。
+   * 深色 —— 绿黑而不是蓝黑，与品牌深青统一。
    *
-   * 页面底 #161d26 / 卡片面 #1d2530 之间只差约 3% 亮度：
+   * 页面底 #0F1B19 / 卡片面 #162623 之间只差约 3% 亮度：
    * 靠层次而不是靠阴影区分卡片，长时间看也不压眼。
-   * 深色下辅助文字反而更合规（#93a3b3 on #1d2530 ≈ 6:1，
-   * 而它在浅色下只有 2.5:1）。
    * ------------------------------------------------------------------ */
   @media screen {
     html.dark {
-      --gray-50: 22 29 38;
-      --gray-100: 31 40 51;
-      --gray-200: 46 58 72;
-      --gray-300: 60 74 90;
-      --gray-400: 147 163 179;
-      --gray-500: 168 183 196;
-      --gray-600: 182 194 206;
-      --gray-700: 207 216 225;
-      --gray-800: 226 232 239;
-      --gray-900: 233 238 244;
+      --gray-50: 15 27 25;
+      --gray-100: 22 38 35;
+      --gray-200: 38 58 54;
+      --gray-300: 55 76 71;
+      --gray-400: 168 184 179;
+      --gray-500: 190 204 199;
+      --gray-600: 205 217 213;
+      --gray-700: 222 232 229;
+      --gray-800: 232 240 237;
+      --gray-900: 240 246 244;
 
       --brand-50: 15 47 44;
       --brand-100: 18 63 58;
@@ -154,10 +158,14 @@
       --brand-300: 31 90 84;
       --brand-400: 45 212 191;
       --brand-500: 45 212 191;
-      --brand-600: 13 148 136;
+      --brand-600: 45 212 191;
       --brand-700: 94 234 212;
       --brand-800: 153 246 228;
       --brand-900: 204 251 241;
+
+      --accent-soft: 51 34 26;
+      --accent: 224 138 95;
+      --accent-strong: 240 176 140;
 
       --amber-50: 42 33 19;
       --amber-100: 51 40 18;
@@ -193,10 +201,10 @@
       --orange-100: 51 34 15;
       --orange-700: 253 186 116;
 
-      --surface: 29 37 48;
-      --action: 15 118 110;
-      --action-hover: 17 94 89;
-      --ink-strong: 15 22 32;
+      --surface: 22 38 35;
+      --action: 18 117 108;
+      --action-hover: 15 91 84;
+      --ink-strong: 8 16 14;
 
       --appt-soft: 19 35 56;
       --appt-line: 30 58 95;
@@ -221,11 +229,11 @@
       --done-soft: 18 36 26;
       --done-line: 31 66 48;
       --done: 134 239 172;
-      --done-solid: 22 163 74;
+      --done-solid: 21 128 61;
 
-      --neutral-soft: 27 37 49;
-      --neutral-line: 47 61 77;
-      --neutral: 168 183 196;
+      --neutral-soft: 22 34 32;
+      --neutral-line: 47 61 57;
+      --neutral: 190 204 199;
 
       color-scheme: dark;
     }
@@ -234,7 +242,7 @@
     html.dark *,
     html.dark *::before,
     html.dark *::after {
-      --tw-ring-offset-color: #1d2530;
+      --tw-ring-offset-color: #162623;
     }
   }
 
@@ -267,9 +275,10 @@
     line-height: 1.7;
   }
 
-  /* 焦点可见性：键盘用户必须能看出焦点在哪（无障碍基本要求） */
+  /* 焦点可见性：键盘用户必须能看出焦点在哪（无障碍基本要求）。
+     浅色 brand-700 #0F5B54 on white ≈ 7.9:1；深色对应亮青。 */
   :focus-visible {
-    @apply outline-none ring-2 ring-brand-500 ring-offset-2;
+    @apply outline-none ring-2 ring-brand-700 ring-offset-2;
   }
 
   /* 尊重系统的减少动画偏好 */
@@ -286,6 +295,23 @@
 }
 
 @layer utilities {
+  /*
+   * 旧组件里仍残留 focus:border-brand-400 / ring-brand-100 字样，
+   * 统一在样式层收敛到 WCAG 可见的焦点色，避免逐文件漏改。
+   */
+  .focus\:border-brand-400:focus,
+  .focus-within\:border-brand-400:focus-within {
+    border-color: rgb(var(--brand-700));
+  }
+  .focus\:ring-brand-100:focus,
+  .focus-within\:ring-brand-100:focus-within {
+    --tw-ring-color: rgb(var(--brand-700) / 0.55);
+  }
+  .focus\:border-brand-300:focus,
+  .focus-within\:border-brand-300:focus-within {
+    border-color: rgb(var(--brand-700));
+  }
+
   /*
    * 页面底纹。
    *

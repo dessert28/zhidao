@@ -50,16 +50,23 @@ export default {
         // 蓝是"科技感"，但医疗里蓝已经和"挂号 App"绑定；
         // 青绿（teal）更接近"健康/平静"，且与警告红形成清晰对比。
         brand: {
-          50: 'rgb(var(--brand-50) / <alpha-value>)',
-          100: 'rgb(var(--brand-100) / <alpha-value>)',
-          200: 'rgb(var(--brand-200) / <alpha-value>)',
-          300: 'rgb(var(--brand-300) / <alpha-value>)',
-          400: 'rgb(var(--brand-400) / <alpha-value>)',
-          500: 'rgb(var(--brand-500) / <alpha-value>)',
-          600: 'rgb(var(--brand-600) / <alpha-value>)',
-          700: 'rgb(var(--brand-700) / <alpha-value>)',
-          800: 'rgb(var(--brand-800) / <alpha-value>)',
-          900: 'rgb(var(--brand-900) / <alpha-value>)',
+         50: 'rgb(var(--brand-50) / <alpha-value>)',
+         100: 'rgb(var(--brand-100) / <alpha-value>)',
+         200: 'rgb(var(--brand-200) / <alpha-value>)',
+         300: 'rgb(var(--brand-300) / <alpha-value>)',
+         400: 'rgb(var(--brand-400) / <alpha-value>)',
+         500: 'rgb(var(--brand-500) / <alpha-value>)',
+         600: 'rgb(var(--brand-600) / <alpha-value>)',
+         700: 'rgb(var(--brand-700) / <alpha-value>)',
+         800: 'rgb(var(--brand-800) / <alpha-value>)',
+         900: 'rgb(var(--brand-900) / <alpha-value>)',
+        },
+
+        // 暖赭点睛：AI 洞察/标题下划线/品牌强调，不做错误或警示
+        accent: {
+          soft: 'rgb(var(--accent-soft) / <alpha-value>)',
+          DEFAULT: 'rgb(var(--accent) / <alpha-value>)',
+          strong: 'rgb(var(--accent-strong) / <alpha-value>)',
         },
 
         // 下面几套语义色在深色下同样需要反色，否则浅色底块会变成"夜里的一盏灯"
@@ -207,8 +214,9 @@ export default {
        * 挑这个功能的人恰恰最需要它们变大。
        */
       fontSize: {
-        '3xs': ['0.625rem', { lineHeight: '1rem' }],
-        '2xs': ['0.6875rem', { lineHeight: '1.125rem' }],
+        // 最小信息字号不低于 12px（可读性/适老底线）
+        '3xs': ['0.75rem', { lineHeight: '1.125rem' }],
+        '2xs': ['0.75rem', { lineHeight: '1.125rem' }],
       },
 
       keyframes: {

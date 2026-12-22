@@ -219,6 +219,117 @@ export default function SummaryPage() {
     [state.records],
   );
 
+  /*
+   * 「医生 30 秒先看这 5 条」：全部由页面已有数据计算，不新增接口。
+   * 与下方详细记录互补 —— 医生先扫这 5 行，再按需看指标/就诊史原文。
+   */
+  const quickOverview = useMemo(() => {
+    const profile = state.profile;
+
+    const allergyValue = profile?.allergies.length
+      ? profile.allergies.join('、')
+      : '未记录';
+
+    const medNames: string[] = [];
+    for (const m of meds) {
+      if (!medNames.includes(m.name)) medNames.push(m.name);
+    }
+    for (const n of profile?.medications ?? []) {
+      if (!medNames.some((name) => name.includes(n) || n.includes(name))) {
+        medNames.push(n);
+      }
+    }
+    const medValue = medNames.length
+      ? `${medNames.slice(0, 5).join('、')}${medNames.length > 5 ? ' 等' : ''}（共 ${medNames.length} 种）`
+      : '未记录';
+
+    const abnormalTrends = trends
+      .flatMap((t) => {
+        const last = t.points[t.points.length - 1];
+        return last && last.level !== 'normal'
+          ? [
+              {
+                name: t.name,
+                latest: t.latest,
+                unit: t.unit,
+                level: last.level,
+                date: last.date,
+              },
+            ]
+          : [];
+      })
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 2);
+    const abnormalValue =
+      trends.length === 0
+        ? '未记录'
+        : abnormalTrends.length === 0
+          ? '近次指标均在参考范围'
+          : abnormalTrends
+              .map(
+                (t) =>
+                  `${t.name} ${t.latest}${t.unit}（${t.level === 'high' ? '偏高' : '偏低'}，${t.date.slice(5)}）`,
+              )
+              .join('；');
+
+    const recentRecords = [...state.records].sort((a, b) =>
+      b.visitDate.localeCompare(a.visitDate),
+    );
+    const latest = recentRecords[0];
+    const diagnosis = latest?.diagnosisBrief?.trim() ?? '';
+    const latestVisitValue = latest
+      ? [
+          latest.visitDate,
+          hospitalName(latest.hospitalCode),
+          latest.department ?? '',
+          diagnosis.length > 42 ? `${diagnosis.slice(0, 42)}…` : diagnosis,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '未记录';
+
+    const dueCheckups = checkups.filter((c) => c.status === 'DUE');
+    const dueValue = dueCheckups.length
+      ? dueCheckups
+          .map((c) => {
+            const overdue =
+              c.monthsSince !== null ? c.monthsSince - c.intervalMonths : null;
+            return overdue !== null && overdue > 0
+              ? `${c.name}（逾期 ${overdue} 个月）`
+              : `${c.name}（已到期）`;
+          })
+          .join('；')
+      : '暂无到期项';
+
+    return [
+      {
+        label: '过敏史',
+        value: allergyValue,
+        tone: profile?.allergies.length ? ('critical' as const) : null,
+      },
+      {
+        label: '当前在用药',
+        value: medValue,
+        tone: null,
+      },
+      {
+        label: '最近关键异常',
+        value: abnormalValue,
+        tone: abnormalTrends.length > 0 ? ('clinical' as const) : null,
+      },
+      {
+        label: '最近一次就诊',
+        value: latestVisitValue,
+        tone: null,
+      },
+      {
+        label: '需要复查/随访',
+        value: dueValue,
+        tone: dueCheckups.length > 0 ? ('alert' as const) : null,
+      },
+    ];
+  }, [state.profile, state.records, meds, trends, checkups]);
+
   const shareQr = useMemo(() => {
     if (share.phase !== 'ready') return null;
     const shareUrl =
@@ -355,9 +466,9 @@ export default function SummaryPage() {
 
   if (state.failure) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-        <div className="text-sm font-medium text-amber-900">读不到你的健康数据</div>
-        <p className="mt-1 text-xs leading-relaxed text-amber-800">
+      <div className="rounded-xl border border-alert-line bg-alert-soft p-4">
+        <div className="text-sm font-medium text-alert">读不到你的健康数据</div>
+        <p className="mt-1 text-xs leading-relaxed text-alert">
           {state.failure.kind === 'unreachable'
             ? '后端未启动。在 backend 目录执行 mvn spring-boot:run 后再试。'
             : state.failure.kind === 'unauthorized'
@@ -367,7 +478,7 @@ export default function SummaryPage() {
         <button
           type="button"
           onClick={load}
-          className="mt-2 rounded-lg border border-amber-300 bg-surface px-3 py-1 text-xs text-amber-800 hover:bg-amber-100"
+          className="mt-2 rounded-lg border border-alert-line bg-surface px-3 py-1 text-xs text-alert hover:bg-alert-soft"
         >
           重试
         </button>
@@ -382,7 +493,7 @@ export default function SummaryPage() {
       {/* 屏幕上的操作条：打印与复制。打印时整条隐藏 */}
       <div className="no-print">
         <SubPageHeader
-          title="就诊摘要"
+          title="给医生的一页纸（就诊摘要）"
           subtitle={`把你在 ${hospitalCount} 家医院的记录压成一页。打印出来带去门诊，或复制成文字发给医生。`}
           action={
             <>
@@ -399,7 +510,7 @@ export default function SummaryPage() {
                 className={
                   'h-9 rounded-lg border px-3.5 text-sm ' +
                   (copied === 'error'
-                    ? 'border-amber-300 bg-amber-50 text-amber-800'
+                    ? 'border-alert-line bg-alert-soft text-alert'
                     : 'border-gray-200 bg-surface text-gray-700 hover:border-brand-300')
                 }
               >
@@ -411,7 +522,7 @@ export default function SummaryPage() {
                 className={
                   'h-9 rounded-lg border px-3.5 text-sm ' +
                   (copiedCompact === 'error'
-                    ? 'border-amber-300 bg-amber-50 text-amber-800'
+                    ? 'border-alert-line bg-alert-soft text-alert'
                     : 'border-brand-200 bg-brand-50/70 text-brand-700 hover:border-brand-300 hover:bg-brand-50')
                 }
               >
@@ -428,7 +539,7 @@ export default function SummaryPage() {
         {copied === 'error' || copiedCompact === 'error' ? (
           <p
             role="status"
-            className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+            className="mb-3 rounded-lg border border-alert-line bg-alert-soft px-3 py-2 text-xs text-alert"
           >
             复制失败，请检查浏览器剪贴板权限，或使用「打印 / 存为 PDF」。
           </p>
@@ -528,7 +639,7 @@ export default function SummaryPage() {
           ) : null}
 
           {share.phase === 'error' ? (
-            <p className="mt-2.5 text-xs text-amber-700">{share.message}</p>
+            <p className="mt-2.5 text-xs text-alert">{share.message}</p>
           ) : null}
         </div>
       </div>
@@ -537,169 +648,245 @@ export default function SummaryPage() {
       <div ref={printRef} className="print-sheet rounded-xl border border-gray-200 bg-surface p-5">
         {/* 标题 */}
         <div className="border-b border-gray-200 pb-2">
-          <div className="flex items-baseline gap-2">
-            <span className="text-base font-semibold text-gray-900">就诊摘要</span>
-            <span className="text-xs text-gray-400">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-base font-semibold text-gray-900 print:text-[14pt]">
+              给医生的一页纸
+            </span>
+            <span className="text-xs font-medium text-brand-700 print:text-[11pt]">
+              （就诊摘要）
+            </span>
+            <span className="ml-auto text-xs text-gray-400 print:text-[10pt]">
               生成于 {new Date().toLocaleDateString('sv-SE')}
             </span>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-gray-500">
-            本人整理，供医生参考。数据来自本人上传的 {state.records.length} 份病历，
+          <p className="mt-1 text-xs leading-relaxed text-gray-500 print:text-[10pt]">
+            本人整理，供医生参考。数据来自本人上传的 {state.records.length} 份记录，
             覆盖 {hospitalCount} 家医院。
           </p>
         </div>
 
-        {/* 第一屏：医生第一眼要看的 */}
-        <div className="mt-3 grid gap-2 sm:grid-cols-3 print:grid-cols-3">
-          <InfoBox
-            label="过敏史"
-            value={p?.allergies.length ? p.allergies.join('、') : '未记录'}
-            emphasis={Boolean(p?.allergies.length)}
-          />
-          <InfoBox
-            label="基础信息"
-            value={[
-              p?.age ? `${p.age} 岁` : null,
-              genderLabel(p?.gender),
-            ]
-              .filter(Boolean)
-              .join(' · ') || '未填写'}
-          />
-          <InfoBox
-            label="慢病"
-            value={p?.chronics.length ? p.chronics.join('、') : '未记录'}
-          />
+        {/*
+         * 打印 A4 两栏：左 = 关键信息（5 条速览 / 过敏 / 在用药），
+         * 右 = 详细记录（指标 / 就诊史 / 待做检查）。屏幕保持单栏，
+         * 否则手机和桌面会出现两列并排的小字。
+         */}
+        <div className="print:grid print:grid-cols-[0.9fr_1.1fr] print:items-start print:gap-5">
+          <div>
+            {/* 医生 30 秒先看这 5 条：全部由现有数据计算，固定在打印区最顶部 */}
+            <section
+              aria-labelledby="summary-quick-title"
+              className="mt-3 rounded-lg border border-brand-200 bg-brand-50/60 p-3 print:break-inside-avoid"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                <h2
+                  id="summary-quick-title"
+                  className="text-sm font-semibold text-brand-800 print:text-[11pt]"
+                >
+                  医生 30 秒先看这 5 条
+                </h2>
+                <span className="text-3xs text-gray-500 print:text-[10pt]">
+                  整理自患者上传的 {state.records.length} 份记录，覆盖 {hospitalCount} 家医院 ·
+                  未经医院核对
+                </span>
+              </div>
+              <ol className="mt-2 space-y-1">
+                {quickOverview.map((item, index) => (
+                  <li
+                    key={item.label}
+                    className="flex items-baseline gap-2 text-xs leading-snug print:text-[10pt]"
+                  >
+                    <span className="w-4 shrink-0 font-semibold tabular-nums text-brand-700">
+                      {index + 1}.
+                    </span>
+                    <span className="w-[7.5em] shrink-0 whitespace-nowrap font-medium text-gray-700">
+                      {item.label}
+                    </span>
+                    <span
+                      className={
+                        'min-w-0 ' +
+                        (item.tone === 'critical'
+                          ? 'font-medium text-critical'
+                          : item.tone === 'clinical'
+                            ? 'font-medium text-clinical'
+                            : item.tone === 'alert'
+                              ? 'font-medium text-alert'
+                              : 'text-gray-900')
+                      }
+                    >
+                      {item.value}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            {/* 第一屏：医生第一眼要看的 */}
+            <div className="mt-3 grid gap-2 sm:grid-cols-3 print:grid-cols-2">
+              <InfoBox
+                label="过敏史"
+                value={p?.allergies.length ? p.allergies.join('、') : '未记录'}
+                emphasis={Boolean(p?.allergies.length)}
+              />
+              <InfoBox
+                label="基础信息"
+                value={[
+                  p?.age ? `${p.age} 岁` : null,
+                  genderLabel(p?.gender),
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || '未填写'}
+              />
+              <InfoBox
+                label="慢病"
+                value={p?.chronics.length ? p.chronics.join('、') : '未记录'}
+              />
+            </div>
+
+            {/* 在用药 —— 医生开新药前必看 */}
+            <Section title="在用药" hint="含跨院处方，按最近一次记录">
+              {meds.length === 0 && (p?.medications.length ?? 0) === 0 ? (
+                <p className="text-xs text-gray-400 print:text-[10pt]">未记录在服药物。</p>
+              ) : (
+                <ul className="space-y-1">
+                  {meds.map((m) => (
+                    <li
+                      key={`${m.name}-${m.visitDate}`}
+                      className="text-xs text-gray-700 print:text-[10pt]"
+                    >
+                      <span className="font-medium text-gray-900">{m.name}</span>
+                      <span className="text-gray-500">
+                        {' '}
+                        {m.dose ?? ''} {m.frequency ?? ''} {m.timing ?? ''}
+                      </span>
+                      {m.visitDate ? (
+                        <span className="text-gray-400"> · {m.visitDate}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                  {/* 档案里有、病历里没用法记录的也要列 —— 医生需要知道患者在吃 */}
+                  {p?.medications
+                    .filter((n) => !meds.some((m) => m.name.includes(n) || n.includes(m.name)))
+                    .map((n) => (
+                      <li key={`only-${n}`} className="text-xs text-gray-700 print:text-[10pt]">
+                        <span className="font-medium text-gray-900">{n}</span>
+                        <span className="text-gray-400"> · 用法未记录</span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </Section>
+          </div>
+
+          <div>
+            {/* 指标 */}
+            {trends.length > 0 ? (
+              <Section title="近期指标" hint="按最近一次记录，括号内为测量日期">
+                <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 print:grid-cols-1">
+                  {trends.map((t) => {
+                    const last = t.points[t.points.length - 1];
+                    const abnormal = last ? last.level !== 'normal' : false;
+                    return (
+                      <div
+                        key={t.name}
+                        className="flex items-baseline gap-1.5 text-xs print:text-[10pt]"
+                      >
+                        <span className="text-gray-600">{t.name}</span>
+                        <span
+                          className={`font-semibold tabular-nums ${
+                            abnormal ? 'text-clinical' : 'text-gray-900'
+                          }`}
+                        >
+                          {t.latest}
+                        </span>
+                        <span className="text-gray-400">{t.unit}</span>
+                        {abnormal && last ? (
+                          <span className="text-clinical">
+                            （{last.level === 'high' ? '偏高' : '偏低'}）
+                          </span>
+                        ) : null}
+                        {last ? (
+                          <span className="ml-auto text-gray-400">{last.date.slice(5)}</span>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </Section>
+            ) : null}
+
+            {/* 就诊史 */}
+            <Section title="就诊记录" hint="按时间倒序，诊断为医生原话">
+              {state.records.length === 0 ? (
+                <p className="text-xs text-gray-400 print:text-[10pt]">暂无就诊记录。</p>
+              ) : (
+                /*
+                 * 6 条以内全出，超过就折。手机上十几条会把下面的
+                 * 「该做但尚未做的检查」推到三屏之外 —— 而那一块
+                 * 恰恰是医生开单前最该看到的。
+                 * 打印时 forceOpen 打开，一页纸上是完整的。
+                 */
+                <Clamp
+                  items={[...state.records].sort((a, b) =>
+                    b.visitDate.localeCompare(a.visitDate),
+                  )}
+                  initial={6}
+                  itemKey={(r) => r.id}
+                  gap="space-y-1"
+                  unit="次"
+                  forceOpen={printAll}
+                  render={(r) => (
+                    /*
+                     * 一行挤四段（日期 / 医院 / 科室 / 诊断）在窄屏上会把
+                     * 诊断压成竖排的单字柱 —— 医院全名本来就长。
+                     * 改成"时间地点一行、诊断另起一行"，打印出来也更好读。
+                     */
+                    <div className="text-xs print:text-[10pt]">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="shrink-0 whitespace-nowrap tabular-nums text-gray-500">
+                          {r.visitDate}
+                        </span>
+                        <span className="text-gray-700">{hospitalName(r.hospitalCode)}</span>
+                        {r.department ? (
+                          <span className="text-gray-500">{r.department}</span>
+                        ) : null}
+                      </div>
+                      {r.diagnosisBrief ? (
+                        <p className="mt-0.5 leading-relaxed text-gray-600">{r.diagnosisBrief}</p>
+                      ) : null}
+                    </div>
+                  )}
+                />
+              )}
+            </Section>
+
+            {/* 待做检查 */}
+            {checkups.filter((c) => c.status === 'DUE').length > 0 ? (
+              <Section title="该做但尚未做的检查" hint="依据公开指南的复查间隔推算">
+                <ul className="space-y-0.5">
+                  {checkups
+                    .filter((c) => c.status === 'DUE')
+                    .map((c) => (
+                      <li key={c.name} className="text-xs text-gray-700 print:text-[10pt]">
+                        <span className="font-medium text-gray-900">{c.name}</span>
+                        <span className="text-gray-500">
+                          {' '}
+                          · 建议每 {c.intervalMonths} 个月
+                          {c.lastDone ? `，上次 ${c.lastDone}` : ''}
+                          {c.monthsSince !== null ? `（已 ${c.monthsSince} 个月）` : ''}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              </Section>
+            ) : null}
+          </div>
         </div>
 
-        {/* 在用药 —— 医生开新药前必看 */}
-        <Section title="在用药" hint="含跨院处方，按最近一次记录">
-          {meds.length === 0 && (p?.medications.length ?? 0) === 0 ? (
-            <p className="text-xs text-gray-400">未记录在服药物。</p>
-          ) : (
-            <ul className="space-y-1">
-              {meds.map((m) => (
-                <li key={`${m.name}-${m.visitDate}`} className="text-xs text-gray-700">
-                  <span className="font-medium text-gray-900">{m.name}</span>
-                  <span className="text-gray-500">
-                    {' '}
-                    {m.dose ?? ''} {m.frequency ?? ''} {m.timing ?? ''}
-                  </span>
-                  {m.visitDate ? (
-                    <span className="text-gray-400"> · {m.visitDate}</span>
-                  ) : null}
-                </li>
-              ))}
-              {/* 档案里有、病历里没用法记录的也要列 —— 医生需要知道患者在吃 */}
-              {p?.medications
-                .filter((n) => !meds.some((m) => m.name.includes(n) || n.includes(m.name)))
-                .map((n) => (
-                  <li key={`only-${n}`} className="text-xs text-gray-700">
-                    <span className="font-medium text-gray-900">{n}</span>
-                    <span className="text-gray-400"> · 用法未记录</span>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </Section>
-
-        {/* 指标 */}
-        {trends.length > 0 ? (
-          <Section title="近期指标" hint="按最近一次记录，括号内为测量日期">
-            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 print:grid-cols-2">
-              {trends.map((t) => {
-                const last = t.points[t.points.length - 1];
-                const abnormal = last ? last.level !== 'normal' : false;
-                return (
-                  <div key={t.name} className="flex items-baseline gap-1.5 text-xs">
-                    <span className="text-gray-600">{t.name}</span>
-                    <span
-                      className={`font-semibold tabular-nums ${
-                        abnormal ? 'text-amber-700' : 'text-gray-900'
-                      }`}
-                    >
-                      {t.latest}
-                    </span>
-                    <span className="text-gray-400">{t.unit}</span>
-                    {abnormal && last ? (
-                      <span className="text-amber-600">
-                        （{last.level === 'high' ? '偏高' : '偏低'}）
-                      </span>
-                    ) : null}
-                    {last ? <span className="ml-auto text-gray-400">{last.date.slice(5)}</span> : null}
-                  </div>
-                );
-              })}
-            </div>
-          </Section>
-        ) : null}
-
-        {/* 就诊史 */}
-        <Section title="就诊记录" hint="按时间倒序，诊断为医生原话">
-          {state.records.length === 0 ? (
-            <p className="text-xs text-gray-400">暂无就诊记录。</p>
-          ) : (
-            /*
-             * 6 条以内全出，超过就折。手机上十几条会把下面的
-             * 「该做但尚未做的检查」推到三屏之外 —— 而那一块
-             * 恰恰是医生开单前最该看到的。
-             * 打印时 forceOpen 打开，一页纸上是完整的。
-             */
-            <Clamp
-              items={[...state.records].sort((a, b) => b.visitDate.localeCompare(a.visitDate))}
-              initial={6}
-              itemKey={(r) => r.id}
-              gap="space-y-1"
-              unit="次"
-              forceOpen={printAll}
-              render={(r) => (
-                /*
-                 * 一行挤四段（日期 / 医院 / 科室 / 诊断）在窄屏上会把
-                 * 诊断压成竖排的单字柱 —— 医院全名本来就长。
-                 * 改成"时间地点一行、诊断另起一行"，打印出来也更好读。
-                 */
-                <div className="text-xs">
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="shrink-0 whitespace-nowrap tabular-nums text-gray-500">
-                      {r.visitDate}
-                    </span>
-                    <span className="text-gray-700">{hospitalName(r.hospitalCode)}</span>
-                    {r.department ? <span className="text-gray-500">{r.department}</span> : null}
-                  </div>
-                  {r.diagnosisBrief ? (
-                    <p className="mt-0.5 leading-relaxed text-gray-600">{r.diagnosisBrief}</p>
-                  ) : null}
-                </div>
-              )}
-            />
-          )}
-        </Section>
-
-        {/* 待做检查 */}
-        {checkups.filter((c) => c.status === 'DUE').length > 0 ? (
-          <Section title="该做但尚未做的检查" hint="依据公开指南的复查间隔推算">
-            <ul className="space-y-0.5">
-              {checkups
-                .filter((c) => c.status === 'DUE')
-                .map((c) => (
-                  <li key={c.name} className="text-xs text-gray-700">
-                    <span className="font-medium text-gray-900">{c.name}</span>
-                    <span className="text-gray-500">
-                      {' '}
-                      · 建议每 {c.intervalMonths} 个月
-                      {c.lastDone ? `，上次 ${c.lastDone}` : ''}
-                      {c.monthsSince !== null ? `（已 ${c.monthsSince} 个月）` : ''}
-                    </span>
-                  </li>
-                ))}
-            </ul>
-          </Section>
-        ) : null}
-
         {/* 页脚：来源与免责，打印也保留 */}
-        <div className="mt-3 border-t border-gray-200 pt-2">
-          <p className="text-3xs leading-relaxed text-gray-400">
-            本页由患者本人使用「智诊通」整理，数据来源为患者自行上传的病历，
-            未经医院核对。内容仅供医生参考，不作为诊断依据。
+        <div className="mt-3 border-t border-gray-200 pt-2 print:break-inside-avoid">
+          <p className="text-3xs leading-relaxed text-gray-400 print:text-[10pt]">
+            本页由患者本人使用「智诊通」整理，整理自患者上传的 {state.records.length} 份记录，
+            覆盖 {hospitalCount} 家医院，未经医院核对。内容仅供医生参考，不作为诊断依据。
             如有出入请以医院原始记录为准。
           </p>
         </div>
@@ -719,14 +906,18 @@ function InfoBox({
 }) {
   return (
     <div
-      className={`rounded-lg border p-2 ${
-        emphasis ? 'border-red-200 bg-red-50/60' : 'border-gray-200 bg-gray-50/60'
+      className={`rounded-lg border p-2 print:p-1.5 ${
+        emphasis ? 'border-critical-line bg-critical-soft' : 'border-gray-200 bg-gray-50/60'
       }`}
     >
-      <div className={`text-3xs ${emphasis ? 'text-red-600' : 'text-gray-400'}`}>{label}</div>
-      <div className={`mt-0.5 text-xs font-medium ${emphasis ? 'text-red-900' : 'text-gray-900'}`}>
-        {value}
+      <div
+        className={`text-3xs print:text-[10pt] ${
+          emphasis ? 'font-medium text-critical' : 'text-gray-400'
+        }`}
+      >
+        {label}
       </div>
+      <div className="mt-0.5 text-xs font-medium text-gray-900 print:text-[10pt]">{value}</div>
     </div>
   );
 }
@@ -742,10 +933,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mt-3">
-      <div className="mb-1 flex items-baseline gap-2">
-        <span className="text-xs font-semibold text-brand-800">{title}</span>
-        {hint ? <span className="text-3xs text-gray-400">{hint}</span> : null}
+    <div className="mt-3 print:mt-2">
+      <div className="mb-1 flex items-baseline gap-2 print:break-after-avoid">
+        <span className="text-xs font-semibold text-brand-800 print:text-[10.5pt]">{title}</span>
+        {hint ? <span className="text-3xs text-gray-400 print:text-[10pt]">{hint}</span> : null}
       </div>
       {children}
     </div>

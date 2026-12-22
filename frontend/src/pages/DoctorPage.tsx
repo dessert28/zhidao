@@ -541,7 +541,7 @@ function DoctorQueue() {
                         type="button"
                         disabled={noteBusy}
                         onClick={() => void saveNote(it.bookingId)}
-                        className="rounded-lg bg-brand-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+                        className="rounded-lg bg-action px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
                       >
                         {noteBusy ? '保存中…' : '保存接诊记录'}
                       </button>
@@ -949,7 +949,7 @@ function PatientCarePanel({ patientId }: { patientId: number }) {
               type="button"
               disabled={saving || !message.trim()}
               onClick={() => void sendMessage()}
-              className="shrink-0 rounded-lg bg-brand-600 px-3 text-xs text-white disabled:opacity-50"
+              className="shrink-0 rounded-lg bg-action px-3 text-xs text-white disabled:opacity-50"
             >
               发送
             </button>
@@ -1028,7 +1028,7 @@ function bookingStatus(status: string): { label: string; cls: string } {
   const known: Record<string, { label: string; cls: string }> = {
     CREATED: { label: '待确认', cls: 'bg-alert-solid text-white' },
     CONFIRMED: { label: '已确认', cls: 'bg-appt-solid text-white' },
-    COMPLETED: { label: '已完成', cls: 'bg-brand-600 text-white' },
+    COMPLETED: { label: '已完成', cls: 'bg-action text-white' },
     CANCELLED: { label: '已取消', cls: 'bg-gray-200 text-gray-600' },
   };
   return known[status] ?? { label: status, cls: 'bg-gray-200 text-gray-700' };

@@ -353,19 +353,12 @@ function VisitDetail({ order: initialOrder }: { order: BookingOrder }) {
       />
 
       {/*
-        签到排在「现在去哪」之前。
-        患者推门进来的第一件事是"我到了，然后呢"，
-        没签到就看导航，他会以为系统已经知道他到了。
-      */}
-      <CheckInCard order={order} onCheckedIn={setOrder} />
-
-      {/*
         第一块永远是「现在去哪」。
         患者站在大厅里打开这一页，唯一想知道的就是下一步往哪走；
         放在最上面、字号最大，其余信息都排在它后面。
       */}
       <section className="rounded-xl border-2 border-brand-500 bg-brand-50 p-4">
-        <div className="text-xs font-medium text-brand-700">现在去这里</div>
+        <h2 className="text-xs font-medium text-brand-700">现在去这里</h2>
         {current ? (
           <>
             <div className="mt-1.5 text-lg font-semibold text-gray-900">{current.place.name}</div>
@@ -385,8 +378,15 @@ function VisitDetail({ order: initialOrder }: { order: BookingOrder }) {
       </section>
 
       {/*
-        检查单紧跟在「现在去这里」之后。
-        患者看完"现在去哪"，下一个问题就是"医生让我做哪些检查"，
+        签到跟在主卡之后，做成次级中性卡。
+        患者推门进来的第一件事是"我到了，然后呢"，但先由上面回答"现在去哪"；
+        这里只记下"我们已知道你到了"，正式报到仍须自助机或分诊台完成。
+      */}
+      <CheckInCard order={order} onCheckedIn={setOrder} />
+
+      {/*
+        检查单紧跟在签到卡之后。
+        患者看完"现在去哪"和签到，下一个问题就是"医生让我做哪些检查"，
         而检查项目又反过来影响了上面那条路线 —— 两者要挨着看。
       */}
       <ExamOrderCard record={examOrder} />
@@ -480,8 +480,8 @@ function ExamSequenceHint({ record }: { record: LocalRecord | null }) {
   const unknown = steps.filter((s) => s.needsConfirmation).map((s) => s.exam.name);
 
   return (
-    <section className="rounded-xl border border-brand-100 bg-brand-50/50 px-3 py-2.5">
-      <div className="text-xs font-medium text-brand-800">检查建议顺序</div>
+    <section className="rounded-xl border border-gray-200 bg-surface px-3 py-2.5">
+      <div className="text-xs font-medium text-gray-700">检查建议顺序</div>
       <p className="mt-1 text-sm leading-relaxed text-gray-800">
         {steps.map((s) => `${s.order}. ${s.exam.name}`).join(' → ')}
       </p>

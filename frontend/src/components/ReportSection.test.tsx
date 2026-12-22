@@ -59,11 +59,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('报告解读区块', () => {
+describe('看懂报告区块', () => {
   it('影像报告：照录结论，并把术语翻成白话', () => {
     renderSection([CT]);
 
-    expect(screen.getByText(/报告解读/)).toBeTruthy();
+    expect(screen.getByText(/看懂报告/)).toBeTruthy();
     // 结论原文一字不改
     expect(screen.getByText(/建议 3-6 个月复查/)).toBeTruthy();
     // 术语注解

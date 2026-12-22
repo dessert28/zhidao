@@ -40,7 +40,12 @@ describe('每种卡片都真的渲染出内容', () => {
     });
     expect(html).toBeTruthy();
     expect(html).toContain('消化内科');
-    expect(html).toContain('72%');
+    expect(html).toContain('首选');
+    expect(html).toContain('备选');
+    expect(html).toContain('症状指向消化系统');
+    // 患者界面不展示匹配百分比，避免把置信度误读成确诊概率
+    expect(html).not.toContain('%');
+    expect(html).not.toContain('72%');
   });
 
   it('department_card 空列表给兜底话术', () => {
@@ -55,6 +60,23 @@ describe('每种卡片都真的渲染出内容', () => {
     expect(html).toBeTruthy();
     expect(html).toContain('120');
     expect(html).toContain('胸痛');
+    expect(html).toContain('href="tel:120"');
+    expect(html).toContain('拨打 120');
+    expect(html).not.toContain('tel:12356');
+    expect(html).not.toContain('/summary');
+  });
+
+  it('emergency self_harm 额外给心理援助热线与就诊摘要入口', () => {
+    const html = renderEventToHtml('emergency', {
+      redFlag: { type: 'self_harm', guidance: '请立刻联系身边可信任的人，或拨打心理援助热线' },
+    });
+    expect(html).toBeTruthy();
+    expect(html).toContain('心理危机');
+    expect(html).toContain('href="tel:120"');
+    expect(html).toContain('href="tel:12356"');
+    expect(html).toContain('拨打心理援助热线 12356');
+    expect(html).toContain('href="/summary"');
+    expect(html).toContain('分享就诊摘要');
   });
 
   it('caveat', () => {
@@ -80,6 +102,11 @@ describe('每种卡片都真的渲染出内容', () => {
       action: 'pass',
     });
     expect(html).toBeTruthy();
+    expect(html).toContain('<details');
+    // 默认收起：details 上不应带 open 属性
+    expect(html).not.toMatch(/<details[^>]*\sopen[\s>=]/);
+    expect(html).toContain('AI 自检（可展开）');
+    expect(html).toContain('通过');
     expect(html).toContain('安全');
     expect(html).toContain('依据');
   });

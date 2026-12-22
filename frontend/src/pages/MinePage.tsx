@@ -40,6 +40,7 @@ import { TEXT_SCALE_OPTIONS } from '../hooks/useTextScale';
 import { THEME_OPTIONS } from '../hooks/useTheme';
 import { genderLabel } from '../lib/health/summary-text';
 import { useUiPrefs } from '../hooks/ui-prefs';
+import { useJudgeMode } from '../hooks/useJudgeMode';
 import {
   currentRole,
   ensureLogin,
@@ -72,6 +73,7 @@ export default function MinePage() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const navigate = useNavigate();
   const { scale, setScale, themeMode, setThemeMode } = useUiPrefs();
+  const judge = useJudgeMode();
   /*
    * 角色只用来决定「显示哪个入口」，不构成权限边界：
    * sessionStorage 里的值谁都能改，真门禁在后端 hasAnyRole("ADMIN") /
@@ -288,8 +290,8 @@ export default function MinePage() {
             <HubCard
               to="/summary"
               Icon={SheetIcon}
-              title="就诊摘要"
-              meta={`一页纸 · ${hub.hospitals} 家医院`}
+              title="给医生的一页纸"
+              meta={`就诊摘要 · ${hub.hospitals} 家医院`}
               cta="打印"
               lines={
                 records.length > 0
@@ -349,18 +351,20 @@ export default function MinePage() {
             </RowControl>
           </Group>
 
-          <Group title="模型与数据">
-            <RowLink
-              to="/settings"
-              Icon={SlidersIcon}
-              title="模型接口"
-              sub="用的是你自己的 API Key"
-            />
+          <Group title={judge ? '评审与数据' : '数据与隐私'}>
+            {judge ? (
+              <RowLink
+                to="/settings"
+                Icon={SlidersIcon}
+                title="模型接口（评审模式）"
+                sub="用的是你自己的 API Key"
+              />
+            ) : null}
             <RowLink
               to="/privacy"
               Icon={LockIcon}
               title="隐私与脱敏"
-              sub="原文不出设备，看看数据怎么流动"
+              sub="文本原文留本机；拍照/语音识别前单独提示"
             />
           </Group>
 
@@ -417,8 +421,8 @@ export default function MinePage() {
           </Group>
 
           <p className="px-1 pt-4 text-2xs leading-relaxed text-gray-400">
-            病历与服药记录只存在这台设备上，换设备不会同步。模型接口的 Key 只保存在这个浏览器里，
-            不会出现在任何接口返回或日志中。
+            文本病历与服药记录只存在这台设备上，换设备不会同步；拍照与语音识别是例外，操作前会单独提示。
+            模型接口的 Key 只保存在这个浏览器里，不会出现在任何接口返回或日志中。
           </p>
         </>
       )}

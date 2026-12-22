@@ -86,7 +86,7 @@ export function JourneyStrip() {
       </div>
 
       <p className="mt-2.5 border-t border-gray-100 pt-2 text-2xs leading-relaxed text-gray-500">
-        数据存在你手里，不需要医院之间先互通。
+        文本病历原文留在本机；拍照 / 语音识别前单独提示。不需要医院之间先互通。
         <Link to="/privacy" className="ml-1 font-medium text-brand-700 underline underline-offset-2">
           了解隐私边界
         </Link>

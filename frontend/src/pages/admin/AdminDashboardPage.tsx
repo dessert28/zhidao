@@ -23,9 +23,11 @@
  *
  * ============ 配色 ============
  *
- * 全部取项目主色（青绿）的单色阶 + 灰色。不用彩虹色：饼图和柱状图
- * 里的颜色不是为了区分数据，而是为了"深浅表示大小"，
- * 红/黄/紫同时出现会让人误以为有告警等级。
+ * 颜色全部从 CSS 变量读取（浅色/深色各有一套值），并在主题切换时按
+ * resolvedTheme 重算图表 option。主色用 --brand-700，次要图形用
+ * --brand-500，点缀用 --accent，网格与文字用 --gray-200/400/500。
+ * 饼图最多四类颜色（品牌深 + 品牌浅 + 暖赭 + 灰），同时配直接标注、
+ * 图例文字与明细表，不靠颜色单独传达类别。
  * ------------------------------------------------------------------ */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -33,6 +35,7 @@ import * as echarts from 'echarts';
 import type { EChartsOption } from 'echarts';
 import { AdminShell, adminFieldClass } from '../../components/admin/AdminShell';
 import { Chart } from '../../components/admin/Chart';
+import { useUiPrefs } from '../../hooks/ui-prefs';
 import { Callout } from '../../components/ui/Callout';
 import { Card } from '../../components/ui/Card';
 import { SectionTitle } from '../../components/ui/SectionTitle';
@@ -51,12 +54,64 @@ import {
   type TrendPoint,
 } from '../../lib/api';
 
-/** 主色阶：brand-600 / brand-500 / brand-300，最后两档留给小类别 */
-const BRAND_DEEP = '#0d9488';
-const BRAND = '#14b8a6';
-const BRAND_LIGHT = '#5eead4';
-const GRAY = '#9ca3af';
-const GRAY_LIGHT = '#d1d5db';
+type Rgb = [number, number, number];
+
+interface ChartPalette {
+  brand700: string;
+  brand500: string;
+  gray200: string;
+  gray400: string;
+  gray500: string;
+  gray700: string;
+  surface: string;
+  /** 饼图固定四类颜色：品牌深、品牌浅、暖赭、灰 */
+  roleSeries: string[];
+  /** 趋势面积渐变要加透明度，单独保留三元组 */
+  brand700Rgb: Rgb;
+}
+
+/**
+ * 读 CSS 变量。index.css 里变量是 "R G B" 三元组（如 `15 91 84`），
+ * 也兼容未来写成 rgb(...) 的情况。无 DOM 时退回给定值。
+ */
+function readCssRgb(name: string, fallback: Rgb): Rgb {
+  if (typeof document === 'undefined') return fallback;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const parts = raw.match(/\d+(?:\.\d+)?/g);
+  if (!parts || parts.length < 3) return fallback;
+  const [r, g, b] = parts.slice(0, 3).map(Number);
+  if (r === undefined || g === undefined || b === undefined) return fallback;
+  if (![r, g, b].every(Number.isFinite)) return fallback;
+  return [r, g, b];
+}
+
+function cssRgb([r, g, b]: Rgb, alpha?: number): string {
+  return alpha === undefined ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function readChartPalette(theme: 'light' | 'dark'): ChartPalette {
+  const dark = theme === 'dark';
+  const brand700 = readCssRgb('--brand-700', dark ? [94, 234, 212] : [15, 91, 84]);
+  const brand500 = readCssRgb('--brand-500', dark ? [45, 212, 191] : [26, 154, 142]);
+  const accent = readCssRgb('--accent', dark ? [224, 138, 95] : [176, 81, 46]);
+  const gray200 = readCssRgb('--gray-200', dark ? [38, 58, 54] : [229, 231, 235]);
+  const gray400 = readCssRgb('--gray-400', dark ? [168, 184, 179] : [107, 114, 128]);
+  const gray500 = readCssRgb('--gray-500', dark ? [190, 204, 199] : [87, 96, 110]);
+  const gray700 = readCssRgb('--gray-700', dark ? [222, 232, 229] : [55, 65, 81]);
+  const surface = readCssRgb('--surface', dark ? [22, 38, 35] : [255, 255, 255]);
+
+  return {
+    brand700: cssRgb(brand700),
+    brand500: cssRgb(brand500),
+    gray200: cssRgb(gray200),
+    gray400: cssRgb(gray400),
+    gray500: cssRgb(gray500),
+    gray700: cssRgb(gray700),
+    surface: cssRgb(surface),
+    roleSeries: [cssRgb(brand700), cssRgb(brand500), cssRgb(accent), cssRgb(gray400)],
+    brand700Rgb: brand700,
+  };
+}
 
 /** '2026-11-08' → '11-08'。x 轴只要日，年份放进 tooltip 反而占地方 */
 function shortDate(iso: string): string {
@@ -64,6 +119,9 @@ function shortDate(iso: string): string {
 }
 
 export default function AdminDashboardPage() {
+  const { resolvedTheme } = useUiPrefs();
+  const palette = useMemo(() => readChartPalette(resolvedTheme), [resolvedTheme]);
+
   const [overview, setOverview] = useState<AdminStatsOverview | null>(null);
   const [trend, setTrend] = useState<TrendPoint[]>([]);
   const [departments, setDepartments] = useState<StatPoint[]>([]);
@@ -147,19 +205,24 @@ export default function AdminDashboardPage() {
   const trendOption = useMemo<EChartsOption>(
     () => ({
       grid: { left: 8, right: 12, top: 16, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'axis' },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: palette.surface,
+        borderColor: palette.gray200,
+        textStyle: { color: palette.gray700 },
+      },
       xAxis: {
         type: 'category',
         data: trend.map((p) => shortDate(p.date)),
-        axisLine: { lineStyle: { color: GRAY_LIGHT } },
+        axisLine: { lineStyle: { color: palette.gray200 } },
         axisTick: { show: false },
-        axisLabel: { color: '#6b7280', fontSize: 10 },
+        axisLabel: { color: palette.gray400, fontSize: 12 },
       },
       yAxis: {
         type: 'value',
         minInterval: 1,
-        splitLine: { lineStyle: { color: '#f3f4f6' } },
-        axisLabel: { color: '#9ca3af', fontSize: 10 },
+        splitLine: { lineStyle: { color: palette.gray200 } },
+        axisLabel: { color: palette.gray400, fontSize: 12 },
       },
       series: [
         {
@@ -168,20 +231,20 @@ export default function AdminDashboardPage() {
           smooth: true,
           symbolSize: 5,
           data: trend.map((p) => p.count),
-          lineStyle: { width: 2, color: BRAND_DEEP },
-          itemStyle: { color: BRAND_DEEP },
+          lineStyle: { width: 2, color: palette.brand700 },
+          itemStyle: { color: palette.brand700 },
           // 渐变而不是平涂：线上方的面积越大，视觉重量越强，
           // 但底部必须透明，否则会和下一条网格线切出一道硬边
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: 'rgba(13, 148, 136, 0.22)' },
-              { offset: 1, color: 'rgba(13, 148, 136, 0)' },
+              { offset: 0, color: cssRgb(palette.brand700Rgb, 0.22) },
+              { offset: 1, color: cssRgb(palette.brand700Rgb, 0) },
             ]),
           },
         },
       ],
     }),
-    [trend],
+    [trend, palette],
   );
 
   const departmentOption = useMemo<EChartsOption>(() => {
@@ -189,12 +252,18 @@ export default function AdminDashboardPage() {
     const top = [...departments].sort((a, b) => b.value - a.value).slice(0, 8);
     return {
       grid: { left: 8, right: 32, top: 8, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        backgroundColor: palette.surface,
+        borderColor: palette.gray200,
+        textStyle: { color: palette.gray700 },
+      },
       xAxis: {
         type: 'value',
         minInterval: 1,
-        splitLine: { lineStyle: { color: '#f3f4f6' } },
-        axisLabel: { color: '#9ca3af', fontSize: 10 },
+        splitLine: { lineStyle: { color: palette.gray200 } },
+        axisLabel: { color: palette.gray400, fontSize: 12 },
       },
       yAxis: {
         type: 'category',
@@ -203,7 +272,7 @@ export default function AdminDashboardPage() {
         inverse: true,
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#4b5563', fontSize: 11 },
+        axisLabel: { color: palette.gray500, fontSize: 12 },
       },
       series: [
         {
@@ -211,35 +280,81 @@ export default function AdminDashboardPage() {
           type: 'bar',
           data: top.map((p) => p.value),
           barMaxWidth: 16,
-          itemStyle: { color: BRAND, borderRadius: [0, 4, 4, 0] },
-          label: { show: true, position: 'right', color: '#6b7280', fontSize: 10 },
+          itemStyle: { color: palette.brand500, borderRadius: [0, 4, 4, 0] },
+          label: { show: true, position: 'right', color: palette.gray500, fontSize: 12 },
         },
       ],
     };
-  }, [departments]);
+  }, [departments, palette]);
 
   const roleOption = useMemo<EChartsOption>(
     () => ({
-      tooltip: { trigger: 'item' },
-      legend: { bottom: 0, itemWidth: 8, itemHeight: 8, textStyle: { color: '#6b7280', fontSize: 11 } },
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: palette.surface,
+        borderColor: palette.gray200,
+        textStyle: { color: palette.gray700 },
+      },
+      legend: {
+        bottom: 0,
+        icon: 'circle',
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: palette.gray500, fontSize: 12 },
+      },
       series: [
         {
           name: '角色',
           type: 'pie',
-          radius: ['46%', '68%'],
-          center: ['50%', '44%'],
-          itemStyle: { borderColor: '#ffffff', borderWidth: 2 },
-          label: { show: false },
+          radius: ['40%', '62%'],
+          center: ['50%', '46%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderColor: palette.surface, borderWidth: 2 },
+          label: {
+            show: true,
+            position: 'outside',
+            formatter: '{b}',
+            color: palette.gray500,
+            fontSize: 12,
+          },
+          labelLine: {
+            length: 6,
+            length2: 6,
+            lineStyle: { color: palette.gray400 },
+          },
           data: roles.map((r, i) => ({
             // name 用中文：图例上出现 PATIENT 对答辩观众没有信息量
             name: roleLabel(r.name),
             value: r.value,
-            itemStyle: { color: [BRAND_DEEP, BRAND, BRAND_LIGHT, GRAY][i % 4] ?? GRAY },
+            itemStyle: {
+              color:
+                palette.roleSeries[i % palette.roleSeries.length] ?? palette.gray400,
+            },
           })),
         },
       ],
     }),
+    [roles, palette],
+  );
+
+  const trendTotal = useMemo(
+    () => trend.reduce((sum, p) => sum + p.count, 0),
+    [trend],
+  );
+  const roleTotal = useMemo(
+    () => roles.reduce((sum, r) => sum + r.value, 0),
     [roles],
+  );
+  const roleRows = useMemo(
+    () =>
+      roles.map((r, i) => ({
+        name: r.name,
+        label: roleLabel(r.name),
+        value: r.value,
+        percent: roleTotal > 0 ? Math.round((r.value / roleTotal) * 1000) / 10 : 0,
+        color: palette.roleSeries[i % palette.roleSeries.length] ?? palette.gray400,
+      })),
+    [roles, roleTotal, palette],
   );
 
   const scopeName = scope
@@ -338,7 +453,11 @@ export default function AdminDashboardPage() {
           ) : trend.length === 0 ? (
             <div className="py-12 text-center text-xs text-gray-400">这 14 天还没有预约记录</div>
           ) : (
-            <Chart option={trendOption} height={220} />
+            <Chart
+              option={trendOption}
+              height={220}
+              ariaLabel={`近 ${trend.length} 天预约趋势折线图，共 ${trendTotal} 次预约`}
+            />
           )}
         </Card>
 
@@ -358,6 +477,7 @@ export default function AdminDashboardPage() {
             <Chart
               option={departmentOption}
               height={Math.max(160, Math.min(8, departments.length) * 32 + 24)}
+              ariaLabel={`科室预约量前 ${Math.min(8, departments.length)} 名条形图`}
             />
           )}
         </Card>
@@ -380,21 +500,70 @@ export default function AdminDashboardPage() {
           <div className="py-12 text-center text-xs text-gray-400">还没有用户数据</div>
         ) : (
           /*
-            宽屏时饼图靠左、说明靠右：一张 240px 高的饼图独占 1152px
-            会显得很空，而右边正好能放下"这些数字是怎么算的"。
-            窄屏保持上下排，说明文字直接跟在图下面。
+            宽屏时饼图靠左、明细表和口径说明靠右：一张环形图独占 1152px
+            会显得很空，而右边正好放得下"每个角色多少人、占多少"以及
+            "这些数字是怎么算的"。窄屏保持上下排。
           */
-          <div className="md:flex md:items-center md:gap-8">
+          <div className="md:flex md:items-start md:gap-8">
             <div className="md:w-80 md:shrink-0">
-              <Chart option={roleOption} height={240} />
-            </div>
-            <div className="mt-2 space-y-1.5 text-2xs leading-relaxed text-gray-400 md:mt-0 md:flex-1">
-              <p>
-                角色数字来自 <span className="text-gray-500">sys_user</span> 全表计数，
-                已排除逻辑删除的账号。
+              <Chart
+                option={roleOption}
+                height={260}
+                ariaLabel={`用户角色分布环形图，共 ${roleTotal} 人：${roleRows
+                  .map((r) => `${r.label} ${r.value} 人（${r.percent}%）`)
+                  .join('，')}`}
+              />
+              <p className="mt-1 text-center text-2xs text-gray-400">
+                图例色：深青绿、浅青绿、暖赭、灰，仅用于区分角色类别
               </p>
-              <p>医生与管理员目前是平台级角色，没有归属院区，因此不受院区筛选影响。</p>
-              <p>患者数只统计 role=PATIENT，不含已禁用账号之外的其它状态。</p>
+            </div>
+            <div className="mt-3 md:mt-0 md:flex-1">
+              <table className="w-full text-xs">
+                <caption className="sr-only">用户角色分布明细</caption>
+                <thead>
+                  <tr className="border-b border-gray-200 text-left text-2xs text-gray-500">
+                    <th scope="col" className="pb-1 font-medium">
+                      角色
+                    </th>
+                    <th scope="col" className="pb-1 text-right font-medium">
+                      人数
+                    </th>
+                    <th scope="col" className="pb-1 text-right font-medium">
+                      占比
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {roleRows.map((row) => (
+                    <tr key={row.name} className="border-b border-gray-100 last:border-b-0">
+                      <td className="py-1.5">
+                        <span className="flex items-center gap-2 text-gray-700">
+                          <span
+                            aria-hidden="true"
+                            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: row.color }}
+                          />
+                          {row.label}
+                        </span>
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums text-gray-700">
+                        {row.value}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums text-gray-500">
+                        {row.percent}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="mt-3 space-y-1.5 text-2xs leading-relaxed text-gray-400">
+                <p>
+                  角色数字来自 <span className="text-gray-500">sys_user</span> 全表计数，
+                  已排除逻辑删除的账号。
+                </p>
+                <p>医生与管理员目前是平台级角色，没有归属院区，因此不受院区筛选影响。</p>
+                <p>患者数只统计 role=PATIENT，不含已禁用账号之外的其它状态。</p>
+              </div>
             </div>
           </div>
         )}

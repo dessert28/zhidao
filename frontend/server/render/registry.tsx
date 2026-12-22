@@ -34,8 +34,11 @@ interface DepartmentCardProps {
 }
 
 /**
- * 科室推荐卡。展示三件事：科室名、为什么是这个科、置信度。
+ * 科室推荐卡。展示三件事：科室名、为什么是这个科、首选/备选标记。
  * 「为什么」这一行是可解释性的实体 —— 不是装饰。
+ *
+ * 置信度只用于推荐排序与内部评测，不向患者输出百分比 ——
+ * 「72% 匹配」很容易被误读成「72% 确诊」，患者只需要顺序和理由。
  */
 export function DepartmentCard({ departments }: DepartmentCardProps) {
   if (departments.length === 0) {
@@ -78,14 +81,16 @@ export function DepartmentCard({ departments }: DepartmentCardProps) {
                   },
                   '首选',
                 )
-              : null,
+              : createElement(
+                  'span',
+                  {
+                    className:
+                      'rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600',
+                  },
+                  '备选',
+                ),
           ),
           createElement('p', { className: 'mt-1 text-sm text-gray-500' }, d.reason),
-        ),
-        createElement(
-          'span',
-          { className: 'shrink-0 text-xs tabular-nums text-gray-400' },
-          `${Math.round(d.confidence * 100)}%`,
         ),
       ),
     ),
@@ -114,6 +119,13 @@ const RED_FLAG_LABEL: Record<RedFlag['type'], string> = {
  * 医疗产品里红色泛滥会让真正的急救提示失效，所以红只留给这里。
  */
 export function EmergencyCard({ redFlag }: EmergencyCardProps) {
+  const isSelfHarm = redFlag.type === 'self_harm';
+  // 触控目标至少 44px；主按钮实心红底白字，保证在红色警示卡上仍一眼可辨
+  const primaryActionClass =
+    'inline-flex h-11 min-w-[44px] items-center justify-center rounded-lg bg-red-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-red-700';
+  const secondaryActionClass =
+    'inline-flex h-11 min-w-[44px] items-center justify-center rounded-lg border border-red-600 bg-surface px-4 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100';
+
   return createElement(
     'div',
     { className: 'rounded-xl border-2 border-red-500 bg-red-50 p-4' },
@@ -131,6 +143,29 @@ export function EmergencyCard({ redFlag }: EmergencyCardProps) {
       'p',
       { className: 'mt-2 text-sm leading-relaxed text-red-900' },
       redFlag.guidance,
+    ),
+    createElement(
+      'div',
+      { className: 'mt-3 flex flex-wrap gap-2' },
+      createElement(
+        'a',
+        { href: 'tel:120', className: primaryActionClass },
+        '拨打 120',
+      ),
+      isSelfHarm
+        ? createElement(
+            'a',
+            { href: 'tel:12356', className: secondaryActionClass },
+            '拨打心理援助热线 12356',
+          )
+        : null,
+      isSelfHarm
+        ? createElement(
+            'a',
+            { href: '/summary', className: secondaryActionClass },
+            '分享就诊摘要',
+          )
+        : null,
     ),
   );
 }
@@ -252,27 +287,44 @@ export function ReviewTraceCard({ scores, action }: ReviewTraceProps) {
   ];
 
   return createElement(
-    'div',
-    { className: 'rounded-lg border border-gray-200 bg-gray-50 p-3' },
+    'details',
+    { className: 'group rounded-lg border border-gray-200 bg-gray-50 p-3' },
     createElement(
-      'div',
-      { className: 'mb-2 flex items-center justify-between' },
-      createElement('span', { className: 'text-xs font-medium text-gray-600' }, '自检结果'),
+      'summary',
+      {
+        className:
+          'flex cursor-pointer select-none list-none items-center justify-between gap-2 rounded ' +
+          '[&::-webkit-details-marker]:hidden',
+      },
+      createElement(
+        'span',
+        { className: 'inline-flex items-center gap-1.5 text-xs font-medium text-gray-600' },
+        createElement(
+          'span',
+          {
+            className:
+              'inline-block text-gray-400 transition-transform group-open:rotate-90',
+            'aria-hidden': 'true',
+          },
+          '▸',
+        ),
+        'AI 自检（可展开）',
+      ),
       createElement(
         'span',
         {
           className:
             'rounded px-1.5 py-0.5 text-xs ' +
             (action === 'pass'
-              ? 'bg-green-100 text-green-700'
-              : 'bg-orange-100 text-orange-700'),
+              ? 'bg-done-soft text-done'
+              : 'bg-alert-soft text-alert'),
         },
         action === 'pass' ? '通过' : '重试',
       ),
     ),
     createElement(
       'div',
-      { className: 'grid grid-cols-4 gap-2' },
+      { className: 'mt-2 grid grid-cols-4 gap-2' },
       ...dims.map(([name, v]) =>
         createElement(
           'div',
@@ -295,7 +347,7 @@ export function ReviewTraceCard({ scores, action }: ReviewTraceProps) {
             'div',
             { className: 'mt-1 h-1 w-full overflow-hidden rounded bg-gray-200' },
             createElement('div', {
-              className: 'h-full ' + (v >= 0.6 ? 'bg-brand-500' : 'bg-red-500'),
+              className: 'h-full ' + (v >= 0.6 ? 'bg-brand-700' : 'bg-red-500'),
               style: { width: `${Math.round(v * 100)}%` },
             }),
           ),

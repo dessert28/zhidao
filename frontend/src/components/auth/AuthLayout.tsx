@@ -15,9 +15,10 @@
 import type { FormEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import Logo from '../ui/Logo';
-import { CheckIcon } from '../ui/icons';
+import { CheckIcon, LockIcon, ChatIcon, SheetIcon } from '../ui/icons';
 import type { AgreementLink } from '../../lib/auth/agreements';
 import { cn } from '../../lib/utils';
+import DemoDataBanner from '../home/DemoDataBanner';
 
 export interface AuthLayoutProps {
   /** 卡片标题，如「登录」「注册账号」 */
@@ -30,31 +31,114 @@ export interface AuthLayoutProps {
   footer: ReactNode;
 }
 
+const JOURNEY = [
+  { step: '01', title: '去之前', desc: '说清症状，判断该挂哪个科、要准备什么' },
+  { step: '02', title: '在院内', desc: '签到、导航、检查顺序，少跑冤枉路' },
+  { step: '03', title: '回家后', desc: '看懂报告、记住复查，跨院不漏项' },
+] as const;
+
+const TRUST = [
+  { Icon: LockIcon, text: '文本病历原文留在本机' },
+  { Icon: ChatIcon, text: '发送前先脱敏' },
+  { Icon: SheetIcon, text: '只提示，不下诊断' },
+] as const;
+
+function BrandTimelineArt() {
+  return (
+    <svg
+      viewBox="0 0 420 150"
+      className="h-auto w-full max-w-md"
+      role="img"
+      aria-label="来自不同医院的病历汇成一条个人时间线"
+    >
+      <path d="M12 34 C 110 34, 150 78, 248 78" fill="none" stroke="rgb(var(--brand-500))" strokeWidth="3" strokeLinecap="round" />
+      <path d="M12 78 C 110 78, 160 78, 248 78" fill="none" stroke="rgb(var(--appt))" strokeWidth="3" strokeLinecap="round" />
+      <path d="M12 122 C 110 122, 150 78, 248 78" fill="none" stroke="rgb(var(--accent))" strokeWidth="3" strokeLinecap="round" />
+      <path d="M248 78 H 408" fill="none" stroke="rgb(var(--brand-700))" strokeWidth="3" strokeLinecap="round" />
+      {[32, 78, 124].map((y) => (
+        <circle key={y} cx="12" cy={y} r="5" fill="rgb(var(--surface))" stroke="currentColor" strokeWidth="2" className="text-gray-400" />
+      ))}
+      {[270, 316, 362, 404].map((x) => (
+        <circle key={x} cx={x} cy="78" r="5" fill="rgb(var(--accent))" />
+      ))}
+    </svg>
+  );
+}
+
 export default function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProps) {
   return (
     <div className="page-bg flex min-h-dvh flex-col">
-      <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-5 py-10">
-        {/* 品牌区 */}
-        <div className="mb-7 flex flex-col items-center text-center">
-          <Logo size={56} title="智诊通标识" />
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-gray-900">智诊通</h1>
-          <p className="mt-1.5 text-sm text-gray-500">让每一次就诊，都从容一点</p>
-        </div>
+      <DemoDataBanner />
+      <div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-5 py-10 lg:grid-cols-[1.05fr_0.95fr] lg:py-14">
+        {/* 桌面左栏：品牌主张 + 三段旅程 + 隐私边界 */}
+        <section className="hidden flex-col lg:flex" aria-label="智诊通产品介绍">
+          <div className="flex items-center gap-2.5">
+            <Logo size={44} title="智诊通标识" />
+            <div>
+              <div className="text-lg font-semibold tracking-tight text-gray-900">智诊通</div>
+              <div className="text-2xs font-medium tracking-wide text-accent">患者端 · 跨院健康档案 AI 助手</div>
+            </div>
+          </div>
 
-        {/* 表单卡片 */}
-        <section className="animate-fade-up rounded-2xl border border-gray-100 bg-surface p-6 shadow-card">
-          <header className="mb-6">
-            <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
-            {subtitle ? <p className="mt-1 text-xs leading-relaxed text-gray-500">{subtitle}</p> : null}
-          </header>
-          {children}
+          <h1 className="mt-8 max-w-xl text-4xl font-bold leading-tight tracking-tight text-gray-900">
+            病历跟着你走，<br />
+            换医院不用重讲一遍。
+          </h1>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-gray-600">
+            把散落在各家医院的病历，收回到你自己手里。智诊通帮你把病历、用药和复查理清楚：该挂什么科、做过哪些检查、哪些可能重复、什么时候复查。
+          </p>
+
+          <div className="mt-8 grid grid-cols-3 gap-3">
+            {JOURNEY.map((j) => (
+              <div key={j.step} className="rounded-2xl border border-gray-200/80 bg-surface/80 p-3.5 shadow-card">
+                <div className="text-2xs font-bold tracking-widest text-accent">{j.step}</div>
+                <div className="mt-1 text-sm font-semibold text-gray-900">{j.title}</div>
+                <p className="mt-1 text-xs leading-relaxed text-gray-600">{j.desc}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-8 max-w-md">
+            <BrandTimelineArt />
+          </div>
+
+          <ul className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-600">
+            {TRUST.map(({ Icon, text }) => (
+              <li key={text} className="flex items-center gap-1.5">
+                <Icon size={14} className="shrink-0 text-brand-700" />
+                {text}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-2xs leading-relaxed text-gray-500">
+            文本病历原文默认留在本机；拍照与语音识别是例外，操作前会明确提示。
+          </p>
         </section>
 
-        <div className="mt-6 text-center text-sm text-gray-500">{footer}</div>
+        {/* 右栏 / 手机端：品牌 + 表单卡片 */}
+        <div className="mx-auto flex w-full max-w-sm flex-col justify-center lg:max-w-md">
+          <div className="mb-7 flex flex-col items-center text-center lg:hidden">
+            <Logo size={56} title="智诊通标识" />
+            <h1 className="mt-4 text-2xl font-semibold tracking-tight text-gray-900">智诊通</h1>
+            <p className="mt-1.5 text-sm text-gray-600">让每一次就诊，都从容一点</p>
+          </div>
+
+          <section className="animate-fade-up rounded-2xl border border-gray-100 bg-surface p-6 shadow-card">
+            <header className="mb-6">
+              <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+              {subtitle ? <p className="mt-1 text-xs leading-relaxed text-gray-600">{subtitle}</p> : null}
+            </header>
+            {children}
+          </section>
+
+          <div className="mt-6 text-center text-sm text-gray-600">{footer}</div>
+        </div>
       </div>
 
-      <p className="px-5 pb-6 text-center text-xs leading-relaxed text-gray-400">
+      <p className="px-5 pb-6 text-center text-xs leading-relaxed text-gray-500">
         本系统只做信息整理、风险提示与就诊准备，不提供诊断、用药或停药建议。
+        <br className="hidden sm:block" />
+        文本病历原文留在本机；拍照 / 语音识别前会单独提示。
       </p>
     </div>
   );
@@ -104,7 +188,7 @@ export function TextField({
       <div
         className={cn(
           'flex h-11 items-center gap-2 rounded-lg border bg-gray-50/60 px-3 transition-colors',
-          'focus-within:border-brand-400 focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-100',
+          'focus-within:border-brand-700 focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-700/40',
           error ? 'border-red-300' : 'border-gray-200',
         )}
       >
@@ -229,7 +313,7 @@ export function AgreementCheckbox({
           aria-label="我已阅读并同意用户协议与隐私政策"
           onClick={() => onChange(!checked)}
           className={cn(
-            'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+            'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors',
             checked ? 'border-action bg-action text-white' : 'border-gray-300 bg-surface',
           )}
         >
