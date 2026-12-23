@@ -443,6 +443,16 @@ export default function TodayPage() {
               />
             ) : null}
 
+            {/* 用法不完整：只排病历写明的时段，不替医生补其余剂量 */}
+            {plan.incomplete.length > 0 ? (
+              <Callout tone="neutral" title="这些药的用法不完整，没有替你补时间" dense>
+                {plan.incomplete
+                  .map((u) => `${u.name}（${u.frequency}，只写了「${u.timing}」）`)
+                  .join('、')}
+                —— 其余剂量没有说明具体时段，建议按药盒说明服用，有疑问问医生或药师。
+              </Callout>
+            ) : null}
+
             {/* 用法未记录的药：单独列出，不猜 */}
             {plan.unscheduled.length > 0 ? (
               <Callout tone="neutral" title="病历里未具体说明这些药的用法" dense>
