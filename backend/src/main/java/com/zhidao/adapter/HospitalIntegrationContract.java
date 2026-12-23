@@ -57,8 +57,10 @@ public final class HospitalIntegrationContract {
         m.put("scheme", "HMAC-SHA256 请求签名（与 /api/his/* 已有的 HIS 对接方式一致）");
         m.put("headers", List.of(
                 header("X-App-Key", "院方与平台约定的应用标识"),
-                header("X-Timestamp", "毫秒时间戳。与服务端相差超过 5 分钟即拒绝，防重放"),
-                header("X-Signature", "HMAC-SHA256(appSecret, appKey + timestamp + body) 的十六进制小写"),
+                header("X-Timestamp", "秒级 Unix 时间戳。与服务端相差超过 5 分钟即拒绝，防重放"),
+                header("X-Nonce", "每次请求随机生成的一次性串，参与签名，防同一时间窗内重放"),
+                header("X-Signature", "HMAC-SHA256(appSecret, METHOD\\nPATH\\nTIMESTAMP\\nNONCE\\nSHA256(body)) 的十六进制小写；"
+                        + "METHOD 大写，PATH 不含 host 与 query，body 取原文 UTF-8"),
                 header("Content-Type", "application/json; charset=utf-8")
         ));
         m.put("note", "演示阶段用 Mock 适配器，不校验签名；真实接入时强制启用。");

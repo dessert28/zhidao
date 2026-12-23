@@ -112,6 +112,32 @@ describe('服药时间表', () => {
     expect(slots.map((s) => s.label)).toEqual(['早饭后', '晚饭后']);
   });
 
+  it('每天 2 次 + 晚饭前：只排晚饭前，不静默改成早/晚饭后', () => {
+    const { slots, incomplete } = buildDosePlan([
+      med({ frequency: '每天 2 次', timing: '晚饭前' }),
+    ]);
+    const labels = slots.map((s) => s.label);
+    expect(labels).toEqual(['晚饭前']);
+    expect(labels).not.toContain('早饭后');
+    expect(labels).not.toContain('晚饭后');
+    expect(incomplete).toEqual([
+      { name: '二甲双胍缓释片', frequency: '每天 2 次', timing: '晚饭前', scheduled: 1 },
+    ]);
+  });
+
+  it('每天 2 次 + 睡前：只排睡前，不静默改成早/晚饭后', () => {
+    const { slots, incomplete } = buildDosePlan([
+      med({ frequency: '每天 2 次', timing: '睡前' }),
+    ]);
+    const labels = slots.map((s) => s.label);
+    expect(labels).toEqual(['睡前']);
+    expect(labels).not.toContain('早饭后');
+    expect(labels).not.toContain('晚饭后');
+    expect(incomplete).toEqual([
+      { name: '二甲双胍缓释片', frequency: '每天 2 次', timing: '睡前', scheduled: 1 },
+    ]);
+  });
+
   it('中饭后 / 晚饭前 这类说法能落到具体时段', () => {
     expect(parsePeriod('中饭后')!.key).toBe('lunch-after');
     expect(parsePeriod('晚饭前')!.key).toBe('dinner-before');
@@ -171,7 +197,7 @@ describe('服药时间表', () => {
   });
 
   it('空输入不崩', () => {
-    expect(buildDosePlan([])).toEqual({ slots: [], unscheduled: [] });
+    expect(buildDosePlan([])).toEqual({ slots: [], unscheduled: [], incomplete: [] });
   });
 
   it('保留剂量信息，界面能显示吃几片', () => {

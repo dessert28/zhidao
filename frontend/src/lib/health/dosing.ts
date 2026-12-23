@@ -343,6 +343,16 @@ export interface DosePlan {
   slots: DoseSlot[];
   /** 频次无法解析、不进时间表的药 */
   unscheduled: Array<{ name: string; frequency: string | null }>;
+  /**
+   * 病历写明了具体时段、但频次多于已明确的剂量：
+   * 只排病历明确写出的那一档，其余剂量不替医生补时间。
+   */
+  incomplete: Array<{
+    name: string;
+    frequency: string;
+    timing: string;
+    scheduled: number;
+  }>;
 }
 
 /**
@@ -352,7 +362,8 @@ export interface DosePlan {
  * <pre>
  *   ① 病历写了钟点（atTime）      → 精确时间，直接用。医嘱优先，不套模板
  *   ② 频次解析不出                → unscheduled，不猜
- *   ③ 时机指向某个时段（早饭后…） → 模糊时间，落在这一段里
+ *   ③ 时机指向具体时段（晚饭前…） → 模糊时间，只落这一段；其余剂量进 incomplete
+ *   ③' 时机只写裸「饭前/饭后」    → 按频次摊到常见几餐
  *   ④ 其余                        → 按频次推精确时间
  * </pre>
  *
@@ -362,6 +373,7 @@ export interface DosePlan {
 export function buildDosePlan(meds: MedInput[]): DosePlan {
   const byKey = new Map<string, DoseSlot>();
   const unscheduled: Array<{ name: string; frequency: string | null }> = [];
+  const incomplete: DosePlan['incomplete'] = [];
 
   const addMeds = (
     key: string,
@@ -402,32 +414,25 @@ export function buildDosePlan(meds: MedInput[]): DosePlan {
     }
 
     /*
-     * ③ 时机指向某个时段 → 模糊时间。
+     * ③ 时机指向具体时段（早饭后 / 晚饭前 / 睡前…）→ 模糊时间。
      *
-     * 落在哪几段，按"频次有没有指定到具体哪一餐"决定：
-     *   · 每天 1 次 + 早饭后 → 就是早饭后这一档
-     *   · 每天 2 次 + 饭后   → 文献里没说是哪天饭后，
-     *                          按次数落到早、晚两餐（排版选择，不是药理论断）
-     *
-     * 模糊档不落钟点 —— 患者那天早饭吃得晚，这一档就顺延，
-     * 这正是它比「08:30」更贴合真实生活的地方。
-     */
-    /*
-     * ③ 时机指向某个时段 → 模糊时间。
-     *
-     * 落在哪几段，按"频次有没有指定到具体哪一餐"决定：
-     *   · 每天 1 次 + 早饭后 → 就是早饭后这一档
-     *   · 每天 2 次 + 饭后   → 文献里没说是哪天饭后，
-     *                          按次数落到早、晚两餐（排版选择，不是药理论断）
+     * 只把病历明确写出的时段落成一档。频次多于 1 时，其余剂量
+     * 没有说具体是哪一餐/哪一时刻 —— 按默认作息补齐等于替医生
+     * 改用法，所以单独列为「用法不完整」，不猜。
      *
      * 模糊档不落钟点 —— 患者那天早饭吃得晚，这一档就顺延，
      * 这正是它比「08:30」更贴合真实生活的地方。
      */
     if (period) {
-      const keys = count === 1 ? [period.key] : defaultPeriodsFor(count, 'after');
-      for (const key of keys) {
-        const p = SLOT_PERIODS.find((x) => x.key === key);
-        if (p) addMeds(`p:${key}`, p.label, null, 'fuzzy', p.window, med);
+      const p = SLOT_PERIODS.find((x) => x.key === period.key);
+      if (p) addMeds(`p:${period.key}`, p.label, null, 'fuzzy', p.window, med);
+      if (count > 1) {
+        incomplete.push({
+          name: med.name,
+          frequency: med.frequency ?? `每天 ${count} 次`,
+          timing: med.timing ?? period.label,
+          scheduled: 1,
+        });
       }
       continue;
     }
@@ -457,7 +462,7 @@ export function buildDosePlan(meds: MedInput[]): DosePlan {
   // 排序：模糊档按它在一天中的窗口起点排，精确档按钟点排 ——
   // 「早饭后」必须排在「10:00」前面，否则患者从下往上读会吃错顺序
   const slots = [...byKey.values()].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-  return { slots, unscheduled };
+  return { slots, unscheduled, incomplete };
 }
 
 function sortKey(s: DoseSlot): string {
