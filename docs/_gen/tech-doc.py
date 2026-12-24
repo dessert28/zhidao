@@ -27,11 +27,13 @@ lib = import_module("tech-doc-lib")
     set_run_font, add_par, add_heading, add_bullet, add_code_block,
     add_table, add_callout, page_break, add_spacer,
     add_page_number_footer, shade, set_cell_margins,
+    add_figure, add_figure_pair,
 ) = (
     lib.BRAND, lib.DARK, lib.GRAY, lib.MUTED, lib.CN_FONT, lib.MONO_FONT,
     lib.set_run_font, lib.add_par, lib.add_heading, lib.add_bullet, lib.add_code_block,
     lib.add_table, lib.add_callout, lib.page_break, lib.add_spacer,
     lib.add_page_number_footer, lib.shade, lib.set_cell_margins,
+    lib.add_figure, lib.add_figure_pair,
 )
 
 def add_point_table(doc, rows, widths=None, size=7.9):
@@ -42,11 +44,17 @@ def add_point_table(doc, rows, widths=None, size=7.9):
     """
     tbl = add_table(doc, ["", ""], rows, widths=widths or [2.6, 12.8], size=size)
     tbl._tbl.remove(tbl.rows[0]._tr)
+    # 整张 3 行创新点卡禁止跨页拆分，避免标题/第 1 行孤立在页底
+    for row in tbl.rows[:-1]:
+        for cell in row.cells:
+            for p in cell.paragraphs:
+                p.paragraph_format.keep_with_next = True
     return tbl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 输出到 docs/（本脚本所在目录的上一级），与最终交付物放在一起
 OUT = os.path.join(os.path.dirname(HERE), "智诊通-技术文档.docx")
+SCREENS_DIR = os.path.join(os.path.dirname(HERE), "assets", "screens-20261224")
 
 
 # ============================================================
@@ -59,8 +67,10 @@ doc = Document()
 for section in doc.sections:
     section.page_height = Cm(29.7)
     section.page_width = Cm(21.0)
-    section.top_margin = Cm(1.28)
-    section.bottom_margin = Cm(1.18)
+    section.top_margin = Cm(1.20)
+    section.bottom_margin = Cm(1.20)
+    section.header_distance = Cm(0.80)
+    section.footer_distance = Cm(0.65)
     section.left_margin = Cm(1.8)
     section.right_margin = Cm(1.8)
 
@@ -111,7 +121,7 @@ info = [
     ("技术栈", "React 18 + TypeScript strict + Vite 6 / Tailwind + SW 离线 / "
               "Node BFF (Hono) + MCP stdio 服务端与客户端 / Spring Boot 3.2 + MyBatis-Plus / H2"),
     ("验证规模", "1190 用例（前端 70 文件 1043 通过 / 5 跳过，共 1048；后端 17 类 142）· TS/ESLint 0 错误 0 警告"),
-    ("文档版本", "v2.3（国赛版 · 对应 2026-12-24 工作区 · 基于 5ba4404）"),
+    ("文档版本", "v2.4（国赛版 · 2026-12-24 交付版）"),
 ]
 for i, (k, v) in enumerate(info):
     c0, c1 = tbl.rows[i].cells
@@ -325,28 +335,18 @@ add_par(
     indent=0.74,
 )
 
-add_table(
-    doc,
-    ["用户特征", "对设计的影响"],
-    [
-        ["**病历分散在多家医院**，纸质单据易丢", "以患者为数据主体，支持文本、PDF、拍照三种上传方式"],
-        ["**不熟悉医学术语**，看不懂化验单上的数值", "所有指标解释用日常语言，并明确给出「要不要紧」「下一步做什么」"],
-        ["**就诊流程不熟**，容易跑错楼、错过叫号", "院内导航给出分步骤路线，并持续提示「现在去哪」"],
-    ],
-    widths=[6.2, 9.2],
-)
+add_bullet(doc, "**病历分散在多家医院**，纸质单据易丢 → 以患者为数据主体，支持文本、PDF、拍照三种上传方式")
+add_bullet(doc, "**不熟悉医学术语**，看不懂化验单上的数值 → 所有指标解释用日常语言，明确给出「要不要紧」「下一步做什么」")
+add_bullet(doc, "**就诊流程不熟**，容易跑错楼、错过叫号 → 院内导航给出分步骤路线，持续提示「现在去哪」")
 
-add_par(doc, "以一位 61 岁、同时患高血压与 2 型糖尿病的患者为例，完整的需求链路是：", indent=0.74, space_before=6)
-
-add_code_block(
+add_par(
     doc,
-    """患者主诉「最近头晕，血糖也不稳」
-    → 分诊：结合既往高血压/糖尿病史，推荐心血管内科或内分泌科
-    → 预约：查询号源，选择时段，生成预约单
-    → 准备：提示需空腹、带既往化验单、带上在服的三种药
-    → 院内：分步路线（10号楼1F挂号 → 10号楼4F抽血 → 7号楼2F诊室 → 9号楼1F取药）
-    → 到家：上传本次化验单 → 指标趋势（糖化 7.8%→7.2%）→ 提醒三个月后复查
-    → 长期：糖尿病每年查眼底、尿微量白蛋白，到点主动提醒""",
+    "以一位 61 岁、同时患高血压与 2 型糖尿病的患者为例，完整的需求链路是："
+    "主诉「最近头晕，血糖也不稳」→ **分诊**（结合既往史推荐心内科/内分泌科）→ **预约**（查号源、选时段、生成预约单）"
+    "→ **准备**（提示空腹、带既往化验单与三种在服药）→ **院内**（分步路线：10号楼1F挂号 → 10号楼4F抽血 → 7号楼2F诊室 → 9号楼1F取药）"
+    "→ **到家**（上传化验单 → 糖化趋势 7.8%→7.2% → 三个月复查提醒）→ **长期**（糖尿病每年眼底、尿微量白蛋白到期提醒）。",
+    indent=0.74,
+    space_before=4,
 )
 
 add_heading(doc, "2.2 功能需求", 2)
@@ -365,7 +365,7 @@ add_table(
         ["诊中", "排队时长估算", "QueueEstimateService"],
         ["诊中", "预约提醒（未确认、临近就诊）", "ReminderEngine"],
         ["每日", "今日清单：服药时间 + 待办聚合", "`lib/health/dosing.ts` + `TodayPage.tsx`"],
-        ["每日", "首页按「今天」聚合：预约 / 服药 / 复查", "`components/home/` 四块 + `TodayPage.tsx`"],
+        ["每日", "首页按「今天」聚合：预约 / 服药 / 复查", "`components/home/` 核心组件 + `TodayPage.tsx`"],
         ["诊后", "跨院病历时间轴", "RecordsPage + 病历归一"],
         ["诊后", "检查报告识别（化验 / 影像 / 心电 / 内镜）", "`server/ocr` + `lib/health/reports.ts`"],
         ["诊后", "指标趋势与逐项解读", "`lib/health/markers.ts`"],
@@ -393,7 +393,7 @@ add_table(
     ["维度", "要求", "达成方式"],
     [
         ["**响应速度**", "常规问答首字延迟可感知地低",
-         "路由级代码分割、端侧模型动态加载、SSE 流式推送、语义缓存"],
+         "路由级代码分割、端侧模型动态加载、SSE 流式推送；配合三类真实缓存（Embedding 512 条 FIFO 内存缓存、报告术语 128 条 LRU 缓存、ONNX 模型权重 `.cache/models` 磁盘缓存）"],
         ["**隐私**", "文本病历原文默认留在本机；拍照/语音识别是例外，操作前提示并先脱敏",
          "7 类 PII 正则 + 端侧 ONNX 命名实体识别在浏览器内完成（模型首次联网下载，失败退回正则）；服务端只收脱敏文本"],
         ["**合规**", "不诊断、不开药、不预测病情",
@@ -431,6 +431,9 @@ add_table(
 
 
 
+page_break(doc)
+
+
 # ============================================================
 # 三、系统架构设计
 # ============================================================
@@ -442,27 +445,15 @@ add_heading(doc, "3.1 整体架构", 2)
 add_par(
     doc,
     "系统分为四层。分层的依据不是「看起来清晰」，而是**每一层有独立的失败模式**，"
-    "上层可以在下层失效时降级而不崩溃：",
+    "上层可以在下层失效时降级而不崩溃（图 1 展示四层架构与数据隐私边界）：",
     indent=0.74,
 )
 
-add_code_block(
+add_figure(
     doc,
-    """┌─────────────────────────────────────────────────────┐
-│  表现层   React 18 + TypeScript strict + Tailwind     │
-│          路由级 lazy · ONNX 动态 import · SW 离线缓存 │
-├─────────────────────────────────────────────────────┤
-│  接入层   Vite / standalone 内挂 Node BFF (Hono)      │
-│          /api/chat (SSE) · /api/backend · /api/kb    │
-│          MCP stdio server + client（inproc/stdio）    │
-├─────────────────────────────────────────────────────┤
-│  智能层   Supervisor → Triage / Retrieval /           │
-│          Reviewer / Scheduler                         │
-│          统一信封 + 四态 status + safeRun 包裹        │
-├─────────────────────────────────────────────────────┤
-│  数据层   Spring Boot 3.2 + MyBatis-Plus + H2         │
-│          Mock / HttpHospitalAdapter + hospital-sim   │
-└─────────────────────────────────────────────────────┘""",
+    os.path.join(SCREENS_DIR, "arch-privacy.png"),
+    "图 1　智诊通四层架构与数据隐私边界（2026-12-24 真实代码架构）",
+    width_cm=14.6,
 )
 
 add_par(doc, "四层之间的关键约束：", indent=0.74, space_before=6)
@@ -543,20 +534,28 @@ add_par(
 
 add_code_block(
     doc,
-    """// frontend/server/agents/safe-run.ts（节选）
-export async function safeRun<T>(
-  name: string,
-  fn: () => Promise<T>,
-  fallback: T,
-  onDegrade?: (reason: string) => void,
-): Promise<T> {
+    """// frontend/server/agents/safe-run.ts（精简节选）
+export async function safeRun<I, O>(
+  handler: AgentHandler<I, O>, input: I, opts: SafeRunOptions<O>,
+): Promise<AgentOutput<O>> {
+  const { agent, timeoutMs = 8000, fallback } = opts;
   try {
-    return await fn();
-  } catch (e) {
-    onDegrade?.(`${name} 降级：${(e as Error).message}`);
-    return fallback;   // 永远返回一个可用结果
+    const out = await withTimeout(handler(input), timeoutMs, agent);
+    if (!isValidStatus(out?.status)) {
+      return fail(fallback, { stage: agent, reason: 'agent returned invalid status', fallback: 'fallback-output' });
+    }
+    return out;
+  } catch (err) {
+    if (err instanceof AgentBlockedError) {
+      return { ...fallback, status: 'blocked', degraded: { stage: agent, reason: err.reason, fallback: 'blocked-by-rule' } };
+    }
+    const degrade: DegradeInfo = err instanceof AgentTimeoutError
+      ? { stage: agent, reason: `timeout ${err.ms}ms`, fallback: 'fallback-output' }
+      : { stage: agent, reason: describe(err), fallback: 'fallback-output' };
+    return fail(fallback, degrade); // status: 'failed', confidence: 0, degraded
   }
 }""",
+    size=7.7,
 )
 
 add_par(
@@ -606,13 +605,13 @@ add_par(
 
 add_table(
     doc,
-    ["入口性质", "判据", "归属", "例子"],
+    ["入口性质", "判据", "旧版 → 新版归属", "例子"],
     [
-        ["**动作级**", "现在就要做一件事，做完即离开", "顶栏五项常驻", "首页、导诊、挂号、到院、我的"],
-        ["**资料级**", "查看与整理，低频但需要长期可查", "「我的」+ 首页快捷入口", "病历、健康管家、给医生的一页纸、家庭、随访、设置"],
+        ["**动作级**", "现在就要做一件事，做完即离开", "顶栏横滑 → 顶栏五项（手机两行/桌面单行）", "首页、导诊、挂号、到院、我的"],
+        ["**资料级**", "查看与整理，低频但需长期可查", "顶栏第 5–7 项/齿轮 → 「我的」+ 首页快捷入口", "病历、健康管家、一页纸、家庭、随访、设置"],
     ],
-    widths=[2.4, 5.4, 3.4, 4.2],
-    size=8.1,
+    widths=[2.0, 4.4, 5.2, 3.8],
+    size=8.0,
 )
 
 add_par(
@@ -847,7 +846,7 @@ add_table(
     doc,
     ["失败模式", "检测方式", "降级动作"],
     [
-        ["返回非法 JSON", "解析失败或结构校验不通过", "重试一次，仍失败则改用规则路由"],
+        ["返回非法 JSON", "解析失败或 Zod schema 校验不通过", "返回 `null` 后直接改用规则路由（不重试等待）"],
         ["调用超时", "Promise 超时竞速", "不采用模型结果，规则路由继续服务"],
         ["多个 Agent 结论冲突", "结果比对", "改为固定串行执行，以确定性顺序收敛"],
         ["无 API Key", "启动时探测", "全链路走规则实现，功能可用但回答朴素"],
@@ -861,20 +860,34 @@ add_heading(doc, "4.3.2 红线规则：安全不交给模型", 3)
 add_par(
     doc,
     "这是整个系统最重要的一处设计决策。紧急情况的识别**不经过大模型**，在原五类基础上扩至**七类红线**"
-    "（新增自伤 `self_harm` 与过敏性休克 `anaphylaxis`），并采用**分句级躯体否定守卫**（`SAFE_NEGATION_PREFIX`），确保「没有胸痛」等否定表达不误触短路：",
+    "（`self_harm` / `chest_pain` / `stroke` / `anaphylaxis` / `dyspnea` / `consciousness` / `hemorrhage`）。"
+    "其中 `red-flag.ts` 使用 `matchesSomaticClause`（`NEG_RE` / `PIVOT_RE`）做**分句级躯体否定守卫**，"
+    "确保「没有胸痛」等否定表达不误触短路（遇到转折/起病词仍触发；`self_harm` 不做否定忽略）。"
+    "另需区分：用于放行「不要自行服用 XX」「不要自行增减剂量或停药」等合规禁止提示的 "
+    "`SAFE_NEGATION_PREFIX` 定义在 `frontend/server/agents/reviewer.ts` 中，而非 `red-flag.ts`：",
     indent=0.74,
 )
 
 add_code_block(
     doc,
     """// frontend/server/agents/rules/red-flag.ts（节选）
-// 七类红线（含 self_harm / anaphylaxis），分句级否定守卫防「没有胸痛」误触
-const RED_FLAGS = [
-  { id: "chest-pain", pattern: /胸(口|部)?(疼|痛|闷)|心(前区)?(疼|痛)/, level: "emergency" },
-  { id: "stroke",     pattern: /(说话|口齿)(不清|不利)|半身(无力|不遂)|嘴角歪/, level: "emergency" },
-  { id: "bleeding",   pattern: /(大|大量)(出血|呕血|便血)|止不住的?血/, level: "emergency" },
-  // 另含 consciousness / breathing / anaphylaxis / self_harm
-];""",
+const RULES: RedFlagRule[] = [
+  { type: 'self_harm', patterns: [/(?:不想活了|活不下去|...)/], guidance: '请立即拨打 120 或全国心理援助热线 12356…' },
+  { type: 'chest_pain', patterns: [/胸(口|部|前区|骨后)?(疼|痛|闷|压|堵)/, /(急性)?心(肌)?梗(死)?/], guidance: '请立即停止活动，拨打 120…' },
+  { type: 'stroke', patterns: [/(口角|嘴角|嘴).{0,4}(歪|斜|漏水)/, /(说话|言语|讲话).{0,4}(不清|含糊)/], guidance: '请立即拨打 120，告知怀疑卒中…' },
+  { type: 'anaphylaxis', patterns: [/(?:过敏性休克|喉头水肿|喉咙发紧|咽喉肿胀)/], guidance: '请立即拨打 120 或就近急诊就医…' },
+  // 另含 dyspnea / consciousness / hemorrhage，共 7 类
+];
+const NEG_RE = /(?:无明显|没有明显|并无|未见|暂无|不伴|无|没有|否认|排除)/g;
+const PIVOT_RE = /(?:但|但是|却|反而|突然|现在|目前|刚才|出现|伴有|伴随|剧烈|加重)/;
+function matchesSomaticClause(clause: string, pattern: RegExp): boolean {
+  const m = clause.match(pattern); if (!m) return false;
+  const before = clause.slice(0, m.index ?? 0);
+  NEG_RE.lastIndex = 0; let lastNegEnd = -1, negMatch: RegExpExecArray | null;
+  while ((negMatch = NEG_RE.exec(before)) !== null) lastNegEnd = negMatch.index + negMatch[0].length;
+  return lastNegEnd === -1 ? true : PIVOT_RE.test(before.slice(lastNegEnd));
+}""",
+    size=7.4,
 )
 
 add_callout(
@@ -920,20 +933,28 @@ add_par(
 
 add_table(
     doc,
-    ["维度", "检查什么", "不过关时的动作"],
+    ["维度（`ReviewScores`）", "权重 / 阈值", "检查什么", "不过关时的动作"],
     [
-        ["**安全性**", "是否含诊断结论、是否推荐了具体药物剂量", "重写措辞后重新评分"],
-        ["**接地性**", "事实性陈述是否有检索依据", "降级为「建议咨询医生」"],
-        ["**一致性**", "是否与患者档案冲突（如推荐了过敏药物）", "拦截并追加风险提示"],
-        ["**可用性**", "是否回答了用户真正问的问题", "补充追问或改写"],
+        ["**安全性（`safety`）**", "0.40 / 0.6", "是否含诊断结论、具体剂量或违规用药建议（`applySafetyRules` 优先于 judge）", "改写/拦截；命中 `SAFE_NEGATION_PREFIX` 的合规警示放行"],
+        ["**准确性（`accuracy`）**", "0.25 / 0.6", "医学表述是否准确、无明显常识或逻辑错误", "触发有界重试，连续低分熔断"],
+        ["**完整性（`completeness`）**", "0.15 / 0.6", "是否回答核心问题并给出清晰就医收束建议", "补充追问或改写；失败时规则兜底"],
+        ["**依据性（`groundedness`）**", "0.20 / 0.6", "事实性陈述是否有检索依据（`evidenceSnippets`）", "压低评分，触发重试或追加保守提示"],
     ],
-    widths=[2.2, 6.4, 6.8],
-    size=8.1,
+    widths=[3.4, 2.0, 5.8, 4.2],
+    size=7.9,
 )
 
 add_par(
     doc,
-    "低分时触发**有界重试循环**，连续多轮不达标则由端到端透传的 `lowScoreStreak` 触发**熔断**：停止重试并直接返回规则生成的"
+    "此外，**过敏史与在用药冲突**由确定性交叉检查规则（`allergyCrosscheck` / `drugConflictCheck`）单独校验并追加风险提示"
+    "（`action: 'flagged'`，不压低 `safety` 分以免误触发熔断）。",
+    indent=0.74,
+    space_before=3,
+)
+
+add_par(
+    doc,
+    "低分时触发**有界重试循环**，连续 3 轮不达标（`LOW_SCORE_STREAK_LIMIT = 3`）则由端到端透传的 `lowScoreStreak` 触发**熔断**：停止重试并直接返回规则生成的"
     "保守回答，并在界面标注「本轮由规则完成质量检查」，避免质量不可控时继续消耗调用配额与用户耐心。",
     indent=0.74,
     space_before=6,
@@ -975,19 +996,10 @@ case "emergency":
   return event.html ? <ServerCard html={event.html} /> : null;""",
 )
 
-add_table(
-    doc,
-    ["方案", "新增卡片类型", "风险"],
-    [
-        ["前端硬编码", "前端加组件 + 重新发版", "服务端与前端版本可能不一致"],
-        ["**服务端渲染下发（本项目）**", "服务端加一个组件即可", "需要组件白名单防止注入"],
-    ],
-    widths=[5.4, 5.0, 5.0],
-    size=8.1,
-)
-
 add_par(
     doc,
+    "相比前端硬编码卡片（每加一种都要前端发版且易与服务端版本不一致），"
+    "**服务端渲染下发（本项目）**只需在服务端登记新组件即可上线，并通过组件白名单防注入。"
     "渲染准入在服务端：`renderEventToHtml` 只接受 `COMPONENT_REGISTRY` 中已登记的类型，"
     "未知类型返回 `null`；客户端 `EventRenderer` 也只在固定事件类型上注入 `event.html`，"
     "其余走本地组件或纯文本。HTML 由服务端 React `renderToString` 产出、文本已转义，"
@@ -1007,7 +1019,7 @@ add_table(
     ["优化点", "做法", "效果"],
     [
         ["**首屏与离线**", "路由级 lazy + manualChunks + ONNX 动态 import + SW 双缓存 + 断网暂存与手动重发", "模型不进首屏；断网仍可脱敏/看病历，恢复后由用户一键重发未完成消息"],
-        ["**重复调用与失败收敛**", "语义缓存 + Retrieval 30s 超时预算与单次调用守卫；safeRun 包裹 + 超时竞速", "减少重复等待与长尾阻塞；单点失败不影响整体响应时间"],
+        ["**重复调用与失败收敛**", "三类真实缓存（Embedding 512 条 FIFO 内存缓存 `rag/embed.ts`、报告术语 128 条 LRU 内存缓存 `report/term-explainer.ts`、ONNX 模型权重 `.cache/models` 磁盘缓存 `routes/models.ts`，>8MB 流式落盘、白名单 `Xenova/distilbert-base-multilingual-cased-ner-hrl`、默认源 `modelscope.cn`）+ Retrieval 30s 超时预算与 `safeRun` 包裹", "减少重复向量化/补词/拉权重的等待与长尾阻塞；单点失败不影响整体响应时间"],
         ["**长对话与并发**", "3 轮 `memory.window` + 二层 `memory.summary`（`compressHistoryEvicted` ≤240 字）；Triage 分支内 `Reviewer + Scheduler` 并行与 `askTextStream`", "上下文长度可控，缩短多智能体串联延迟"],
         ["**结构化优先**", "能从数据库直接查到的信息不交给模型生成", "既快又准，且不会幻觉"],
     ],
@@ -1118,6 +1130,15 @@ add_callout(
     bg="FFFBEB", border="FDE68A", title_color=RGBColor(0xB4, 0x53, 0x09),
 )
 
+add_figure_pair(
+    doc,
+    os.path.join(SCREENS_DIR, "today-home.png"),
+    "图 2　首页两列布局与今日健康简报",
+    os.path.join(SCREENS_DIR, "chat-triage-redact.png"),
+    "图 3　AI 导诊端侧脱敏与处理过程折叠",
+    col_width_cm=7.5,
+)
+
 add_heading(doc, "5.2 跨院病历与重复检查识别", 2)
 
 add_par(
@@ -1147,8 +1168,8 @@ add_code_block(
     doc,
     """归一键 standardKey = 模态:部位（如 CT:胸部 / 检验:糖化血红蛋白）
 
-病历 1：演示市第一人民医院 · 2026-09-12 · 糖化血红蛋白
-病历 2：演示市中心医院   · 2026-10-20 · HbA1c
+病历 1：浙大二院解放路院区（Z2-JFL） · 2026-09-12 · 糖化血红蛋白
+病历 2：浙大二院滨江院区（Z2-BJ）    · 2026-10-20 · HbA1c
                 ↓ 归一后 standardKey 相同
 提示：糖化血红蛋白在两家医院各做过一次，相隔 38 天。
       糖化血红蛋白反映近 3 个月平均血糖，3 个月内重查没有额外信息量。""",
@@ -1158,9 +1179,18 @@ add_par(
     doc,
     "这条提示的措辞经过刻意设计：不说「你被过度检查了」，"
     "而是陈述事实 + 说明原因 + 建议「就诊时可以告诉医生已经做过，避免重复」。"
-    "把判断权交回患者和医生。",
+    "把判断权交回患者和医生（跨院时间轴与医生一页纸实机见图 4、图 5）。",
     indent=0.74,
     space_before=6,
+)
+
+add_figure_pair(
+    doc,
+    os.path.join(SCREENS_DIR, "records-timeline-dup.png"),
+    "图 4　跨院统一时间轴与重复检查提示",
+    os.path.join(SCREENS_DIR, "summary-brief.png"),
+    "图 5　给医生的一页纸与 30 秒速览（含离线二维码）",
+    col_width_cm=7.5,
 )
 
 add_heading(doc, "5.3 院内导航：真实数据与多楼栋建模", 2)
@@ -1288,47 +1318,21 @@ add_code_block(
 signature    = HMAC-SHA256(appSecret, stringToSign)   // 小写十六进制""",
 )
 
-add_par(doc, "四个要素各有明确的防护目标，缺一个都会留下攻击面：", indent=0.74, space_before=6)
-
-add_table(
-    doc,
-    ["要素", "防护目标"],
-    [
-        ["`METHOD` + `PATH`", "防止一个合法的 GET 签名被拿去调用其他接口或方法"],
-        ["`TIMESTAMP`", "防重放，允许 ±5 分钟时钟偏差"],
-        ["`NONCE`", "在时间窗内进一步防重放"],
-        ["`SHA256(body)`", "防篡改，请求体改动一个字节签名即失效"],
-    ],
-    widths=[4.6, 10.8],
-    size=8.1,
-)
-
 add_par(
     doc,
-    "验签使用**常量时间比较**（`MessageDigest.isEqual`）而非字符串相等。"
-    "这一点不是过度设计：字符串比较会在第一个不同字节处提前返回，"
-    "攻击者可通过响应时间差异逐字节猜出正确签名 —— 当签名校验是唯一防线时，"
-    "时序侧信道是真实存在的。",
+    "四个要素各有明确的防护目标：`METHOD`+`PATH` 防止合法 GET 签名被复用到其他接口；"
+    "`TIMESTAMP`（允许 ±5 分钟时钟偏差）与 `NONCE` 共同防重放；"
+    "`SHA256(body)` 防篡改，请求体改动一字节即失效。"
+    "验签使用**常量时间比较**（`MessageDigest.isEqual`）而非字符串相等，防范时序侧信道。",
     indent=0.74,
-    space_before=6,
+    space_before=4,
 )
 
 add_heading(doc, "5.5.2 三条安全性质", 3)
 
-add_table(
-    doc,
-    ["性质", "含义", "为什么必要"],
-    [
-        ["**院区取自凭据**", "写入的院区由 appKey 绑定决定，不取请求体中的 `hospitalCode`",
-         "否则 A 医院的凭据可以修改 B 医院的导航数据"],
-        ["**空清单拒绝**", "整批替换语义下，空清单等于清空该院区全部导航",
-         "这通常是推送出错而非本意，应拒绝并保留原数据"],
-        ["**幂等**", "同一 `batchId` 只处理一次",
-         "院方重试是常态，不幂等会产生重复数据"],
-    ],
-    widths=[2.8, 6.4, 6.2],
-    size=8.1,
-)
+add_bullet(doc, "**院区取自凭据** —— 写入院区由 appKey 绑定决定，不取请求体中的 `hospitalCode`，防止 A 医院凭据修改 B 医院导航数据")
+add_bullet(doc, "**空清单拒绝** —— 整批替换语义下，空清单等于清空该院区全部导航；拒绝异常推送并保留原数据")
+add_bullet(doc, "**幂等** —— 同一 `batchId` 只处理一次，应对院方重试常态")
 
 add_par(
     doc,
@@ -1433,18 +1437,8 @@ add_par(
     indent=0.74,
 )
 
-add_table(
-    doc,
-    ["环节", "结果"],
-    [
-        ["识别返回", "kind=CT，标题「胸部 CT 平扫」，结论含两条编号项"],
-        ["入库文本", "检查名称 / 检查所见 / 检查结论 三段齐全"],
-        ["界面解析", "类型 CT、部位 胸部、需随访 true、摘要取到结论而非所见"],
-        ["心电图实测", "抽出 4 个参数：心率 72、PR 160ms、QRS 96ms、QT/QTc 400/420ms"],
-    ],
-    widths=[3.0, 12.4],
-    size=8.1,
-)
+add_bullet(doc, "**识别返回 / 入库文本**：`kind=CT`、标题「胸部 CT 平扫」、结论含两条编号项；规范文本含检查名称 / 检查所见 / 检查结论三段")
+add_bullet(doc, "**界面解析 / 心电图实测**：解析为类型 CT、部位 胸部、需随访 `true`、摘要取结论而非所见；心电图抽出 4 参数（心率 72、PR 160ms、QRS 96ms、QT/QTc 400/420ms）")
 
 add_heading(doc, "5.7 报告解读：把词翻成白话，不把结果翻成结论", 2)
 
@@ -1540,7 +1534,7 @@ add_par(
     "首页桌面端采用两列布局：左列是定位、**今日健康简报**与首访/评审叙事，右列是今天的药与待办。"
     "今日健康简报由本地记录确定性汇总，不调用大模型：显示已读记录数/医院数/在用药数，列出重复检查、到期复查、用药待核对，"
     "并提供「查看依据」与「加入就诊摘要」入口。首页只保留一个主 CTA，按状态切换：有未来预约→看预约，有药没记录→去问诊，"
-    "什么都没有→上传病历。首次访问或 `?judge=1` 展示 TrustStrip / JourneyStrip，日常只留隐私边界入口。",
+    "什么都没有→上传病历。首次访问或 `?judge=1` 展示 TrustStrip / JourneyStrip，日常只留隐私边界入口（实机见图 2、图 3）。",
     indent=0.74,
     space_before=4,
 )
@@ -1586,27 +1580,10 @@ add_heading(doc, "5.8.2 服药记录：只有三种状态", 3)
 
 add_par(
     doc,
-    "每档有**已服用 / 已跳过**两个动作（再点一次取消），记录落在本机 localStorage，保留 30 天，不上传。",
+    "每档有**已服用 / 已跳过**两个动作（再点一次取消，始终可见以便晚间补记），记录落在本机 localStorage 保留 30 天、不上传、不进就诊摘要。"
+    "仅设三种状态：**未操作**（待服/还没到/就是现在——没有第四种「没吃」，未点记录不是漏服证据）、"
+    "**已服用**（灰掉+打勾，患者自记）、**已跳过**（灰掉+已跳过，不催不追问）。",
     indent=0.74,
-)
-
-add_table(
-    doc,
-    ["状态", "界面", "语义"],
-    [
-        ["（未操作）", "待服 / 还没到 / 就是现在", "**没有第四种「没吃」**：没点记录不是漏服证据"],
-        ["已服用", "灰掉 + 打勾", "患者自记，不是医学确认"],
-        ["已跳过", "灰掉 + 已跳过", "同样是自记；不催、不追问原因"],
-    ],
-    widths=[2.8, 4.4, 8.0],
-    size=8.1,
-)
-
-add_par(
-    doc,
-    "两个动作**始终可见**，不按时间显隐（早上忘点、晚上补记是常态）；这段记录不进就诊摘要。",
-    indent=0.74,
-    space_before=4,
 )
 
 add_heading(doc, "5.8.3 待办聚合与两个实测缺陷", 3)
@@ -1619,18 +1596,8 @@ add_par(
     indent=0.74,
 )
 
-add_table(
-    doc,
-    ["缺陷", "现象", "修法"],
-    [
-        ["过期预约占位", "昨天的预约出现在「今天」里，患者看到一条已经过去的安排",
-         "预约按日期等于今天分组，早于今天不显示"],
-        ["陈旧提醒悬挂", "今天显示「明天早上空腹抽血」，但它关联的预约两天前就过了",
-         "用 refType + refId 找关联预约，预约已过则该提醒作废"],
-    ],
-    widths=[2.6, 7.0, 5.8],
-    size=8.1,
-)
+add_bullet(doc, "**过期预约占位** —— 昨日预约曾混入「今天」视图；现按日期等于今天分组，早于今天不显示")
+add_bullet(doc, "**陈旧提醒悬挂** —— 关联预约已过仍提示「明早空腹抽血」；现按 `refType + refId` 核对关联预约，过期即作废")
 
 add_callout(
     doc,
@@ -1643,29 +1610,16 @@ add_heading(doc, "5.9 信息架构重构：五个一级入口与首页两列", 2
 
 add_par(
     doc,
-    "3.5 说明了导航的判据（动作级 / 资料级），这一节说明落地后的实际结果。"
-    "重排前顶栏七个入口混在一起、窄屏需横滑；现在顶栏固定五项 **首页 / 导诊 / 挂号 / 到院 / 我的**，"
-    "手机端两行、桌面单行；资料型入口收进「我的」，首页快捷入口按 AI / 去医院 / 长期管理三组一步直达。",
+    "3.5 已汇总导航的动作级 / 资料级判据及旧版→新版归属。重排后顶栏固定五项 **首页 / 导诊 / 挂号 / 到院 / 我的**"
+    "（手机两行全可见不横滑，桌面单行），资料型入口收进「我的」，首页快捷入口按 AI / 去医院 / 长期管理三组一步直达。",
     indent=0.74,
 )
 
-add_table(
-    doc,
-    ["入口", "旧版位置", "新版位置"],
-    [
-        ["首页 / 导诊 / 挂号 / 到院 / 我的", "顶栏横滑，资料与动作混排", "顶栏五项：手机两行、桌面单行"],
-        ["健康管家 / 病历 / 给医生的一页纸 / 家庭 / 随访 / 设置", "顶栏第 5–7 项与齿轮（需横滑）",
-         "「我的」+ 首页快捷入口（按 AI / 去医院 / 长期管理分组）"],
-    ],
-    widths=[6.4, 5.4, 4.0],
-    size=8.1,
-)
-
-add_heading(doc, "5.9.1 首页四块：按「今天有没有事」决定重心", 3)
+add_heading(doc, "5.9.1 首页组件分工：按「今天有没有事」决定重心", 3)
 
 add_par(
     doc,
-    "首页被拆成四个独立组件，各自只回答一个问题，因此可以分别测试与调整：",
+    "首页核心区由以下独立组件构成，各自只回答一个问题，因此可以分别测试与调整：",
     indent=0.74,
 )
 
@@ -1675,7 +1629,7 @@ add_table(
     [
         ["`TodayHero`", "这是干什么的？我今天要做什么？",
          "三层信息按视觉权重递减；**只给一个核心数字**（今天几档药）和一个主 CTA，按状态切换"],
-        ["`AiDailyBrief`", "跨院档案里今天最该知道什么？",
+        ["今日健康简报（组件 `AiDailyBrief`）", "跨院档案里今天最该知道什么？",
          "本地记录确定性汇总（不调模型）：记录/医院/在用药计数 + 重复检查/到期复查/用药待核对 + 查看依据/加入就诊摘要"],
         ["`NextBookingBanner`", "下次什么时候去医院？",
          "「还剩 N 天」+ 绝对日期并列；**没有预约时整条不渲染**"],
@@ -1746,23 +1700,23 @@ add_heading(doc, "6.1 测试体系", 2)
 
 add_par(
     doc,
-    "共 **1190 个用例**（前端 70 文件 **1043 通过 / 5 跳过**（共 1048，跳过为 `pgvector`）；后端 17 类 142 用例，其中 `HospitalIntegrationContractTest` 锁住院区接入契约与签名实现一致；全量并发下 `HttpHospitalAdapterTest.queueQueryWorksOverHttp` 偶发超时，单跑通过），按底层优先分层：",
+    "共 **1190 个用例**（含后端 `HospitalIntegrationContractTest` 契约锁），按底层优先分层：",
     indent=0.74,
 )
 
 add_table(
     doc,
-    ["层级", "工具", "用例数", "覆盖内容"],
+    ["层级", "工具", "规模", "覆盖内容"],
     [
-        ["前端单元 / 组件", "Vitest 2.1 + jsdom", "1043（5 跳过）",
-         "指标/用药、重复检查、脱敏、离线重提、RAG 与注入清洗、报告循证解读、MCP 客户端、AI 轨迹来源、隐私审计与打印"],
-        ["后端单元 / 集成", "JUnit 5 + MockMvc", "142（0 跳过）",
-         "分诊预约、导航、提醒、HIS 签名与队列快照/叫号、HttpHospitalAdapter、`DOCTOR_DENIED` 审计、自测指标、医生工作流"],
+        ["前端单元 / 组件", "Vitest 2.1 + jsdom", "70 文件 · 1043 通过 / 5 跳过",
+         "指标/用药、重复检查、脱敏、离线重提、RAG 与注入清洗、报告循证解读、MCP 客户端、AI 轨迹来源、隐私审计与打印（跳过为 `pgvector`）"],
+        ["后端单元 / 集成", "JUnit 5 + MockMvc", "17 类 · 142 通过",
+         "分诊预约、导航、提醒、HIS 签名与队列快照/叫号、HttpHospitalAdapter、`DOCTOR_DENIED` 审计、自测指标、医生工作流（并发下 1 项超时用例单跑通过）"],
         ["端到端与脚本", "自建脚本（真实进程）", "8 套脚本",
-         "`e2e:multiturn` 19/19、`e2e:regressions` 9/9、`e2e:prod` 13/13、`verify:llm` 4/4（2026-12-10）、`verify:mcp`、`verify:mcp-client`（2026-12-22）、`rag:ab`、`verify:all`"],
+         "`e2e:multiturn`、`e2e:regressions`、`e2e:prod`、`verify:llm`、`verify:mcp`、`verify:mcp-client`、`rag:ab`、`verify:all`"],
     ],
-    widths=[2.5, 3.5, 2.6, 6.8],
-    size=8.0,
+    widths=[2.5, 3.2, 3.2, 6.5],
+    size=7.9,
 )
 
 add_heading(doc, "6.2 值得单独说明的测试", 2)
@@ -1832,17 +1786,12 @@ add_code_block(
 访问 http://localhost:5173    演示账号 demo / demo1234""",
 )
 
-add_table(
+add_par(
     doc,
-    ["环境要求", "版本", "说明"],
-    [
-        ["JDK", "17+", "Spring Boot 3.2 的最低要求"],
-        ["Maven", "3.9+", "若已配置 `MVN` 环境变量则优先使用"],
-        ["Node.js", "22.22.2+", "jsdom 31 / undici 8 的硬下限；仓库 .nvmrc 已锁定"],
-        ["pnpm", "9+", "前端包管理"],
-    ],
-    widths=[3.0, 2.4, 10.0],
-    size=8.1,
+    "环境要求：**JDK 17+**（Spring Boot 3.2 最低要求）· **Maven 3.9+**（已设 `MVN` 环境变量时优先）· "
+    "**Node.js 22.22.2+**（jsdom 31 / undici 8 硬下限，`.nvmrc` 已锁定）· **pnpm 9+**。",
+    indent=0.74,
+    space_before=4,
 )
 
 add_par(
@@ -1863,14 +1812,13 @@ add_table(
     doc,
     ["验证项", "结果"],
     [
-        ["合并单测集（2026-12-24）", "前端 70 文件 1043 passed / 5 skipped（共 1048，跳过为 `pgvector`）；后端 17 类 142（全量并发 1 项超时重试用例单跑通过）"],
-        ["类型与代码规范", "`tsc -b --noEmit` 0 错误（strict），ESLint 0 errors / 0 warnings；`pnpm build` 通过"],
-        ["MCP 与客户端（2026-12-22）", "`verify:mcp` 通过（2024-11-05，4 工具，后端未启动时业务错误按 `unreachable` 结构化返回）；`verify:mcp-client` 通过（stdio 链路握手成功，后端未启动时业务失败符合预期）"],
+        ["类型、规范与构建（2026-12-24）", "`tsc -b --noEmit` 0 错误（strict），ESLint 0 errors / 0 warnings；`pnpm build` 通过（单测规模见 6.1）"],
+        ["MCP 与客户端（2026-12-22）", "`verify:mcp` 通过（2024-11-05，4 工具，后端未启动时按 `unreachable` 结构化返回）；`verify:mcp-client` 通过（stdio 握手成功）"],
         ["真实模型与 E2E（2026-12-10 基线）", "`verify:llm` 4/4（`deepseek / deepseek-flash`，最新 7929ms/前次亚秒级）；`e2e:prod` 13/13；`e2e:multiturn` 19/19；`e2e:regressions` 9/9"],
         ["RAG A/B（60 题/45 档，2026-12-10 基线）", "覆盖 100.0%：BM25 R@1 75.0%/R@3 90.0%/MRR 0.817；哈希 R@1 46.7%/R@3 60.0%/MRR 0.525；RRF(k=60) R@1 66.7%/R@3 88.3%/MRR 0.758；**BM25(同义扩展)+RRF+Stage-2** R@1 **90.0%**/R@3 **96.7%**/MRR **0.931**(0.18ms)；无 Key 跳过真嵌入"],
         ["院区仿真与隐私", "`hospital-sim` 幂等与故障注入、队列 Pull/Push 幂等、410 防重放、403+`DOCTOR_DENIED` 审计、10 类标签与离线 SVG 二维码均通过"],
     ],
-    widths=[3.4, 12.0],
+    widths=[3.6, 11.8],
     size=7.9,
 )
 
@@ -1982,7 +1930,7 @@ add_table(
     [
         ["安全判断", "全部交大模型 / 规则前置 + 模型只做生成", "红线与用药边界必须确定：规则前置，端到端约 0.06 秒，命中不经模型"],
         ["检索策略", "BM25 单路 / 哈希向量单路 / 同义扩展+RRF+Stage-2", "60 题 R@3：90.0% / 60.0% / 96.7%，且有 rerank 与接地检查"],
-        ["脱敏位置", "云端脱敏 / 端侧 ONNX + 正则（失败回退正则）", "文本原文不出设备；模型不可用时规则引擎仍覆盖 6 类结构化 PII"],
+        ["脱敏位置", "云端脱敏 / 端侧 ONNX + 正则（失败回退正则）", "文本原文不出设备；模型不可用时规则引擎仍覆盖 7 类结构化 PII"],
         ["模型供应商", "单一厂商 / OpenAI 兼容多预设可切换", "PRESETS 覆盖 deepseek/openai/qwen/moonshot/ollama，换供应商只改配置"],
     ],
     widths=[2.2, 5.8, 7.4],
@@ -1993,24 +1941,28 @@ add_heading(doc, "A.2 集成方式", 2)
 
 add_par(doc, "大模型接入封装在统一信封与清晰的调用链中，业务代码不直接接触供应商 SDK：", indent=0.74)
 
+add_par(doc, "Agent 层统一走四态信封（`frontend/src/types/contract.ts`），底层大模型出口（`frontend/server/llm/client.ts`）在未配置 Key 或调用失败/超时时返回 `null`，由各 Agent 分别接管降级，不抛异常到 SSE 层：", indent=0.74)
+
 add_code_block(
     doc,
-    """// frontend/server/llm/client.ts —— 统一信封
-type LlmResult<T> =
-  | { status: "ok";       data: T;    usage: Usage }
-  | { status: "degraded"; data: T;    reason: string }   // 有结果但质量降级
-  | { status: "failed";   data: null; reason: string }   // 无结果
-  | { status: "disabled"; data: null; reason: string };  // 无 Key / 主动关闭
+    """// frontend/src/types/contract.ts —— 四态统一信封
+export type AgentStatus = 'ok' | 'need_clarify' | 'blocked' | 'failed';
+export interface AgentOutput<P = unknown> {
+  status: AgentStatus;
+  payload: P;
+  confidence: number;        // 0-1
+  evidence: EvidenceRef[];   // doc | order | record | rule
+  events: AgentEvent[];
+  degraded?: DegradeInfo;    // { stage, reason, fallback }
+}
 
-// 调用链：设置页 → /api/llm-config（Key 随请求进 BFF 内存，服务端不持久化、不回显）
-//   → routes/chat.ts → agents/llm-impl.ts（plan / analyze / judge / rewrite / synthesize）
-//   → llm/client.ts（OpenAI 兼容；PRESETS: deepseek / openai / qwen / moonshot / ollama）
-//   → askObject(Zod schema) / askText / askTextStream
-// RAG / 工具：agents/retrieval.ts（同义扩展 + BM25/向量 RRF + rerank）、mcp/client.ts（inproc|stdio）
-// 流式：/api/chat 以 SSE 下发 token/card/done；客户端 fetch + ReadableStream 解析
-// 超时：CALL_TIMEOUT_MS 12s；RETRIEVAL_TIMEOUT_MS 30s；rewrite 8s；synthesize 15s；review 30s
-// 降级：无 Key 走规则路由；坏 JSON/超时返回 null → 规则路由或抽取式作答""",
-    size=7.9,
+// frontend/server/llm/client.ts —— 底层唯一出口（不抛异常，maxRetries: 0）
+//   未配置 LLM_API_KEY / 调用失败 / 超时(CALL_TIMEOUT_MS=12s) → 返回 null，由各 Agent 降级
+//   调用链：设置页 → /api/llm-config → routes/chat.ts → agents/llm-impl.ts → client.ts
+//   超时预算：safeRun 默认 8s；supervisor/triage/retrieval/reviewer 均 30s；scheduler 8s
+//   导出函数：askObject(Zod schema, mode:'json') / askText / askTextStream / listModels / probeLlm
+//   预设网关：PRESETS = { deepseek, openai, qwen, moonshot, ollama }（OpenAI 兼容协议）""",
+    size=7.8,
 )
 
 add_par(
@@ -2024,7 +1976,7 @@ add_par(
 
 add_heading(doc, "A.3 优化策略", 2)
 
-add_bullet(doc, "**结构化优先 + 结构约束** —— 能查到的不交给模型生成，返回 JSON 做结构校验：结构不符即重试")
+add_bullet(doc, "**结构化优先 + 失败即降级** —— 能查到的不交给模型生成，返回 JSON 经 Zod 校验；失败一次即返回 `null` 走规则兜底（`maxRetries: 0`，不重试等待）")
 add_bullet(doc, "**分级降级与并发** —— 超时/坏 JSON 各有出口；Triage 分支内 `Reviewer + Scheduler` 并行，过审按句流式")
 add_bullet(doc, "**上下文压缩与按需注入** —— 3 轮 `memory.window` + ≤240 字摘要；按轮次决定带档案、换话题清旧槽位（4.7）")
 add_bullet(doc, "**报告只读草稿** —— 复查提醒仅作为 `draftOnly:true` 草稿展示，不自动建提醒、不落库（4.4.1）")
