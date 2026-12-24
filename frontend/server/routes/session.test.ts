@@ -887,6 +887,9 @@ describe('/api/chat 路由级会话复位与安全审查', () => {
       | { redFlag?: { type: string } }
       | undefined;
     expect(emgAllergy?.redFlag?.type).toBe('anaphylaxis');
+    // 红线短路必须发生在 Supervisor / Triage 调模型之前：mock LLM 调用次数为 0
+    expect(seenPlanSummaries).toHaveLength(0);
+    expect(seenAnalyzeTexts).toHaveLength(0);
 
     // 2. 否定句与健康档案里拼入的"无胸痛胸闷"不能误触发急诊，且间接注入被清洗
     const negated = await post(

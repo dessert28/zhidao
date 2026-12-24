@@ -136,9 +136,9 @@
     <p>2026 第九届传智杯 · AI WEB 网页开发挑战赛（B 组）｜患者端跨院健康档案 AI 助手：官方医院系统之外的患者侧档案层，与医院互补而不替代；文本病历原文默认留本机，拍照/语音识别为例外、操作前提示并先脱敏；契约驱动五智能体协同</p>
     <div class="kpi-row">
       <div class="kpi"><strong>100% 权重对齐</strong><span>6 大维度 · 19 项官方细则逐一落位</span></div>
-      <div class="kpi"><strong>1178 通过 / 5 跳过</strong><span>前端 70 文件 1037 通过 + 后端 16 类 141 通过（共 1183 用例）</span></div>
+      <div class="kpi"><strong>1043 通过 / 5 跳过</strong><span>前端 70 文件 1043 通过 + 后端 17 类 142 通过（共 1190 用例）</span></div>
       <div class="kpi"><strong>零 Key 可演示</strong><span>无密钥自动降级规则路由 + 本地哈希向量</span></div>
-      <div class="kpi"><strong>更新于 2026-12-22</strong><span>对应工作区 HEAD <code>b4cb419</code> · file:// 零依赖直开</span></div>
+      <div class="kpi"><strong>更新于 2026-12-24</strong><span>对应工作区（基于 <code>5ba4404</code>）· file:// 零依赖直开</span></div>
     </div>
   </section>
 
@@ -163,7 +163,7 @@
         <li>Node BFF（Hono）承接 AI 编排 + Spring Boot 薄接口层，严格契约隔离</li>
         <li><code>HospitalIntegrationContract</code> + <code>HttpHospitalAdapter</code> + <code>hospital-sim</code> 故障注入；HIS 队列 Pull/Push（<code>booking_queue_state</code>、<code>/api/his/queue-snapshot</code>、<code>/api/his/queue-call</code>）</li>
         <li><code>requestId</code> 幂等下单/退号 + 1003 号满不重试、5000 超时有限重试；医生端 30 天接诊窗口、管理端档案/排班/HIS/知识库只读</li>
-        <li>家庭成员（<code>family_member</code> + <code>X-Member-Id</code>）、自测指标、用药/过敏核对、随访反馈与医生摘要、本地备份；<code>pnpm verify:all</code> 六层门禁（2026-12-22 实测 1178 通过）</li>
+        <li>家庭成员（<code>family_member</code> + <code>X-Member-Id</code>）、自测指标、用药/过敏核对、随访反馈与医生摘要、本地备份；<code>pnpm verify:all</code> 七步门禁（2026-12-24 实测前端 1043 通过 / 5 跳过 + 后端 142 通过）</li>
       </ul>
     </div>
     <div class="jcard" data-role="ai" onclick="filterByRole('ai', this)">
@@ -266,7 +266,7 @@
           <td><strong>10. 前端代码质量</strong></td><td class="wt">4%</td>
           <td>TS 规范、结构清晰、无明显 Bug</td>
           <td><code>frontend/tsconfig.json</code><br/><code>frontend/eslint.config.js</code><br/><code>frontend/src/types/events.ts</code></td>
-          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；<strong>70 个 Vitest 测试文件 / 1037 用例通过</strong>（另 5 条 pgvector 需库用例跳过），覆盖报告循证解读、MCP 客户端、AI 轨迹来源、隐私审计与打印布局。</td>
+          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；<strong>70 个 Vitest 测试文件 / 1043 用例通过</strong>（另 5 条 pgvector 需库用例跳过），覆盖报告循证解读、MCP 客户端、AI 轨迹来源、隐私审计与打印布局。</td>
         </tr>
         <tr data-dim="eng" data-roles="enterprise">
           <td><strong>11. 组件化与架构设计</strong></td><td class="wt">3%</td>
@@ -300,13 +300,13 @@
           <td><strong>15a. UI 设计与视觉表现</strong></td><td class="wt">4%</td>
           <td>界面美观、响应式与设计系统统一</td>
           <td><code>frontend/src/index.css</code><br/><code>frontend/src/pages/TodayPage.tsx</code><br/><code>frontend/src/pages/SummaryPage.tsx</code><br/><code>frontend/src/components/home/AiDailyBrief.tsx</code><br/><code>frontend/src/components/auth/AuthLayout.tsx</code></td>
-          <td>医疗青绿 + 暖赭设计 token：<code>--brand-700 #0F5B54</code>、<code>--brand-600 #12756C</code>、<code>--accent #B0512E</code>（只做 AI/品牌强调）、<code>--done-solid #15803D</code>、<code>--gray-400 #6B7280</code>（AA 对比度）、深色绿黑 <code>#0F1B19/#162623</code>；最小字号 12px、全局 focus brand-700、顶栏触控 40px、三档字号、明暗双主题；首页两列 + AI 今日简报 + 唯一主 CTA、登录页桌面分屏 + 时间线 SVG、摘要页「医生 30 秒先看这 5 条」+ 打印 A4 两栏、<code>?judge=1</code> 评审模式、管理端 ECharts 读取 CSS 变量随主题切换；「给医生的一页纸」支持打印、一次性分享链接与离线 SVG 二维码（<code>qr.ts</code>）；管理端 <code>/api/kb</code> 45 条只读检索（保留 501 上传契约）。</td>
+          <td>医疗青绿 + 暖赭设计 token：<code>--brand-700 #0F5B54</code>、<code>--brand-600 #12756C</code>、<code>--accent #B0512E</code>（只做 AI/品牌强调）、<code>--done-solid #15803D</code>、<code>--gray-400 #6B7280</code>（AA 对比度）、深色绿黑 <code>#0F1B19/#162623</code>；正文默认 16px、辅助最低 12px、全局 focus brand-700、顶栏触控 40px、三档字号、明暗双主题；首页两列 + 今日健康简报 + 唯一主 CTA、登录页桌面分屏 + 时间线 SVG、摘要页「医生 30 秒先看这 5 条」+ 打印 A4 两栏、<code>?judge=1</code> 评审模式、管理端 ECharts 读取 CSS 变量随主题切换；「给医生的一页纸」支持打印、一次性分享链接与离线 SVG 二维码（<code>qr.ts</code>）；管理端 <code>/api/kb</code> 45 条只读检索（保留 501 上传契约）。</td>
         </tr>
         <tr data-dim="ux" data-roles="ai enterprise">
           <td><strong>15b. 前端交互体验</strong></td><td class="wt">3%</td>
           <td>路由流畅、反馈及时、离线与状态优雅</td>
           <td><code>frontend/src/components/EventRenderer.tsx</code><br/><code>frontend/src/components/OfflineBanner.tsx</code><br/><code>frontend/src/pages/ChatPage.tsx</code></td>
-          <td>追问卡片支持点选快捷 Chip（仅最新未忙轮次可点击）；断网显示 <code>role="status"</code> 离线横幅并支持重连后一键补发消息队列；病历页默认跨院统一时间轴（医院/科室筛选、按医院分组切换、重复检查标记）、顶栏手机两行五入口、首页 AI 今日简报；医生摘要页支持 StrictMode 防误消费、离线二维码出示与清晰的 404/410 失效态反馈。</td>
+          <td>追问卡片支持点选快捷 Chip（仅最新未忙轮次可点击）；断网显示 <code>role="status"</code> 离线横幅并支持重连后一键补发消息队列；病历页默认跨院统一时间轴（医院/科室筛选、按医院分组切换、重复检查标记）、顶栏手机两行五入口、首页今日健康简报；医生摘要页支持 StrictMode 防误消费、离线二维码出示与清晰的 404/410 失效态反馈。</td>
         </tr>
         <tr data-dim="ux" data-roles="ai">
           <td><strong>15c. AI 交互体验</strong></td><td class="wt">3%</td>
@@ -361,10 +361,10 @@
 ④ 另 /api/kb 实测 HTTP 200（45 条/12 科）</pre>
     </div>
     <div class="card">
-      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">2026-12-22：1178 通过 / 5 跳过</span></h3>
+      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">2026-12-24：1043 通过 / 5 跳过</span></h3>
       <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖 7 类红线/注入/话题、自审闭环、报告循证解读、MCP 客户端降级、离线补发队列、适配器与队列同步、家庭成员/自测指标/用药核对/随访、医生端 30 天审计与打印布局：</p>
-      <pre>• 前端 Vitest：70 个测试文件，1037 通过 | 5 跳过（共 1042 用例；tsc 0 errors，lint 0 errors 0 warnings，build 通过）
-• 后端 JUnit 5：16 个测试类，141 通过（0 失败 / 0 跳过；含队列快照/叫号幂等、SelfMetricIntegrationTest、DoctorWorkflowIntegrationTest）
+      <pre>• 前端 Vitest：70 个测试文件，1043 通过 | 5 跳过（共 1048 用例；tsc 0 errors，lint 0 errors 0 warnings，build 通过）
+• 后端 JUnit 5：17 个测试类，142 通过（0 失败 / 0 跳过；含队列快照/叫号幂等、SelfMetricIntegrationTest、DoctorWorkflowIntegrationTest）
 • 2026-12-22 专项：pnpm verify:mcp 与 pnpm verify:mcp-client 通过（后端未启动时业务失败符合预期）
 • 2026-12-10 基线：verify:llm 4/4 · e2e:prod 13/13（PORT 5199）· e2e:multiturn 19/19（PORT 5198）· e2e:regressions 9/9
 • pnpm verify:all 六层：eslint → tsc → vitest → mvn test → e2e:multiturn → e2e:regressions → e2e:prod（BFF 未启动时 E2E 跳过）</pre>
@@ -481,7 +481,7 @@ cd backend && mvn -B test</pre>
       <text x="872" y="74" font-size="12" font-weight="700" fill="#0f172a">跨院持续管理</text>
       <text x="872" y="95" font-size="11.5" fill="#475569">• 统一时间轴 + 重复检查提示</text>
       <text x="872" y="114" font-size="11.5" fill="#475569">• 家庭成员/随访/用药核对</text>
-      <text x="872" y="133" font-size="11.5" fill="#475569">• AI 今日简报 + 幂等复查提醒</text>
+      <text x="872" y="133" font-size="11.5" fill="#475569">• 今日健康简报 + 幂等复查提醒</text>
       <text x="872" y="160" font-size="12" font-weight="700" fill="#0f172a">医生端收敛与一次性摘要</text>
       <text x="872" y="180" font-size="11.5" fill="#475569">• 30 天接诊 + 403 DOCTOR_DENIED 审计</text>
       <text x="872" y="199" font-size="11.5" fill="#475569">• 32B 一次性链接 + 离线 SVG 二维码</text>

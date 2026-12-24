@@ -60,7 +60,7 @@ def set_run_font(run, name=CN_FONT, size=None, bold=None, color=None):
 
 
 def add_par(doc, text="", size=10.2, bold=False, color=None, align=None,
-            space_before=0, space_after=4, indent=None, line=1.31, font=CN_FONT):
+            space_before=0, space_after=3, indent=None, line=1.24, font=CN_FONT):
     p = doc.add_paragraph()
     pf = p.paragraph_format
     pf.space_before = Pt(space_before)
@@ -86,9 +86,9 @@ def add_par(doc, text="", size=10.2, bold=False, color=None, align=None,
 def add_heading(doc, text, level=1):
     """自定义标题：level 1 带品牌色与上间距，level 2 带左侧色条效果。"""
     if level == 1:
-        p = add_par(doc, "", space_before=13, space_after=6)
+        p = add_par(doc, "", space_before=10, space_after=4)
         run = p.add_run(text)
-        set_run_font(run, CN_FONT, 16, True, BRAND)
+        set_run_font(run, CN_FONT, 15, True, BRAND)
         # 底部分隔线
         pPr = p._element.get_or_add_pPr()
         pbdr = OxmlElement("w:pBdr")
@@ -102,15 +102,15 @@ def add_heading(doc, text, level=1):
         p.paragraph_format.keep_with_next = True
         return p
     if level == 2:
-        p = add_par(doc, "", space_before=12, space_after=5)
+        p = add_par(doc, "", space_before=9, space_after=4)
         run = p.add_run(text)
-        set_run_font(run, CN_FONT, 12.5, True, DARK)
+        set_run_font(run, CN_FONT, 12, True, DARK)
         # 标题不能孤零零落在页底，必须与后文同页
         p.paragraph_format.keep_with_next = True
         return p
-    p = add_par(doc, "", space_before=7, space_after=3)
+    p = add_par(doc, "", space_before=5, space_after=2)
     run = p.add_run(text)
-    set_run_font(run, CN_FONT, 11, True, GRAY)
+    set_run_font(run, CN_FONT, 10.5, True, GRAY)
     p.paragraph_format.keep_with_next = True
     return p
 
@@ -120,8 +120,8 @@ def add_bullet(doc, text, size=10.5, indent=0.55):
     pf = p.paragraph_format
     pf.left_indent = Cm(indent)
     pf.space_before = Pt(0)
-    pf.space_after = Pt(3)
-    pf.line_spacing = 1.5
+    pf.space_after = Pt(2)
+    pf.line_spacing = 1.32
     run = p.add_run("· ")
     set_run_font(run, CN_FONT, size, False, BRAND)
     # 支持 **加粗** 片段
@@ -147,7 +147,7 @@ def _add_rich(p, text, size=10.5, color=DARK):
             set_run_font(run, CN_FONT, size, False, color)
 
 
-def add_code_block(doc, code, size=8.5):
+def add_code_block(doc, code, size=8.3):
     """浅底代码块（用单元格实现底色 + 边框）。"""
     tbl = doc.add_table(rows=1, cols=1)
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -165,11 +165,11 @@ def add_code_block(doc, code, size=8.5):
         pf = p.paragraph_format
         pf.space_before = Pt(0)
         pf.space_after = Pt(0)
-        pf.line_spacing = 1.25
+        pf.line_spacing = 1.18
         run = p.add_run(line if line else " ")
         set_run_font(run, MONO_FONT, size, False, RGBColor(0x37, 0x41, 0x51))
     # 单元格内边距
-    set_cell_margins(cell, 120, 160)
+    set_cell_margins(cell, 80, 120)
 
 
 def shade(cell, hex_color):
@@ -194,7 +194,7 @@ def set_cell_borders(cell, hex_color="D1D5DB", sz="4"):
     tcPr.append(borders)
 
 
-def set_cell_margins(cell, top=30, left=100):
+def set_cell_margins(cell, top=22, left=82):
     tcPr = cell._tc.get_or_add_tcPr()
     mar = OxmlElement("w:tcMar")
     for k, v in (("top", top), ("bottom", top), ("left", left), ("right", left)):
@@ -259,7 +259,7 @@ def add_table(doc, headers, rows, widths=None, size=8.6, header_bg="0F766E"):
             p = cell.paragraphs[0]
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.line_spacing = 1.22
+            p.paragraph_format.line_spacing = 1.16
             _add_rich(p, str(val), size)
 
     if widths:
@@ -276,18 +276,18 @@ def add_callout(doc, title, body, bg="F0FDFA", border="99F6E4", title_color=BRAN
     cell = tbl.cell(0, 0)
     shade(cell, bg)
     set_cell_borders(cell, border, "8")
-    set_cell_margins(cell, 120, 160)
+    set_cell_margins(cell, 80, 120)
     cell.text = ""
     p = cell.paragraphs[0]
     p.paragraph_format.space_before = Pt(0)
-    p.paragraph_format.space_after = Pt(3)
+    p.paragraph_format.space_after = Pt(2)
     run = p.add_run(title)
-    set_run_font(run, CN_FONT, 10, True, title_color)
+    set_run_font(run, CN_FONT, 9.8, True, title_color)
     p2 = cell.add_paragraph()
     p2.paragraph_format.space_before = Pt(0)
     p2.paragraph_format.space_after = Pt(0)
-    p2.paragraph_format.line_spacing = 1.5
-    _add_rich(p2, body, 9.5)
+    p2.paragraph_format.line_spacing = 1.35
+    _add_rich(p2, body, 9.3)
     _no_split_row(tbl.rows[0])
 
 

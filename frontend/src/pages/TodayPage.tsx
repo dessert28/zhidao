@@ -443,6 +443,16 @@ export default function TodayPage() {
               />
             ) : null}
 
+            {/* 固定间隔给药：q8h 等按间隔排，不套三餐 */}
+            {plan.intervalScheduled.length > 0 ? (
+              <Callout tone="neutral" title="按固定间隔服药，未套三餐" dense>
+                {plan.intervalScheduled
+                  .map((u) => `${u.name}（${u.frequency}）`)
+                  .join('、')}
+                —— 已按固定间隔排入时间表；具体起始时间请以医嘱或你的作息为准。
+              </Callout>
+            ) : null}
+
             {/* 用法不完整：只排病历写明的时段，不替医生补其余剂量 */}
             {plan.incomplete.length > 0 ? (
               <Callout tone="neutral" title="这些药的用法不完整，没有替你补时间" dense>
@@ -453,9 +463,9 @@ export default function TodayPage() {
               </Callout>
             ) : null}
 
-            {/* 用法未记录的药：单独列出，不猜 */}
+            {/* 用法未能排入时间表的药：单独列出，不猜 */}
             {plan.unscheduled.length > 0 ? (
-              <Callout tone="neutral" title="病历里未具体说明这些药的用法" dense>
+              <Callout tone="neutral" title="这些药的用法未能排入时间表" dense>
                 {plan.unscheduled.map((u) => u.name).join('、')}
                 —— 建议按药盒说明服用，有疑问问医生或药师。
               </Callout>
@@ -474,6 +484,7 @@ export default function TodayPage() {
         <p className="text-xs leading-relaxed text-gray-500">
           服药时间来自病历上的频次与时机。病历只写「饭后」「睡前」时，这里给的是一段时间
           （如早饭后），不是某个钟点 —— 按你那天实际的吃饭时间把握即可。
+          写「每 N 小时一次」的按固定间隔排，起始时间以医嘱为准。
           「已服用」只是你的自记，留在本机，不会上传，也不代替医嘱。
         </p>
       </div>

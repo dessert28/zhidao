@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
- * AI 今日简报 —— 把跨院档案里"今天最该知道的三件事"放到首页
+ * 今日健康简报 —— 把跨院档案里"今天最该知道的三件事"放到首页
  *
  * 内容全部由本地记录确定性汇总，不调用大模型；每条都能点回依据页。
  * ------------------------------------------------------------------ */
@@ -32,11 +32,11 @@ export function AiDailyBrief({
 
   return (
     <section
-      aria-label="AI 今日简报"
+      aria-label="今日健康简报"
       className="rounded-2xl border border-accent/25 border-l-4 border-l-accent bg-surface p-4 shadow-card"
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-2xs font-bold tracking-wide text-accent">AI 今日简报</span>
+        <span className="text-2xs font-bold tracking-wide text-accent">今日健康简报</span>
         <span className="text-xs text-gray-500">由你的本地记录自动汇总</span>
       </div>
 
