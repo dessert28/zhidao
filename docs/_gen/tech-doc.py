@@ -120,8 +120,8 @@ info = [
     ("作品类型", "Web 应用 · 团队赛 · 官方医院系统之外的患者侧档案层"),
     ("技术栈", "React 18 + TypeScript strict + Vite 6 / Tailwind + SW 离线 / "
               "Node BFF (Hono) + MCP stdio 服务端与客户端 / Spring Boot 3.2 + MyBatis-Plus / H2"),
-    ("验证规模", "1190 用例（前端 70 文件 1043 通过 / 5 跳过，共 1048；后端 17 类 142）· TS/ESLint 0 错误 0 警告"),
-    ("文档版本", "v2.4（国赛版 · 2026-12-24 交付版）"),
+    ("验证规模", "1210 用例（前端 71 文件 1060 通过 / 5 跳过，共 1065；后端 18 类 145）· TS/ESLint 0 错误 0 警告"),
+    ("文档版本", "v2.5（国赛版 · 2026-12-25 交付版）"),
 ]
 for i, (k, v) in enumerate(info):
     c0, c1 = tbl.rows[i].cells
@@ -1700,7 +1700,7 @@ add_heading(doc, "6.1 测试体系", 2)
 
 add_par(
     doc,
-    "共 **1190 个用例**（含后端 `HospitalIntegrationContractTest` 契约锁），按底层优先分层：",
+    "共 **1210 个用例**（含后端 `HospitalIntegrationContractTest` 契约锁），按底层优先分层：",
     indent=0.74,
 )
 
@@ -1708,10 +1708,10 @@ add_table(
     doc,
     ["层级", "工具", "规模", "覆盖内容"],
     [
-        ["前端单元 / 组件", "Vitest 2.1 + jsdom", "70 文件 · 1043 通过 / 5 跳过",
-         "指标/用药、重复检查、脱敏、离线重提、RAG 与注入清洗、报告循证解读、MCP 客户端、AI 轨迹来源、隐私审计与打印（跳过为 `pgvector`）"],
-        ["后端单元 / 集成", "JUnit 5 + MockMvc", "17 类 · 142 通过",
-         "分诊预约、导航、提醒、HIS 签名与队列快照/叫号、HttpHospitalAdapter、`DOCTOR_DENIED` 审计、自测指标、医生工作流（并发下 1 项超时用例单跑通过）"],
+        ["前端单元 / 组件", "Vitest 2.1 + jsdom", "71 文件 · 1060 通过 / 5 跳过",
+         "指标/用药、重复检查、脱敏、离线重提、RAG 与注入清洗、报告循证解读、MCP 客户端、AI 轨迹来源、SSE 并发槽、代理路径守卫、隐私审计与打印（跳过为 `pgvector`）"],
+        ["后端单元 / 集成", "JUnit 5 + MockMvc", "18 类 · 145 通过",
+         "分诊预约、锁内编程式事务并发防超卖、多成员接诊隔离、导航、提醒、HIS 签名与队列快照/叫号、HttpHospitalAdapter、`DOCTOR_DENIED` 审计、自测指标、医生工作流（0 失败 / 0 跳过）"],
         ["端到端与脚本", "自建脚本（真实进程）", "8 套脚本",
          "`e2e:multiturn`、`e2e:regressions`、`e2e:prod`、`verify:llm`、`verify:mcp`、`verify:mcp-client`、`rag:ab`、`verify:all`"],
     ],
@@ -1812,7 +1812,7 @@ add_table(
     doc,
     ["验证项", "结果"],
     [
-        ["类型、规范与构建（2026-12-24）", "`tsc -b --noEmit` 0 错误（strict），ESLint 0 errors / 0 warnings；`pnpm build` 通过（单测规模见 6.1）"],
+        ["类型、规范与构建（2026-12-25）", "`tsc -b --noEmit` 0 错误（strict），ESLint 0 errors / 0 warnings；`pnpm build` 通过（单测规模见 6.1）"],
         ["MCP 与客户端（2026-12-22）", "`verify:mcp` 通过（2024-11-05，4 工具，后端未启动时按 `unreachable` 结构化返回）；`verify:mcp-client` 通过（stdio 握手成功）"],
         ["真实模型与 E2E（2026-12-10 基线）", "`verify:llm` 4/4（`deepseek / deepseek-flash`，最新 7929ms/前次亚秒级）；`e2e:prod` 13/13；`e2e:multiturn` 19/19；`e2e:regressions` 9/9"],
         ["RAG A/B（60 题/45 档，2026-12-10 基线）", "覆盖 100.0%：BM25 R@1 75.0%/R@3 90.0%/MRR 0.817；哈希 R@1 46.7%/R@3 60.0%/MRR 0.525；RRF(k=60) R@1 66.7%/R@3 88.3%/MRR 0.758；**BM25(同义扩展)+RRF+Stage-2** R@1 **90.0%**/R@3 **96.7%**/MRR **0.931**(0.18ms)；无 Key 跳过真嵌入"],
@@ -1839,7 +1839,7 @@ add_table(
         ["**产品完整度**", "覆盖三段完整链路：分诊 → 预约 → 导航 → 排队 → 跨院时间轴 → 报告循证解读 → 用药 → 复查 → 家庭/随访"],
         ["**AI 深度**", "五智能体、45 条 RAG、Grounded 评委、七类红线、注入清洗、MCP stdio 客户端/服务端、ONNX 脱敏"],
         ["**数据真实性**", "导航来自公开可查来源，支持 HIS 整批替换、队列 Pull/Push 幂等与 `HttpHospitalAdapter`/`hospital-sim` 联调；`/api/kb` 45 条只读"],
-        ["**工程规范**", "1190 用例（前端 1043 通过 / 5 跳过；后端 17 类 142）、0 TS/ESLint 错误警告、8 套验证脚本"],
+        ["**工程规范**", "1210 用例（前端 71 文件 1060 通过 / 5 跳过；后端 18 类 145 通过）、0 TS/ESLint 错误警告、8 套验证脚本"],
         ["**可用性**", "设计 token 与新配色、明暗双主题、三档字号、正文默认 16px/辅助 12px 下限、focus 环、统一时间轴、今日健康简报、摘要 5 条速览与打印两栏"],
         ["**隐私与接入**", "文本原文默认留本机（拍照/语音例外先脱敏）、30 天接诊收敛、`DOCTOR_DENIED` 审计、410 防重放与离线 SVG 二维码"],
     ],

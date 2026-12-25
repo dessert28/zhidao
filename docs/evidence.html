@@ -136,9 +136,9 @@
     <p>2026 第九届传智杯 · AI WEB 网页开发挑战赛（B 组）｜患者端跨院健康档案 AI 助手：官方医院系统之外的患者侧档案层，与医院互补而不替代；文本病历原文默认留本机，拍照/语音识别为例外、操作前提示并先脱敏；契约驱动五智能体协同</p>
     <div class="kpi-row">
       <div class="kpi"><strong>100% 权重对齐</strong><span>6 大维度 · 19 项官方细则逐一落位</span></div>
-      <div class="kpi"><strong>1043 通过 / 5 跳过</strong><span>前端 70 文件 1043 通过 + 后端 17 类 142 通过（共 1190 用例）</span></div>
+      <div class="kpi"><strong>1205 通过 / 5 跳过</strong><span>前端 71 文件 1060 通过 + 后端 18 类 145 通过（共 1210 用例）</span></div>
       <div class="kpi"><strong>零 Key 可演示</strong><span>无密钥自动降级规则路由 + 本地哈希向量</span></div>
-      <div class="kpi"><strong>更新于 2026-12-24</strong><span>2026-12-24 国赛交付版 · file:// 零依赖直开</span></div>
+      <div class="kpi"><strong>更新于 2026-12-25</strong><span>2026-12-25 国赛交付版 · file:// 零依赖直开</span></div>
     </div>
   </section>
 
@@ -163,7 +163,7 @@
         <li>Node BFF（Hono）承接 AI 编排 + Spring Boot 薄接口层，严格契约隔离</li>
         <li><code>HospitalIntegrationContract</code> + <code>HttpHospitalAdapter</code> + <code>hospital-sim</code> 故障注入；HIS 队列 Pull/Push（<code>booking_queue_state</code>、<code>/api/his/queue-snapshot</code>、<code>/api/his/queue-call</code>）</li>
         <li><code>requestId</code> 幂等下单/退号 + 1003 号满不重试、5000 超时有限重试；医生端 30 天接诊窗口、管理端档案/排班/HIS/知识库只读</li>
-        <li>家庭成员（<code>family_member</code> + <code>X-Member-Id</code>）、自测指标、用药/过敏核对、随访反馈与医生摘要、本地备份；<code>pnpm verify:all</code> 七步门禁（2026-12-24 实测前端 1043 通过 / 5 跳过 + 后端 142 通过）</li>
+        <li>家庭成员（<code>family_member</code> + <code>X-Member-Id</code>）、自测指标、用药/过敏核对、随访反馈与医生摘要、本地备份；<code>pnpm verify:all</code> 七步门禁（2026-12-25 实测前端 1060 通过 / 5 跳过 + 后端 145 通过，共 1210 用例）</li>
       </ul>
     </div>
     <div class="jcard" data-role="ai" onclick="filterByRole('ai', this)">
@@ -266,7 +266,7 @@
           <td><strong>10. 前端代码质量</strong></td><td class="wt">4%</td>
           <td>TS 规范、结构清晰、无明显 Bug</td>
           <td><code>frontend/tsconfig.json</code><br/><code>frontend/eslint.config.js</code><br/><code>frontend/src/types/events.ts</code></td>
-          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；<strong>70 个 Vitest 测试文件 / 1043 用例通过</strong>（另 5 条 pgvector 需库用例跳过），覆盖报告循证解读、MCP 客户端、AI 轨迹来源、隐私审计与打印布局。</td>
+          <td>TypeScript <code>strict</code> 零报错、ESLint <strong>0 errors, 0 warnings</strong>；前后端共享 14 类 SSE 事件与信封契约；<strong>71 个 Vitest 测试文件 / 1060 用例通过</strong>（另 5 条 pgvector 需库用例跳过；后端 18 个测试类 145 通过，共 1210 用例），覆盖报告循证解读、MCP 客户端、AI 轨迹来源、SSE 并发槽、代理路径守卫、锁内编程式事务、多成员接诊隔离、隐私审计与打印布局。</td>
         </tr>
         <tr data-dim="eng" data-roles="enterprise">
           <td><strong>11. 组件化与架构设计</strong></td><td class="wt">3%</td>
@@ -361,10 +361,10 @@
 ④ 另 /api/kb 实测 HTTP 200（45 条/12 科）</pre>
     </div>
     <div class="card">
-      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">2026-12-24：1043 通过 / 5 跳过</span></h3>
-      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖 7 类红线/注入/话题、自审闭环、报告循证解读、MCP 客户端降级、离线补发队列、适配器与队列同步、家庭成员/自测指标/用药核对/随访、医生端 30 天审计与打印布局：</p>
-      <pre>• 前端 Vitest：70 个测试文件，1043 通过 | 5 跳过（共 1048 用例；tsc 0 errors，lint 0 errors 0 warnings，build 通过）
-• 后端 JUnit 5：17 个测试类，142 通过（0 失败 / 0 跳过；含队列快照/叫号幂等、SelfMetricIntegrationTest、DoctorWorkflowIntegrationTest）
+      <h3>4. 全量自动化测试与 E2E 矩阵<span class="badge ok">2026-12-25：1205 通过 / 5 跳过</span></h3>
+      <p style="margin:0;font-size:12.5px;color:var(--muted)">覆盖 7 类红线/注入/话题、自审闭环、报告循证解读、MCP 客户端降级、离线补发队列、适配器与队列同步、家庭成员/自测指标/用药核对/随访、锁内编程式事务并发防超卖、SSE 并发槽与代理路径守卫、医生端 30 天审计与打印布局：</p>
+      <pre>• 前端 Vitest：71 个测试文件，1060 通过 | 5 跳过（共 1065 用例；含 chat-lifecycle.test.ts、tsc 0 errors，lint 0 errors 0 warnings，build 通过）
+• 后端 JUnit 5：18 个测试类，145 通过（0 失败 / 0 跳过；含 BookingConcurrencyTest、DoctorNoteMemberTest、队列快照/叫号幂等、SelfMetricIntegrationTest、DoctorWorkflowIntegrationTest）
 • 2026-12-22 专项：pnpm verify:mcp 与 pnpm verify:mcp-client 通过（后端未启动时业务失败符合预期）
 • 2026-12-10 基线：verify:llm 4/4 · e2e:prod 13/13（PORT 5199）· e2e:multiturn 19/19（PORT 5198）· e2e:regressions 9/9
 • pnpm verify:all 六层：eslint → tsc → vitest → mvn test → e2e:multiturn → e2e:regressions → e2e:prod（BFF 未启动时 E2E 跳过）</pre>
