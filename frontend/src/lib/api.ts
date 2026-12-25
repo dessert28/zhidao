@@ -234,6 +234,7 @@ export function clearSignedOut(): void {
  */
 export function logout(): void {
   clearToken();
+  setSelectedMemberId('0');
   // 角色也要清掉：不清的话，管理员退出后用患者账号登录，
   // 顶栏仍按 ADMIN 渲染，点进去只会收获一串 403
   try {

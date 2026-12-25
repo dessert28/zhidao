@@ -14,10 +14,9 @@
  * ------------------------------------------------------------------ */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { backendRoutes, isAllowedBackendPath, PASS_HEADERS } from './backend-proxy';
 
 /** 从代理模块里复用的纯逻辑（保持与实现一致） */
-
-const PASS_HEADERS = ['authorization', 'content-type', 'accept', 'accept-language'];
 
 function backendDisabled(v: string | undefined): boolean {
   return (v ?? '').trim().toLowerCase() === 'none';
@@ -85,9 +84,125 @@ describe('错误分类：必须给出可执行的提示', () => {
 describe('请求头白名单', () => {
   it('只透传白名单里的头（host 等由 fetch 自己算）', () => {
     expect(PASS_HEADERS).toContain('authorization');
+    expect(PASS_HEADERS).toContain('x-member-id');
+    expect(PASS_HEADERS).toContain('x-app-key');
+    expect(PASS_HEADERS).toContain('x-timestamp');
+    expect(PASS_HEADERS).toContain('x-nonce');
+    expect(PASS_HEADERS).toContain('x-signature');
+    expect(PASS_HEADERS).toContain('x-request-id');
     expect(PASS_HEADERS).not.toContain('host');
     expect(PASS_HEADERS).not.toContain('content-length');
     expect(PASS_HEADERS).not.toContain('connection');
+  });
+});
+
+describe('路径守卫', () => {
+  it('放行 /api/... 与 /actuator/health', () => {
+    expect(isAllowedBackendPath('/api/patient/profile')).toBe(true);
+    expect(isAllowedBackendPath('/api/his/places')).toBe(true);
+    expect(isAllowedBackendPath('/actuator/health')).toBe(true);
+    expect(isAllowedBackendPath('/actuator/health/liveness')).toBe(true);
+  });
+
+  it('拒绝内部/调试端点与路径遍历绕过', () => {
+    expect(isAllowedBackendPath('/h2-console/')).toBe(false);
+    expect(isAllowedBackendPath('/v3/api-docs')).toBe(false);
+    expect(isAllowedBackendPath('/swagger-ui/index.html')).toBe(false);
+    expect(isAllowedBackendPath('/doc.html')).toBe(false);
+    expect(isAllowedBackendPath('/webjars/foo')).toBe(false);
+    expect(isAllowedBackendPath('/sim/his/orders')).toBe(false);
+    expect(isAllowedBackendPath('/actuator/env')).toBe(false);
+    expect(isAllowedBackendPath('/api/../h2-console/')).toBe(false);
+    expect(isAllowedBackendPath('/api/%2e%2e/h2-console/')).toBe(false);
+    expect(isAllowedBackendPath('/api/%252e%252e/h2-console/')).toBe(false);
+    expect(isAllowedBackendPath('/api/..;/h2-console/')).toBe(false);
+    expect(isAllowedBackendPath('/api/foo\\..\\h2-console')).toBe(false);
+  });
+});
+
+describe('代理路由转发与拦截', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    delete process.env.BACKEND_BASE_URL;
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ code: 0, message: 'ok', data: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.BACKEND_BASE_URL;
+  });
+
+  it('通过 /api/backend/api/patient/profile 透传 X-Member-Id', async () => {
+    const res = await backendRoutes.request('/api/backend/api/patient/profile', {
+      headers: {
+        Authorization: 'Bearer test-token',
+        'X-Member-Id': '42',
+        Host: 'evil.example',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [target, init] = fetchMock.mock.calls[0]!;
+    expect(target).toBe('http://localhost:8080/api/patient/profile');
+    const forwarded = init?.headers as Record<string, string>;
+    expect(forwarded['x-member-id']).toBe('42');
+    expect(forwarded['authorization']).toBe('Bearer test-token');
+    expect(forwarded['host']).toBeUndefined();
+  });
+
+  it('通过 /api/his/places 透传 HIS 签名头', async () => {
+    const res = await backendRoutes.request('/api/his/places', {
+      headers: {
+        'X-App-Key': 'his-key',
+        'X-Timestamp': '1700000000',
+        'X-Nonce': 'nonce-1',
+        'X-Signature': 'sig-abc',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [target, init] = fetchMock.mock.calls[0]!;
+    expect(target).toBe('http://localhost:8080/api/his/places');
+    const forwarded = init?.headers as Record<string, string>;
+    expect(forwarded['x-app-key']).toBe('his-key');
+    expect(forwarded['x-timestamp']).toBe('1700000000');
+    expect(forwarded['x-nonce']).toBe('nonce-1');
+    expect(forwarded['x-signature']).toBe('sig-abc');
+  });
+
+  it('/api/backend/h2-console/ 和 /api/backend/v3/api-docs 返回 403 且不发起上游请求', async () => {
+    for (const path of ['/api/backend/h2-console/', '/api/backend/v3/api-docs']) {
+      const res = await backendRoutes.request(path);
+      expect(res.status).toBe(403);
+      const body = (await res.json()) as { error: string; message: string };
+      expect(body.error).toBe('path_not_allowed');
+      expect(body.message).toBe('禁止经代理访问该后端路径');
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('logout 清理成员上下文', () => {
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.resetModules();
+  });
+
+  it('logout() 清除 localStorage 中的 zhidao:member-id', async () => {
+    localStorage.setItem('zhidao:member-id', '42');
+    const { logout, getSelectedMemberId } = await import('../../src/lib/api');
+    logout();
+    expect(localStorage.getItem('zhidao:member-id')).toBeNull();
+    expect(getSelectedMemberId()).toBe('0');
   });
 });
 

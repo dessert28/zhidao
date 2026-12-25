@@ -33,6 +33,34 @@ import {
 
 export const llmConfigRoutes = new Hono();
 
+function isConfigLocked(): boolean {
+  return process.env.LLM_CONFIG_LOCKED === 'true';
+}
+
+function isBlockedMetadataHost(hostname: string): boolean {
+  const h = hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '');
+  if (h === '100.100.100.200' || h === 'metadata.google.internal') return true;
+  if (h.startsWith('169.254.') || h.startsWith('fe80:')) return true;
+  if (h.startsWith('::ffff:169.254.') || h === '::ffff:100.100.100.200') return true;
+  return false;
+}
+
+function validateBaseURL(baseURL: string): { ok: true } | { ok: false; message: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseURL);
+  } catch {
+    return { ok: false, message: '接口地址格式不正确，请填写合法的 http:// 或 https:// 地址' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, message: '接口地址要以 http:// 或 https:// 开头' };
+  }
+  if (isBlockedMetadataHost(parsed.hostname)) {
+    return { ok: false, message: '不允许将接口地址指向云元数据或链路本地地址' };
+  }
+  return { ok: true };
+}
+
 /**
  * 当前配置（不含 Key）。
  *
@@ -60,6 +88,13 @@ llmConfigRoutes.get('/', (c) => {
  * 传 `{apiKey: ''}` 或不传 body 表示清除 —— 回到环境变量。
  */
 llmConfigRoutes.post('/', async (c) => {
+  if (isConfigLocked()) {
+    return c.json(
+      { ok: false, error: 'config_locked', message: '服务端已锁定模型配置，不允许通过界面修改或探测' },
+      403,
+    );
+  }
+
   let body: { provider?: string; baseURL?: string; model?: string; apiKey?: string };
   try {
     body = await c.req.json();
@@ -88,11 +123,14 @@ llmConfigRoutes.post('/', async (c) => {
    * 专门的测试按钮说得清楚。
    */
   const baseURL = (body.baseURL ?? '').trim();
-  if (baseURL && !/^https?:\/\//i.test(baseURL)) {
-    return c.json(
-      { ok: false, error: 'invalid_base_url', message: '接口地址要以 http:// 或 https:// 开头' },
-      400,
-    );
+  if (baseURL) {
+    const check = validateBaseURL(baseURL);
+    if (!check.ok) {
+      return c.json(
+        { ok: false, error: 'invalid_base_url', message: check.message },
+        400,
+      );
+    }
   }
 
   setRuntimeConfig({
@@ -116,6 +154,13 @@ llmConfigRoutes.post('/', async (c) => {
  * 退回手填模式。不是所有兼容实现都提供 /models。
  */
 llmConfigRoutes.get('/models', async (c) => {
+  if (isConfigLocked()) {
+    return c.json(
+      { ok: false, error: 'config_locked', message: '服务端已锁定模型配置，不允许通过界面修改或探测' },
+      403,
+    );
+  }
+
   const r = await listModels();
 
   if (r.ok) {
@@ -144,6 +189,13 @@ llmConfigRoutes.get('/models', async (c) => {
  * Key 无效（401）、地址连不上、超时。这三种用户该做的事完全不同。
  */
 llmConfigRoutes.post('/test', async (c) => {
+  if (isConfigLocked()) {
+    return c.json(
+      { ok: false, error: 'config_locked', message: '服务端已锁定模型配置，不允许通过界面修改或探测' },
+      403,
+    );
+  }
+
   const started = Date.now();
 
   if (readConfig() === null) {

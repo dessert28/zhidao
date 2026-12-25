@@ -165,8 +165,14 @@ function Find-MavenExe {
     $cands = @()
     if ($env:MVN) { $cands += $env:MVN }
     if ($env:MAVEN_HOME) { $cands += (Join-Path $env:MAVEN_HOME 'bin\mvn.cmd') }
-    $mcmd = Get-Command mvn -ErrorAction SilentlyContinue
+    $mcmd = Get-Command mvn.cmd -ErrorAction SilentlyContinue
     if ($mcmd) { $cands += $mcmd.Source }
+    $msh = Get-Command mvn -ErrorAction SilentlyContinue
+    if ($msh) { $cands += $msh.Source }
+
+    foreach ($c in $cands) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
 
     $globs = @(
         (Join-Path $root '.tools\apache-maven\bin\mvn.cmd'),

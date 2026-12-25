@@ -30,6 +30,7 @@ import {
   ensureLogin,
   getProfile,
   getRecords,
+  getSelectedMemberId,
   hospitalName,
   loadHospitalCatalog,
   type BackendFailure,
@@ -383,13 +384,16 @@ export default function SummaryPage() {
     }
     setShare({ phase: 'creating' });
     try {
+      const memberId = getSelectedMemberId();
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      if (memberId && memberId !== '0') headers['X-Member-Id'] = memberId;
       const res = await fetch('/api/backend/api/patient/brief-shares', {
         method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify({}),
       });
       if (res.status === 503) {
@@ -437,12 +441,15 @@ export default function SummaryPage() {
     const targetId = share.id;
     setShare((prev) => (prev.phase === 'ready' ? { ...prev, revoking: true } : prev));
     try {
+      const memberId = getSelectedMemberId();
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      if (memberId && memberId !== '0') headers['X-Member-Id'] = memberId;
       const res = await fetch(`/api/backend/api/patient/brief-shares/${targetId}`, {
         method: 'DELETE',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
       });
       if (res.ok) {
         setShare({ phase: 'revoked' });

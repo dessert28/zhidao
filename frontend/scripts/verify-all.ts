@@ -44,6 +44,7 @@ interface Step {
 
 const BFF = 'http://localhost:5173';
 const BACKEND = 'http://localhost:8080';
+const DEFAULT_MVN = process.platform === 'win32' ? 'mvn.cmd' : 'mvn';
 
 async function reachable(url: string): Promise<boolean> {
   try {
@@ -79,7 +80,7 @@ const STEPS: Step[] = [
      * （实测本机就是这种情况：JAVA_HOME 设了，PATH 没有）。
      * 同理 mvn 也可能不在 PATH —— 都支持用环境变量指定。
      */
-    cmd: `cd ../backend && "${process.env.MVN ?? 'mvn'}" -B test`,
+    cmd: `cd ../backend && "${process.env.MVN ?? DEFAULT_MVN}" -B test`,
     require: async () => {
       const { existsSync } = await import('node:fs');
       const { join } = await import('node:path');
@@ -103,7 +104,7 @@ const STEPS: Step[] = [
       }
 
       // 2. Maven：MVN 环境变量优先，再看 PATH
-      const mvn = process.env.MVN ?? 'mvn';
+      const mvn = process.env.MVN ?? DEFAULT_MVN;
       const hasMvn = await new Promise<boolean>((res) => {
         const p = spawn(`"${mvn}" -v`, { shell: true, stdio: 'ignore' });
         p.on('exit', (c) => res(c === 0));

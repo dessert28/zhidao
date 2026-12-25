@@ -49,7 +49,64 @@ function backendDisabled(): boolean {
  * <p>不透传全部：`host`、`content-length`、`connection` 这些由
  * fetch 自己算，硬塞会出错（实测传 host 会导致后端 400）。
  */
-const PASS_HEADERS = ['authorization', 'content-type', 'accept', 'accept-language'];
+export const PASS_HEADERS = [
+  'authorization',
+  'content-type',
+  'accept',
+  'accept-language',
+  'x-member-id',
+  'x-app-key',
+  'x-timestamp',
+  'x-nonce',
+  'x-signature',
+  'x-request-id',
+];
+
+/**
+ * 代理路径白名单守卫：仅允许访问后端业务 API（`/api/...`）与健康检查
+ * （`/actuator/health` 及其子路径），拒绝控制台、文档、调试/模拟等内部端点
+ * 以及任何路径遍历绕过尝试。
+ */
+export function isAllowedBackendPath(path: string): boolean {
+  const rawPathOnly = path.split(/[?#]/, 1)[0] ?? '';
+  let decoded = rawPathOnly;
+  try {
+    // 最多解码两层，防止双重编码绕过（如 %252e%252e）
+    decoded = decodeURIComponent(decoded);
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      /* 第一层已成功解码且第二层非合法百分号编码时，保留第一层结果继续校验 */
+    }
+  } catch {
+    return false;
+  }
+
+  if (
+    !decoded.startsWith('/') ||
+    decoded.includes('\\') ||
+    decoded.includes('\0') ||
+    decoded.includes('?') ||
+    decoded.includes('#')
+  ) {
+    return false;
+  }
+
+  const segments = decoded.split('/');
+  if (
+    segments.some((seg) => {
+      const base = seg.split(';', 1)[0];
+      return base === '..' || base === '.';
+    })
+  ) {
+    return false;
+  }
+
+  const normalized = decoded.replace(/\/+/g, '/');
+  if (normalized.startsWith('/api/')) return true;
+  if (normalized === '/actuator/health' || normalized.startsWith('/actuator/health/')) return true;
+  return false;
+}
 
 backendRoutes.all('/*', async (c) => {
   if (backendDisabled()) {
@@ -82,7 +139,17 @@ backendRoutes.all('/*', async (c) => {
   const rest = url.pathname.startsWith('/api/backend')
       ? url.pathname.slice('/api/backend'.length)
       : url.pathname;
-  const target = `${backendBase()}${rest === '' ? '/' : rest}${url.search}`;
+  const backendPath = rest === '' ? '/' : rest;
+  if (!isAllowedBackendPath(backendPath)) {
+    return c.json(
+      {
+        error: 'path_not_allowed',
+        message: '禁止经代理访问该后端路径',
+      },
+      403,
+    );
+  }
+  const target = `${backendBase()}${backendPath}${url.search}`;
 
   const headers: Record<string, string> = {};
   for (const h of PASS_HEADERS) {
