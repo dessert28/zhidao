@@ -17,10 +17,14 @@ import type { ChatHistoryItem } from '../lib/api';
 
 const mockGetChatHistory = vi.fn<() => Promise<{ ok: true; data: ChatHistoryItem[] }>>();
 const mockClearChatHistory = vi.fn<(sessionId: string) => Promise<void>>();
+const mockCurrentToken = vi.fn<() => string | null>(() => null);
+const mockGetSelectedMemberId = vi.fn<() => string>(() => '0');
 
 vi.mock('../lib/api', () => ({
   getChatHistory: (...args: []) => mockGetChatHistory(...args),
   clearChatHistory: (sessionId: string) => mockClearChatHistory(sessionId),
+  currentToken: () => mockCurrentToken(),
+  getSelectedMemberId: () => mockGetSelectedMemberId(),
 }));
 
 interface ChatRequestBody {
@@ -132,6 +136,8 @@ describe('useEventStream', () => {
     localStorage.clear();
     mockGetChatHistory.mockResolvedValue({ ok: true, data: [] });
     mockClearChatHistory.mockResolvedValue(undefined);
+    mockCurrentToken.mockReturnValue(null);
+    mockGetSelectedMemberId.mockReturnValue('0');
 
     vi.spyOn(window.navigator, 'onLine', 'get').mockImplementation(() => online);
 
@@ -161,6 +167,28 @@ describe('useEventStream', () => {
     expect(result.current.turns).toHaveLength(1);
     expect(result.current.turns[0]?.status).toBe('done');
     expect(result.current.turns[0]?.text).toBe('正常回复');
+  });
+
+  it('登录态且选择家庭成员时向 /api/chat 附带 Authorization 与 X-Member-Id', async () => {
+    mockCurrentToken.mockReturnValue('user-token-xyz');
+    mockGetSelectedMemberId.mockReturnValue('5');
+    fetchMock.mockResolvedValueOnce(
+      createSseResponse(
+        encodeEvents([{ type: 'done', turnId: 't-auth', elapsedMs: 5, degraded: false }]),
+      ),
+    );
+
+    const { result } = renderHook(() => useEventStream());
+    await act(async () => {
+      await result.current.send({ text: '头晕' });
+    });
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    expect(init?.headers).toEqual({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer user-token-xyz',
+      'X-Member-Id': '5',
+    });
   });
 
   it('根据 review_trace 的 retry / pass 递增和重置 lowScoreStreak', async () => {

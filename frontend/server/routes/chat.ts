@@ -171,17 +171,25 @@ chatRoutes.post('/', async (c) => {
 
   const startedAt = Date.now();
   /*
-   * 结束必须无条件调用。
+   * 结束必须无条件且幂等地释放一次并发槽位。
    *
-   * <p>SSE 路径有多个返回点（校验失败、命中红线、正常结束…），
-   * 逐个补 leave() 迟早漏一个 —— 漏掉的那个会让并发计数
-   * 只增不减，几分钟后所有人都被"当前人数较多"挡住。
-   * 所以统一在最外层 try/finally 里释放。
+   * <p>SSE 响应返回后 stream 仍在后台消费，因此不能在 handleChat 返回时
+   * 立即 leave()（否则并发限制形同虚设）。改为把 release() 作为 onFinish
+   * 传给 toSseStream（覆盖正常结束、异常与客户端 cancel），并在所有早退
+   * 分支（400/413）及响应创建前的异常路径上显式调用。
    */
+  let released = false;
+  const release = () => {
+    if (!released) {
+      released = true;
+      limiter.leave();
+    }
+  };
   try {
-    return await handleChat(c, startedAt);
-  } finally {
-    limiter.leave();
+    return await handleChat(c, startedAt, release);
+  } catch (err) {
+    release();
+    throw err;
   }
 });
 
@@ -189,13 +197,18 @@ chatRoutes.post('/', async (c) => {
  * 真正处理一轮对话。
  *
  * <p>从原来的 post handler 里整体搬出来，只为了给外层腾出
- * try/finally 的位置（见上面的注释）。逻辑一行没改。
+ * 异常兜底释放槽位的位置（见上面的注释）。
  */
-async function handleChat(c: Context, startedAt: number): Promise<Response> {
+async function handleChat(
+  c: Context,
+  startedAt: number,
+  release: () => void,
+): Promise<Response> {
   let body: ChatBody;
   try {
     body = await c.req.json<ChatBody>();
   } catch {
+    release();
     return c.json({ error: 'invalid_json' }, 400);
   }
 
@@ -216,6 +229,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
    * 在后续处理里有意义，这里只做判定。
    */
   if (!body?.text || typeof body.text !== 'string' || body.text.trim() === '') {
+    release();
     return c.json({ error: 'text_required', message: '请输入内容' }, 400);
   }
 
@@ -237,6 +251,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
    */
   const MAX_TEXT_LENGTH = 2000;
   if (body.text.length > MAX_TEXT_LENGTH) {
+    release();
     return c.json(
       {
         error: 'text_too_long',
@@ -286,6 +301,8 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
    * <p>写库在**本轮结束时**（正常或异常都写），且是 fire-and-forget：
    * 历史落库失败不该影响用户已经看到的回答。
    */
+  const authHeader = c.req.header('authorization');
+  const memberId = c.req.header('x-member-id');
   const tokens: string[] = [];
   const recordTurn = () => {
     void appendTurnHistory({
@@ -293,6 +310,8 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
       turnId,
       userText: body.text,
       assistantText: tokens.join(''),
+      authHeader,
+      memberId,
     });
   };
 
@@ -323,6 +342,7 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
         metrics.record('ok', Date.now() - startedAt, mode);
         return session;
       },
+      onFinish: release,
     },
   );
 
@@ -1007,32 +1027,51 @@ async function handleChat(c: Context, startedAt: number): Promise<Response> {
 /**
  * 把一轮问答写进后端历史。
  *
- * <p><b>要带用户身份</b>：历史是"我的对话"，必须落到具体用户名下。
- * 但 /api/chat 本身不要求登录（新患者可能没注册就想问一句），
- * 所以这里用 demo 账号登录后写入 —— 演示环境的账号是固定的。
- * 真实产品里应改成透传患者自己的 token，见文末说明。
+ * <p><b>优先透传调用方身份</b>：若请求携带 `Authorization: Bearer ...`，
+ * 原样透传该头（以及可选的 `X-Member-Id`）写入对应用户名下；
+ * 仅在未携带 `Authorization` 头时回退到 demo 账号登录后写入（方便未登录演示）。
  *
  * <p><b>失败静默</b>：写不进去只是"刷新后看不到历史"，
  * 不影响用户已经拿到的回答。把历史写入失败升级成对话失败，
  * 是本末倒置。
  */
-async function appendTurnHistory(input: {
+export async function appendTurnHistory(input: {
   sessionId: string;
   turnId: string;
   userText: string;
   assistantText: string;
+  authHeader?: string;
+  memberId?: string;
 }): Promise<void> {
   const base = (process.env.BACKEND_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, '');
   if (!base || base.toLowerCase() === 'none') return;
 
   try {
-    const token = await demoToken(base);
-    if (!token) return;
+    const rawAuth = input.authHeader?.trim();
+    const isBearer = !!rawAuth && /^bearer\s+\S/i.test(rawAuth);
+    let authorization: string;
+    if (isBearer) {
+      authorization = input.authHeader!;
+    } else if (!rawAuth) {
+      const token = await demoToken(base);
+      if (!token) return;
+      authorization = `Bearer ${token}`;
+    } else {
+      return;
+    }
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: authorization,
+    };
+    if (isBearer && input.memberId && input.memberId !== '0') {
+      headers['X-Member-Id'] = input.memberId;
+    }
 
     const post = (role: 'user' | 'assistant', content: string) =>
       fetch(`${base}/api/chat-history`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers,
         body: JSON.stringify({
           sessionId: input.sessionId,
           turnId: input.turnId,

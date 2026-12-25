@@ -2,7 +2,7 @@
  * SSE 流编码器测试 —— 帧顺序与唯一 done 事件语义
  * ------------------------------------------------------------------ */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { toSseStream, type OutboundEvent } from './sse';
 
 interface ParsedFrame {
@@ -143,5 +143,64 @@ describe('toSseStream', () => {
     expect(done.turnId).toBe('turn-err');
     expect(done.degraded).toBe(true);
     expect(done.session).toEqual({ slots: { 部位: '腹' }, round: 1 });
+  });
+
+  it('onFinish 在正常完成时恰好调用一次', async () => {
+    const onFinish = vi.fn();
+    const stream = toSseStream(
+      async (emit) => {
+        emit({ type: 'token', text: 'ok' });
+      },
+      { turnId: 'turn-finish-ok', onFinish },
+    );
+
+    await collectSseFrames(stream);
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it('onFinish 在 producer 抛错时恰好调用一次', async () => {
+    const onFinish = vi.fn();
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const stream = toSseStream(
+        async () => {
+          throw new Error('boom');
+        },
+        { turnId: 'turn-finish-err', onFinish },
+      );
+
+      await collectSseFrames(stream);
+      expect(onFinish).toHaveBeenCalledTimes(1);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('onFinish 在 stream cancel() 时立即调用且后续 producer 结束不重复调用', async () => {
+    const onFinish = vi.fn();
+    let releaseProducer!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseProducer = resolve;
+    });
+
+    const stream = toSseStream(
+      async (emit) => {
+        emit({ type: 'token', text: 'start' });
+        await gate;
+        emit({ type: 'token', text: 'late' });
+      },
+      { turnId: 'turn-finish-cancel', onFinish },
+    );
+
+    const reader = stream.getReader();
+    await reader.read();
+    expect(onFinish).toHaveBeenCalledTimes(0);
+
+    await reader.cancel('client disconnect');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+
+    releaseProducer();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onFinish).toHaveBeenCalledTimes(1);
   });
 });

@@ -14,7 +14,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentEvent } from '@shared/types/events';
 import { composeRequestText } from '../lib/privacy/context';
-import { clearChatHistory, getChatHistory, type ChatHistoryItem } from '../lib/api';
+import {
+  clearChatHistory,
+  currentToken,
+  getChatHistory,
+  getSelectedMemberId,
+  type ChatHistoryItem,
+} from '../lib/api';
 
 /** 服务端 enrich 后附加的字段，与 server/sse.ts 的 UiPayload 对应
  *
@@ -395,9 +401,15 @@ export function useEventStream() {
 
   const streamChat = useCallback(
     async (turnId: string, req: PreparedStreamRequest, controller: AbortController) => {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const token = currentToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const memberId = getSelectedMemberId();
+      if (memberId && memberId !== '0') headers['X-Member-Id'] = memberId;
+
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           turnId,
           // 不再写死 session-1：那个常量让所有浏览器共用一个会话，

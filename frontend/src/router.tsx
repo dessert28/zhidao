@@ -269,8 +269,8 @@ export const router = createBrowserRouter([
       },
       {
         /*
-         * 预问诊摘要：后端契约已定但恒定 501。做成状态展示页而不是
-         * 画一个假的输入框，避免演示时让人以为能力已经做完。
+         * 预问诊摘要：后端 /api/doctor/brief/** 已实现一次性脱敏预问诊摘要分享，
+         * 医生通过患者生成的短时口令查看去标识化摘要。
          */
         path: 'doctor/brief',
         lazy: async () => {
