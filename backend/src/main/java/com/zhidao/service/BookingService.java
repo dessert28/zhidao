@@ -17,11 +17,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.HashMap;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +65,7 @@ public class BookingService {
     private final SysUserMapper sysUserMapper;
     private final DoctorScheduleMapper doctorScheduleMapper;
     private final FamilyMemberService memberService;
+    private final TransactionTemplate transactionTemplate;
 
     /*
      * ============================ 号源并发串行化 ============================
@@ -258,13 +261,14 @@ public class BookingService {
      * 院方只承诺"给你 remaining"。要求它提供"总容量"或"预占"，
      * 等于给每一家待接入的医院加一条它们多半做不到的义务。
      *
-     * <p>事务边界：整个方法在一个事务里，锁在事务提交/回滚之后才释放
-     * （{@code @Transactional} 的拦截器在外层），所以下一位拿到锁时
-     * 能看到上一位已提交的订单。若把锁放在事务内部（例如抽成
-     * {@code lockAndCreate} 再自带 {@code @Transactional}），会出现
-     * "上一个事务还没提交、下一个已经查到旧数字"的窗口 —— 那正是超卖的成因。
+     * <p>事务边界：<b>不能在方法上加 {@code @Transactional}</b>。
+     * Spring 代理会把 {@code @Transactional} 拦截器套在整个方法外面，
+     * 导致方法体里的 {@code finally { lock.unlock(); }} 在事务真正提交<b>之前</b>
+     * 就已经释放了锁 —— 下一位线程立刻抢到锁并查询数据库，在 READ_COMMITTED 下
+     * 看不到上一位尚未提交的订单，从而出现"commit-after-unlock"超卖竞态。
+     * 因此这里先获取 {@link ReentrantLock}，再在锁内用编程式 {@link TransactionTemplate}
+     * 执行号源重查、院方下单与落库，确保数据库事务<b>完全提交/回滚之后</b>才释放锁并清理锁表。
      */
-    @Transactional
     public BookingOrder create(long userId, BookingRequest req) {
         HospitalAdapter adapter = adapters.of(req.hospitalCode());
 
@@ -299,65 +303,68 @@ public class BookingService {
         }
 
         try {
-            /*
-             * 锁内重查：这是防超卖的关键一步。
-             * 必须用 querySlots（已扣本地订单）而不是 adapter.querySlots，
-             * 后者给的是院方视角的余量，看不到我们已经下过的单。
-             */
-            var matched = querySlots(req.hospitalCode(), req.department(), req.visitTime().toLocalDate())
-                    .stream()
-                    .filter(s -> s.visitTime().equals(req.visitTime()))
-                    .findFirst();
+            BookingOrder created = transactionTemplate.execute(status -> {
+                /*
+                 * 锁内重查：这是防超卖的关键一步。
+                 * 必须用 querySlots（已扣本地订单）而不是 adapter.querySlots，
+                 * 后者给的是院方视角的余量，看不到我们已经下过的单。
+                 */
+                var matched = querySlots(req.hospitalCode(), req.department(), req.visitTime().toLocalDate())
+                        .stream()
+                        .filter(s -> s.visitTime().equals(req.visitTime()))
+                        .findFirst();
 
-            /*
-             * ============ 「时段不存在」和「时段满了」必须分开 ============
-             *
-             * 第一版用 `orElse(0)` 把两者合并，然后统一报"该时段号源已满"。
-             * 实测发现这会误导：客户端传了一个号表里根本没有的时间
-             * （比如号源只有 08:30 和 14:00，却请求 09:00），
-             * 用户看到"已满"，会去换别的时间反复试 —— 而真正的问题是
-             * **那个时间从来就不存在**，再试也不会成功。
-             *
-             * 两种情况的正确指引完全不同：
-             *   · 不存在 → 刷新号源列表，从里面挑一个
-             *   · 已满   → 换一个时段
-             * 对患者来说都是"换时间"，但对我们排查和对上游对齐是两件事。
-             */
-            if (matched.isEmpty()) {
-                log.info("请求的时段不在号源中 hospital={} department={} visitTime={}",
-                        req.hospitalCode(), req.department(), req.visitTime());
-                throw new BizException(40900,
-                        "这个时段已经不可预约了（可能已放完或被院方撤号），请刷新号源后重新选择。");
-            }
+                /*
+                 * ============ 「时段不存在」和「时段满了」必须分开 ============
+                 *
+                 * 第一版用 `orElse(0)` 把两者合并，然后统一报"该时段号源已满"。
+                 * 实测发现这会误导：客户端传了一个号表里根本没有的时间
+                 * （比如号源只有 08:30 和 14:00，却请求 09:00），
+                 * 用户看到"已满"，会去换别的时间反复试 —— 而真正的问题是
+                 * **那个时间从来就不存在**，再试也不会成功。
+                 *
+                 * 两种情况的正确指引完全不同：
+                 *   · 不存在 → 刷新号源列表，从里面挑一个
+                 *   · 已满   → 换一个时段
+                 * 对患者来说都是"换时间"，但对我们排查和对上游对齐是两件事。
+                 */
+                if (matched.isEmpty()) {
+                    log.info("请求的时段不在号源中 hospital={} department={} visitTime={}",
+                            req.hospitalCode(), req.department(), req.visitTime());
+                    throw new BizException(40900,
+                            "这个时段已经不可预约了（可能已放完或被院方撤号），请刷新号源后重新选择。");
+                }
 
-            if (matched.get().remaining() <= 0) {
-                log.info("号源已无余量，拒绝下单 hospital={} department={} visitTime={}",
-                        req.hospitalCode(), req.department(), req.visitTime());
-                throw new BizException(40900, "该时段号源已满，请换一个时间");
-            }
+                if (matched.get().remaining() <= 0) {
+                    log.info("号源已无余量，拒绝下单 hospital={} department={} visitTime={}",
+                            req.hospitalCode(), req.department(), req.visitTime());
+                    throw new BizException(40900, "该时段号源已满，请换一个时间");
+                }
 
-            HospitalAdapter.BookingResult result = adapter.book(req.department(), req.visitTime());
-            if (!result.ok()) {
-                // 原样带出院方给的原因：用户需要知道"是满了"还是"系统坏了"
-                throw new BizException(40900, result.message());
-            }
+                HospitalAdapter.BookingResult result = adapter.book(req.department(), req.visitTime());
+                if (!result.ok()) {
+                    // 原样带出院方给的原因：用户需要知道"是满了"还是"系统坏了"
+                    throw new BizException(40900, result.message());
+                }
 
-            BookingOrder order = new BookingOrder();
-            order.setUserId(userId);
-            order.setMemberId(memberService.resolveCurrent(userId));
-            order.setDoctorId(resolveDoctorId(req.hospitalCode(), req.department(), req.doctorId()));
-            order.setHospitalCode(req.hospitalCode());
-            order.setDepartment(req.department());
-            order.setVisitTime(req.visitTime());
-            order.setStatus(BookingOrder.STATUS_CREATED);
-            order.setExternalOrderNo(result.externalNo());
-            order.setRemark(req.remark());
-            order.setVersion(0);
-            bookingMapper.insert(order);
+                BookingOrder order = new BookingOrder();
+                order.setUserId(userId);
+                order.setMemberId(memberService.resolveCurrent(userId));
+                order.setDoctorId(resolveDoctorId(req.hospitalCode(), req.department(), req.doctorId()));
+                order.setHospitalCode(req.hospitalCode());
+                order.setDepartment(req.department());
+                order.setVisitTime(req.visitTime());
+                order.setStatus(BookingOrder.STATUS_CREATED);
+                order.setExternalOrderNo(result.externalNo());
+                order.setRemark(req.remark());
+                order.setVersion(0);
+                bookingMapper.insert(order);
 
-            log.info("建预约单 id={} hospital={} external={}",
-                    order.getId(), req.hospitalCode(), result.externalNo());
-            return order;
+                log.info("建预约单 id={} hospital={} external={}",
+                        order.getId(), req.hospitalCode(), result.externalNo());
+                return order;
+            });
+            return Objects.requireNonNull(created, "预约事务未返回结果");
         } finally {
             lock.unlock();
             /*
@@ -419,25 +426,25 @@ public class BookingService {
     /**
      * 改约：同一院区、同一科室换时间。
      *
-     * <p>顺序：先占新号（失败不动旧号）→ 取消旧号 → 更新本地单。
-     * 旧号取消失败时反向取消新号，避免患者同时占两个号。
+     * <p>顺序：校验目标时间 → 抢目标时段锁 → 锁内通过编程式 {@link TransactionTemplate}
+     * 重查预约单、校验状态与时间、重查号源、先占新号（失败不动旧号）→ 取消旧号 → 更新本地单，
+     * 确保事务提交/回滚之后才释放锁。旧号取消失败时反向取消新号，避免患者同时占两个号。
      */
-    @Transactional
     public BookingOrder reschedule(long userId, long id, LocalDateTime newVisitTime) {
-        BookingOrder order = get(userId, id);
-        if (!BookingOrder.STATUS_CREATED.equals(order.getStatus())
-                && !BookingOrder.STATUS_CONFIRMED.equals(order.getStatus())) {
-            throw new BizException(40901, "当前预约状态不能改约");
-        }
         if (!newVisitTime.isAfter(LocalDateTime.now())) {
             throw new BizException(40001, "新的就诊时间必须在将来");
         }
-        if (newVisitTime.equals(order.getVisitTime())) {
-            return order;
+        BookingOrder snapshot = get(userId, id);
+        if (!BookingOrder.STATUS_CREATED.equals(snapshot.getStatus())
+                && !BookingOrder.STATUS_CONFIRMED.equals(snapshot.getStatus())) {
+            throw new BizException(40901, "当前预约状态不能改约");
+        }
+        if (newVisitTime.equals(snapshot.getVisitTime())) {
+            return snapshot;
         }
 
-        HospitalAdapter adapter = adapters.of(order.getHospitalCode());
-        String key = lockKey(order.getHospitalCode(), order.getDepartment(), newVisitTime);
+        HospitalAdapter adapter = adapters.of(snapshot.getHospitalCode());
+        String key = lockKey(snapshot.getHospitalCode(), snapshot.getDepartment(), newVisitTime);
         ReentrantLock lock = slotLocks.computeIfAbsent(key, k -> new ReentrantLock());
         boolean acquired;
         try {
@@ -450,36 +457,50 @@ public class BookingService {
             throw new BizException(40903, "该时段正在被其他人预约，请稍后重试");
         }
         try {
-            var matched = querySlots(order.getHospitalCode(), order.getDepartment(),
-                    newVisitTime.toLocalDate())
-                    .stream()
-                    .filter(s -> s.visitTime().equals(newVisitTime))
-                    .findFirst();
-            if (matched.isEmpty()) {
-                throw new BizException(40900, "新的时段不在号源中，请刷新后重新选择");
-            }
-            if (matched.get().remaining() <= 0) {
-                throw new BizException(40900, "新的时段号源已满，请换一个时间");
-            }
-            HospitalAdapter.BookingResult booked = adapter.book(order.getDepartment(), newVisitTime);
-            if (!booked.ok()) {
-                throw new BizException(40900, "改约失败：" + booked.message());
-            }
-            HospitalAdapter.BookingResult oldCancelled = adapter.cancel(order.getExternalOrderNo());
-            if (!oldCancelled.ok()) {
-                adapter.cancel(booked.externalNo());
-                throw new BizException(40902, "原预约取消失败，改约未完成：" + oldCancelled.message());
-            }
-            LocalDateTime oldTime = order.getVisitTime();
-            String oldExternal = order.getExternalOrderNo();
-            order.setVisitTime(newVisitTime);
-            order.setExternalOrderNo(booked.externalNo());
-            if (bookingMapper.updateById(order) == 0) {
-                adapter.cancel(booked.externalNo());
-                throw new BizException(40905, "这张预约单刚刚被其他操作修改过，请刷新后重试。");
-            }
-            log.info("改约成功 order={} {} -> {} (旧院方单 {})", id, oldTime, newVisitTime, oldExternal);
-            return order;
+            BookingOrder updated = transactionTemplate.execute(status -> {
+                BookingOrder order = get(userId, id);
+                if (!BookingOrder.STATUS_CREATED.equals(order.getStatus())
+                        && !BookingOrder.STATUS_CONFIRMED.equals(order.getStatus())) {
+                    throw new BizException(40901, "当前预约状态不能改约");
+                }
+                if (!newVisitTime.isAfter(LocalDateTime.now())) {
+                    throw new BizException(40001, "新的就诊时间必须在将来");
+                }
+                if (newVisitTime.equals(order.getVisitTime())) {
+                    return order;
+                }
+                var matched = querySlots(order.getHospitalCode(), order.getDepartment(),
+                        newVisitTime.toLocalDate())
+                        .stream()
+                        .filter(s -> s.visitTime().equals(newVisitTime))
+                        .findFirst();
+                if (matched.isEmpty()) {
+                    throw new BizException(40900, "新的时段不在号源中，请刷新后重新选择");
+                }
+                if (matched.get().remaining() <= 0) {
+                    throw new BizException(40900, "新的时段号源已满，请换一个时间");
+                }
+                HospitalAdapter.BookingResult booked = adapter.book(order.getDepartment(), newVisitTime);
+                if (!booked.ok()) {
+                    throw new BizException(40900, "改约失败：" + booked.message());
+                }
+                HospitalAdapter.BookingResult oldCancelled = adapter.cancel(order.getExternalOrderNo());
+                if (!oldCancelled.ok()) {
+                    adapter.cancel(booked.externalNo());
+                    throw new BizException(40902, "原预约取消失败，改约未完成：" + oldCancelled.message());
+                }
+                LocalDateTime oldTime = order.getVisitTime();
+                String oldExternal = order.getExternalOrderNo();
+                order.setVisitTime(newVisitTime);
+                order.setExternalOrderNo(booked.externalNo());
+                if (bookingMapper.updateById(order) == 0) {
+                    adapter.cancel(booked.externalNo());
+                    throw new BizException(40905, "这张预约单刚刚被其他操作修改过，请刷新后重试。");
+                }
+                log.info("改约成功 order={} {} -> {} (旧院方单 {})", id, oldTime, newVisitTime, oldExternal);
+                return order;
+            });
+            return Objects.requireNonNull(updated, "改约事务未返回结果");
         } finally {
             lock.unlock();
             if (!lock.isHeldByCurrentThread() && !lock.hasQueuedThreads()) {

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -23,6 +24,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -330,5 +333,23 @@ class BookingConcurrencyTest {
         assertThat(ok.get())
                 .as("两个时段各有容量，全部落空说明锁把本可以成功的人挡住了")
                 .isGreaterThan(0);
+    }
+
+    @Test
+    @DisplayName("create 与 reschedule 外层方法不得标注 @Transactional —— 避免事务晚于 unlock 提交")
+    void lockMethodsAreNotDeclarativelyTransactional() throws NoSuchMethodException {
+        Method createMethod = BookingService.class.getMethod("create", long.class, BookingRequest.class);
+        Method rescheduleMethod = BookingService.class.getMethod(
+                "reschedule", long.class, long.class, LocalDateTime.class);
+
+        assertThat(BookingService.class.getAnnotation(Transactional.class))
+                .as("BookingService 类级不应加 @Transactional，否则会包裹外层加锁方法")
+                .isNull();
+        assertThat(createMethod.getAnnotation(Transactional.class))
+                .as("BookingService.create 必须用锁内编程式 TransactionTemplate，不能在外层方法标注 @Transactional")
+                .isNull();
+        assertThat(rescheduleMethod.getAnnotation(Transactional.class))
+                .as("BookingService.reschedule 必须用锁内编程式 TransactionTemplate，不能在外层方法标注 @Transactional")
+                .isNull();
     }
 }

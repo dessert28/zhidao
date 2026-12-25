@@ -172,17 +172,15 @@ public class SecurityConfig {
                         .requestMatchers("/sim/hospital/**")
                         .permitAll()
                         /*
-                         * 预留接口：医生端预问诊摘要。
+                         * 医生端一次性脱敏预问诊摘要消费接口。
                          *
                          * **permitAll 只是「不拦 JWT」，不等于「无认证」。**
-                         * 真实的门禁是 URL 路径里的那个一次性 token，将来在
-                         * DoctorBriefController 里校验（一次性、短期、只读、只回脱敏摘要）。
+                         * 真实的门禁是 URL 路径里的高熵一次性 token，由
+                         * DoctorBriefController / DoctorBriefService 校验：
+                         * 仅存 SHA-256 哈希、短期有效、只读脱敏摘要，首次消费后
+                         * 原子失效（未知 404 / 过期或撤销 410 / 重放 410），
+                         * 且每次访问均写入 AccessAudit 审计留痕。
                          * 之所以不能要求患者 JWT：医生不会、也不该注册患者账号。
-                         *
-                         * 当前该接口恒定返回 501 且不读取 token，
-                         * 因此放行不会泄露任何数据 —— 它连数据库都不碰。
-                         * 实现时必须先补 token 校验再考虑放开到什么程度，
-                         * 绝不能因为「反正现在 501」而把这一步忘掉。
                          */
                         .requestMatchers("/api/doctor/brief/**")
                         .permitAll()
