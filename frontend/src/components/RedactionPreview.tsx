@@ -20,6 +20,7 @@ import { summarizeHits, type PiiType } from '../lib/privacy/redact';
 import type { RedactionHitLike } from '../lib/privacy/merge';
 import type { ModelPhase } from '../hooks/useRedaction';
 import { useModelState } from '../hooks/useModelState';
+import { LockIcon } from './ui/icons';
 
 const TYPE_LABEL: Record<PiiType, string> = {
   id_card: '身份证号',
@@ -162,7 +163,7 @@ export function RedactionPreview({
   const scanning = count > 0 || model.phase === 'pending';
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-gray-200 bg-surface transition-colors">
+    <div className="apple-glass relative overflow-hidden rounded-2xl border border-gray-200/80 shadow-card transition-colors">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -172,18 +173,24 @@ export function RedactionPreview({
         }
         aria-expanded={open}
       >
-        <span className="relative z-10 flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+        <span className="relative z-10 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
           {count > 0 ? (
-            <span className="absolute inset-0 animate-ping rounded-full bg-rose-400/55 motion-reduce:hidden" />
+            <span className="absolute inset-0 animate-ping rounded-full bg-rose-400/45 motion-reduce:hidden" />
           ) : null}
-          <span
+          <LockIcon
+            key={count > 0 ? 'hit' : 'clean'}
+            size={13}
             className={
-              'relative h-1.5 w-1.5 rounded-full ' +
-              (count > 0 ? 'bg-rose-500' : confident ? 'bg-green-500' : 'bg-amber-400')
+              'relative transition-colors ' +
+              (count > 0
+                ? 'animate-check-pop text-rose-600'
+                : confident
+                  ? 'text-green-600'
+                  : 'text-amber-500')
             }
           />
         </span>
-        <span className="relative z-10 text-xs text-gray-600">{summary}</span>
+        <span className="relative z-10 text-xs font-medium text-gray-600">{summary}</span>
         <span className="relative z-10 ml-auto text-xs text-gray-400">{open ? '收起' : '查看'}</span>
       </button>
 

@@ -77,10 +77,10 @@ export function QuickActions() {
                 key={to}
                 to={to}
                 className={
-                  'group flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition-[transform,border-color,box-shadow,color] duration-150 hover:-translate-y-px hover:shadow-card ' +
+                  'group flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition-[transform,border-color,box-shadow,color] duration-200 ease-spring hover:-translate-y-0.5 hover:shadow-apple active:scale-[0.98] ' +
                   (primary
-                    ? 'border-accent/40 bg-accent-soft text-accent-strong hover:border-accent'
-                    : 'border-gray-200 bg-surface text-gray-800 hover:border-brand-300 hover:text-brand-700')
+                    ? 'border-accent/40 bg-accent-soft/90 text-accent-strong hover:border-accent'
+                    : 'border-gray-200/80 bg-surface/90 text-gray-800 hover:border-brand-300 hover:text-brand-700')
                 }
               >
                 <span

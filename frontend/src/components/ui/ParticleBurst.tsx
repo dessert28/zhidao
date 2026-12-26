@@ -1,8 +1,9 @@
 /* ------------------------------------------------------------------
- * ParticleBurst —— 纯 CSS 轻粒子绽放反馈
+ * ParticleBurst —— Apple Watch 圆环闭环风格光波 + 微光绽放反馈
  *
  * 用于服药打卡（「已服用」）和全天服药满档（如 3/3）两个正向节点。
- * 零外部依赖，750ms 后自动卸载 DOM；prefers-reduced-motion 下隐藏。
+ * celebrate 模式额外叠加一层柔和扩散光环波纹（animate-ring-expand）。
+ * 零外部依赖，780ms 后自动卸载 DOM；prefers-reduced-motion 下隐藏。
  * ------------------------------------------------------------------ */
 
 import { useEffect, useState, type CSSProperties } from 'react';
@@ -11,7 +12,7 @@ import { cn } from '../../lib/utils';
 export interface ParticleBurstProps {
   /** 每次递增且 > 0 时触发一轮粒子绽放 */
   burstKey: number;
-  /** soft: 8 颗小微点（单次打卡）；celebrate: 16 颗微点与星点（全天完成） */
+  /** soft: 8 颗小微点（单次打卡）；celebrate: 16 颗微光点 + 圆环扩散光波 */
   intensity?: 'soft' | 'celebrate';
   className?: string;
 }
@@ -23,32 +24,32 @@ interface BurstSpec {
   rot: string;
   delay: number;
   colorClass: string;
-  star?: boolean;
+  glow?: boolean;
 }
 
 const SOFT_SPECS: readonly BurstSpec[] = [
-  { bx: '-24px', by: '-18px', size: 5, rot: '-25deg', delay: 0, colorClass: 'bg-brand-500' },
-  { bx: '0px', by: '-28px', size: 6, rot: '10deg', delay: 20, colorClass: 'bg-brand-400' },
-  { bx: '24px', by: '-16px', size: 5, rot: '30deg', delay: 15, colorClass: 'bg-accent' },
-  { bx: '28px', by: '4px', size: 4, rot: '45deg', delay: 35, colorClass: 'bg-brand-300' },
-  { bx: '16px', by: '20px', size: 4, rot: '15deg', delay: 30, colorClass: 'bg-green-500' },
-  { bx: '-16px', by: '18px', size: 4, rot: '-35deg', delay: 25, colorClass: 'bg-brand-400' },
-  { bx: '-28px', by: '2px', size: 5, rot: '-18deg', delay: 10, colorClass: 'bg-accent' },
-  { bx: '10px', by: '-24px', size: 4, rot: '50deg', delay: 40, colorClass: 'bg-green-500' },
+  { bx: '-22px', by: '-16px', size: 4, rot: '-25deg', delay: 0, colorClass: 'bg-brand-500' },
+  { bx: '0px', by: '-26px', size: 5, rot: '10deg', delay: 18, colorClass: 'bg-brand-300', glow: true },
+  { bx: '22px', by: '-14px', size: 4, rot: '30deg', delay: 14, colorClass: 'bg-accent' },
+  { bx: '26px', by: '4px', size: 3.5, rot: '45deg', delay: 32, colorClass: 'bg-brand-400' },
+  { bx: '14px', by: '18px', size: 3.5, rot: '15deg', delay: 28, colorClass: 'bg-green-500' },
+  { bx: '-14px', by: '16px', size: 3.5, rot: '-35deg', delay: 24, colorClass: 'bg-brand-400' },
+  { bx: '-26px', by: '2px', size: 4, rot: '-18deg', delay: 10, colorClass: 'bg-accent' },
+  { bx: '9px', by: '-22px', size: 3.5, rot: '50deg', delay: 36, colorClass: 'bg-green-500' },
 ];
 
 const CELEBRATE_SPECS: readonly BurstSpec[] = Array.from({ length: 16 }, (_, i) => {
   const angle = (Math.PI * 2 * i) / 16 - Math.PI / 2;
-  const radius = i % 2 === 0 ? 44 : 32;
-  const colors = ['bg-brand-500', 'bg-brand-300', 'bg-accent', 'bg-green-500'];
+  const radius = i % 2 === 0 ? 48 : 34;
+  const colors = ['bg-brand-400', 'bg-brand-300', 'bg-accent', 'bg-green-500'];
   return {
     bx: `${Math.round(Math.cos(angle) * radius)}px`,
     by: `${Math.round(Math.sin(angle) * radius)}px`,
-    size: i % 3 === 0 ? 7 : 5,
-    rot: `${i * 28 - 90}deg`,
-    delay: (i % 4) * 28,
+    size: i % 3 === 0 ? 6 : 4,
+    rot: `${i * 22.5 - 90}deg`,
+    delay: (i % 4) * 26,
     colorClass: colors[i % colors.length]!,
-    star: i % 4 === 0,
+    glow: i % 2 === 0,
   };
 });
 
@@ -60,7 +61,7 @@ export function ParticleBurst({ burstKey, intensity = 'soft', className }: Parti
     setActiveKey(burstKey);
     const timer = window.setTimeout(() => {
       setActiveKey((cur) => (cur === burstKey ? 0 : cur));
-    }, 750);
+    }, 780);
     return () => window.clearTimeout(timer);
   }, [burstKey]);
 
@@ -77,6 +78,9 @@ export function ParticleBurst({ burstKey, intensity = 'soft', className }: Parti
         className,
       )}
     >
+      {intensity === 'celebrate' ? (
+        <span className="particle-ring absolute left-0 top-0 h-14 w-14 animate-ring-expand rounded-full border-2 border-brand-400/70" />
+      ) : null}
       {specs.map((p, i) => {
         const style: CSSProperties = {
           width: `${p.size}px`,
@@ -91,8 +95,8 @@ export function ParticleBurst({ burstKey, intensity = 'soft', className }: Parti
             key={i}
             style={style}
             className={cn(
-              'particle-burst-dot absolute left-0 top-0',
-              p.star ? 'rounded-[2px]' : 'rounded-full',
+              'particle-burst-dot absolute left-0 top-0 rounded-full',
+              p.glow && 'shadow-[0_0_8px_rgb(var(--brand-300)/0.75)]',
               p.colorClass,
             )}
           />

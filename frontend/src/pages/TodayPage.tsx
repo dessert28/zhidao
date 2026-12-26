@@ -34,6 +34,7 @@ import { TrustStrip } from '../components/home/TrustStrip';
 import { Card } from '../components/ui/Card';
 import { Callout } from '../components/ui/Callout';
 import { ParticleBurst } from '../components/ui/ParticleBurst';
+import { Reveal } from '../components/ui/Reveal';
 import { SectionTitle } from '../components/ui/SectionTitle';
 import {
   ensureLogin,
@@ -450,14 +451,16 @@ export default function TodayPage() {
 
             {/* 今天的药 */}
             {plan.slots.length > 0 ? (
-              <DoseSection
-                slots={plan.slots}
-                now={now}
-                status={todayStatus}
-                onMark={markSlot}
-                progressText={progress.text}
-                burstBySlot={burstBySlot}
-              />
+              <Reveal delay={40}>
+                <DoseSection
+                  slots={plan.slots}
+                  now={now}
+                  status={todayStatus}
+                  onMark={markSlot}
+                  progressText={progress.text}
+                  burstBySlot={burstBySlot}
+                />
+              </Reveal>
             ) : null}
 
             {/* 固定间隔给药：q8h 等按间隔排，不套三餐 */}
@@ -714,12 +717,27 @@ function DoseSection({
                         type="button"
                         onClick={() => onMark(slot.id, state === 'taken' ? null : 'taken')}
                         aria-pressed={state === 'taken'}
-                        className={`rounded-lg border px-2 py-0.5 text-xs transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs transition-[background-color,border-color,color,transform] duration-150 ease-spring active:scale-95 ${
                           state === 'taken'
-                            ? 'animate-check-pop border-action bg-action text-white'
+                            ? 'animate-check-pop border-action bg-action text-white shadow-sm'
                             : 'border-gray-300 bg-surface text-gray-600 hover:border-brand-400 hover:text-brand-700'
                         }`}
                       >
+                        {state === 'taken' ? (
+                          <svg
+                            width="11"
+                            height="11"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 8.5 6.5 12 13 4.5" className="check-draw-path animate-check-draw" />
+                          </svg>
+                        ) : null}
                         已服用
                       </button>
                     </span>

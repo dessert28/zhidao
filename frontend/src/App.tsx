@@ -22,7 +22,7 @@
  * 需要慢慢调的人在那里能一次看全三个选项。
  * ------------------------------------------------------------------ */
 
-import { Suspense, useState } from 'react';
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Logo from './components/ui/Logo';
 import { currentRole, isSignedOut } from './lib/api';
@@ -84,6 +84,45 @@ function AppShell() {
   /** 评审模式（?judge=1）才展示演示导览与模型设置，日常患者界面不暴露开发工具 */
   const judge = useJudgeMode();
   const [guideOpen, setGuideOpen] = useState(false);
+
+  /* iOS / macOS 滑动毛玻璃导航胶囊 */
+  const navRef = useRef<HTMLElement>(null);
+  const linkRefs = useRef<Partial<Record<(typeof NAV)[number]['to'], HTMLAnchorElement | null>>>({});
+  const [pill, setPill] = useState<{ left: number; width: number; ready: boolean; animate: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+    animate: false,
+  });
+
+  const activeNavTo = NAV.find((n) => isActive(pathname, n.to))?.to ?? null;
+
+  const measurePill = useCallback(
+    (animate: boolean) => {
+      const navEl = navRef.current;
+      const targetEl = activeNavTo ? linkRefs.current[activeNavTo] : null;
+      if (!navEl || !targetEl || targetEl.offsetWidth === 0) {
+        setPill((prev) => (prev.ready ? { ...prev, ready: false, animate: false } : prev));
+        return;
+      }
+      setPill((prev) => ({
+        left: targetEl.offsetLeft,
+        width: targetEl.offsetWidth,
+        ready: true,
+        animate: animate && prev.ready,
+      }));
+    },
+    [activeNavTo],
+  );
+
+  useLayoutEffect(() => {
+    measurePill(true);
+    const navEl = navRef.current;
+    if (!navEl || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measurePill(false));
+    ro.observe(navEl);
+    return () => ro.disconnect();
+  }, [measurePill, scale]);
 
   /*
    * 退出后的兜底守卫。
@@ -151,14 +190,14 @@ function AppShell() {
     <div className="flex min-h-dvh flex-col">
       <DemoDataBanner />
       <OfflineBanner />
-      <header className="sticky top-0 z-20 border-b border-gray-200/80 bg-surface/80 backdrop-blur-md transition-colors">
+      <header className="apple-glass sticky top-0 z-20 border-b border-gray-200/70 transition-colors">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2.5 px-4">
           <Link
             to="/"
             aria-label="智诊通 · 回到首页"
             className="group flex h-14 shrink-0 items-center gap-2 whitespace-nowrap"
           >
-            <span className="transition-transform duration-200 group-hover:scale-105">
+            <span className="transition-transform duration-200 ease-spring group-hover:scale-105 group-active:scale-95">
               <Logo size={36} />
             </span>
             <span className="hidden text-sm font-semibold tracking-wide text-gray-900 sm:inline">
@@ -171,22 +210,44 @@ function AppShell() {
             横滑意味着「到院」「我的」等于不存在，特大档下尤其如此。
             桌面（≥640px）：回到单行，保留横滑 + 右侧渐隐兜底。
             只渲染一份链接：窄屏靠 order-last + w-full 换行，宽屏还原原位。
+            选中胶囊采用 iOS / macOS 弹簧滑行毛玻璃指示器。
           */}
           <nav
-            className="order-last flex w-full items-center justify-between gap-0.5 pb-2 whitespace-nowrap sm:order-none sm:ml-auto sm:w-auto sm:min-w-0 sm:justify-start sm:overflow-x-auto sm:pb-0 sm:[mask-image:linear-gradient(to_right,black_calc(100%-18px),transparent)] sm:[scrollbar-width:none] sm:[&::-webkit-scrollbar]:hidden"
+            ref={navRef}
+            className="relative order-last flex w-full items-center justify-between gap-0.5 pb-2 whitespace-nowrap sm:order-none sm:ml-auto sm:w-auto sm:min-w-0 sm:justify-start sm:overflow-x-auto sm:pb-0 sm:[mask-image:linear-gradient(to_right,black_calc(100%-18px),transparent)] sm:[scrollbar-width:none] sm:[&::-webkit-scrollbar]:hidden"
             aria-label="主导航"
           >
+            {pill.ready ? (
+              <span
+                aria-hidden="true"
+                style={{
+                  width: `${pill.width}px`,
+                  transform: `translate3d(${pill.left}px, 0, 0)`,
+                }}
+                className={
+                  'pointer-events-none absolute left-0 top-0 h-[calc(100%-0.5rem)] rounded-full bg-brand-50/95 shadow-sm ring-1 ring-brand-200/70 sm:top-1/2 sm:h-8 sm:-translate-y-1/2 ' +
+                  (pill.animate
+                    ? 'transition-[transform,width] duration-300 ease-spring'
+                    : '')
+                }
+              />
+            ) : null}
             {NAV.map((n) => {
               const active = isActive(pathname, n.to);
               return (
                 <Link
                   key={n.to}
                   to={n.to}
+                  ref={(el) => {
+                    linkRefs.current[n.to] = el;
+                  }}
                   className={
-                    'shrink-0 rounded-full px-2.5 py-1.5 text-sm transition-[background-color,color,box-shadow] duration-200 ' +
+                    'relative z-10 shrink-0 rounded-full px-2.5 py-1.5 text-sm transition-[color,background-color,transform] duration-200 ease-apple active:scale-95 ' +
                     (active
-                      ? 'bg-brand-50 font-semibold text-brand-700 shadow-sm ring-1 ring-brand-200/60'
-                      : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900')
+                      ? pill.ready
+                        ? 'font-semibold text-brand-700'
+                        : 'bg-brand-50 font-semibold text-brand-700 shadow-sm ring-1 ring-brand-200/60'
+                      : 'text-gray-500 hover:bg-gray-100/70 hover:text-gray-900')
                   }
                   aria-current={active ? 'page' : undefined}
                 >
@@ -210,7 +271,7 @@ function AppShell() {
                 onClick={() => setGuideOpen(true)}
                 aria-label="打开演示导览"
                 title="2 分钟看懂智诊通"
-                className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2 text-brand-700 transition-colors hover:bg-brand-100 sm:px-2.5"
+                className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2 text-brand-700 transition-[transform,background-color,color,border-color] duration-200 ease-apple hover:bg-brand-100 active:scale-95 sm:px-2.5"
               >
                 <GuideIcon size={15} />
                 <span className="hidden text-2xs font-medium sm:inline">演示导览</span>
@@ -226,7 +287,7 @@ function AppShell() {
               onClick={() => setScale(nextScale.value)}
               aria-label={`字号：当前${scaleLabel}，点一下切到${nextScale.label}`}
               title={`字号：${scaleLabel}（点一下切到${nextScale.label}）`}
-              className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-0.5 rounded-lg border border-gray-200 bg-surface px-2 text-gray-500 transition-colors hover:text-gray-900"
+              className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-0.5 rounded-lg border border-gray-200 bg-surface/85 px-2 text-gray-500 transition-[transform,background-color,color,border-color] duration-200 ease-apple hover:text-gray-900 active:scale-95"
             >
               <TypeIcon size={15} />
               <span className="text-2xs font-medium tabular-nums">{scaleLabel}</span>
@@ -245,7 +306,7 @@ function AppShell() {
                   ? '切换到浅色模式'
                   : `切换到深色模式${mode === 'system' ? '（现在是跟随系统）' : ''}`
               }
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-surface text-gray-500 transition-colors hover:text-gray-900"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-surface/85 text-gray-500 transition-[transform,background-color,color,border-color] duration-200 ease-apple hover:text-gray-900 active:scale-95"
             >
               {resolved === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
             </button>

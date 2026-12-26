@@ -1,20 +1,15 @@
 /* ------------------------------------------------------------------
- * AmbientParticles —— 轻量呼吸微粒子画布（零外部依赖）
+ * AmbientParticles —— Apple 光学景深散景光斑（Optical Bokeh Motes）
  *
- * ============ 设计边界 ============
+ * ============ 为什么去掉连线粒子 ============
  *
- * 医疗产品不适合满屏炫酷粒子网或高对比闪烁。
- * 这里只在两个"有留白且需要生命力"的区域使用极低对比度漂浮微粒子：
- *   · hero ：首页英雄区右上角与中上部（18–22 颗，连线 ≤ 0.08 透明度）
- *   · auth ：登录/注册桌面端左侧品牌区（28–32 颗，连线 ≤ 0.10 透明度）
+ * 连线蜘蛛网是 2018 年的旧科技感视觉；Apple 的质感来自**多层光学景深**：
+ *   · 远景层（depth 0）：大径极淡柔焦 bokeh，慢慢呼吸漂浮
+ *   · 中景层（depth 1）：半透柔光球，对角线缓慢上浮 + 轻微正弦摇摆
+ *   · 近景层（depth 2）：细腻微光点，随鼠标产生 ±6px 阻尼视差（visionOS 景深感）
  *
- * ============ 性能与无障碍 ============
- *
- * 1. 自动读取 --brand-500 / --brand-300 / --accent，监听 <html> class
- *    切换浅/深色时实时刷新色板，不需要重建画布。
- * 2. prefers-reduced-motion: reduce 时仅绘制一帧静态柔和散点，不启 rAF。
- * 3. 标签页切至后台（visibilitychange）暂停动画循环，切回恢复。
- * 4. 所有 DOM/Canvas API 均有判空保护，jsdom 单测环境下静默降级、零报错。
+ * 全程零外部依赖，兼容浅/深色切换、后台暂停、prefers-reduced-motion、
+ * 打印隐藏以及 jsdom 单测安全降级。
  * ------------------------------------------------------------------ */
 
 import { useEffect, useRef } from 'react';
@@ -25,15 +20,18 @@ export interface AmbientParticlesProps {
   className?: string;
 }
 
-interface Particle {
+interface BokehMote {
   x: number;
   y: number;
   vx: number;
   vy: number;
   r: number;
   alpha: number;
+  depth: 0 | 1 | 2;
   colorIdx: 0 | 1 | 2;
   phase: number;
+  swayAmp: number;
+  swaySpeed: number;
 }
 
 function readRgbVar(name: string, fallback: string): string {
@@ -49,38 +47,56 @@ function readRgbVar(name: string, fallback: string): string {
 
 function readPalette(): [string, string, string] {
   return [
-    readRgbVar('--brand-500', '26, 154, 142'),
-    readRgbVar('--brand-300', '94, 234, 212'),
+    readRgbVar('--brand-400', '45, 212, 191'),
+    readRgbVar('--appt-solid', '37, 99, 235'),
     readRgbVar('--accent', '176, 81, 46'),
   ];
 }
 
-function seedParticles(count: number, width: number, height: number, variant: 'hero' | 'auth'): Particle[] {
-  const list: Particle[] = [];
+function seedMotes(count: number, width: number, height: number, variant: 'hero' | 'auth'): BokehMote[] {
+  const motes: BokehMote[] = [];
   for (let i = 0; i < count; i++) {
-    // hero 模式把约 70% 的粒子轻轻聚在右上与中上部，避开左下标题和按钮热区
-    const biasTopRight = variant === 'hero' && i % 10 < 7;
+    const depth: 0 | 1 | 2 = i % 5 === 0 ? 0 : i % 3 === 0 ? 2 : 1;
+    // hero 模式优先分布在右上与中上部留白区，避开标题文字和主按钮
+    const biasTopRight = variant === 'hero' && i % 4 !== 0;
     const x = biasTopRight
-      ? width * (0.42 + Math.random() * 0.56)
+      ? width * (0.4 + Math.random() * 0.6)
       : Math.random() * width;
     const y = biasTopRight
-      ? height * (0.04 + Math.random() * 0.56)
+      ? height * (0.04 + Math.random() * 0.62)
       : Math.random() * height;
-    const speed = variant === 'hero' ? 0.14 : 0.18;
-    const colorIdx: 0 | 1 | 2 = i % 5 === 0 ? 2 : i % 2 === 0 ? 0 : 1;
 
-    list.push({
+    const r =
+      depth === 0
+        ? (variant === 'hero' ? 16 : 22) + Math.random() * 14
+        : depth === 1
+          ? (variant === 'hero' ? 7 : 9) + Math.random() * 6
+          : 2.2 + Math.random() * 2.8;
+
+    const alpha =
+      depth === 0
+        ? 0.08 + Math.random() * 0.06
+        : depth === 1
+          ? 0.1 + Math.random() * 0.09
+          : 0.22 + Math.random() * 0.18;
+
+    const colorIdx: 0 | 1 | 2 = i % 6 === 0 ? 2 : i % 3 === 0 ? 1 : 0;
+
+    motes.push({
       x,
       y,
-      vx: (Math.random() - 0.5) * speed,
-      vy: (Math.random() - 0.5) * speed,
-      r: variant === 'hero' ? 1.4 + Math.random() * 2.0 : 1.5 + Math.random() * 2.3,
-      alpha: variant === 'hero' ? 0.14 + Math.random() * 0.24 : 0.18 + Math.random() * 0.26,
+      vx: (Math.random() - 0.35) * (depth === 0 ? 0.05 : depth === 1 ? 0.09 : 0.12),
+      vy: -(0.04 + Math.random() * (depth === 0 ? 0.05 : depth === 1 ? 0.1 : 0.14)),
+      r,
+      alpha,
+      depth,
       colorIdx,
       phase: Math.random() * Math.PI * 2,
+      swayAmp: depth === 0 ? 6 : depth === 1 ? 10 : 12,
+      swaySpeed: 0.00035 + Math.random() * 0.00035,
     });
   }
-  return list;
+  return motes;
 }
 
 export function AmbientParticles({ variant = 'hero', className }: AmbientParticlesProps) {
@@ -99,18 +115,21 @@ export function AmbientParticles({ variant = 'hero', className }: AmbientParticl
     }
     if (!ctx) return;
 
-    const particleCount = variant === 'hero' ? 20 : 30;
-    const maxLinkDist = variant === 'hero' ? 78 : 100;
-    const maxLinkAlpha = variant === 'hero' ? 0.08 : 0.1;
-
+    const moteCount = variant === 'hero' ? 14 : 20;
     let palette = readPalette();
     let width = 0;
     let height = 0;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let particles: Particle[] = [];
+    let motes: BokehMote[] = [];
     let rafId = 0;
     let running = false;
     let disposed = false;
+
+    // 极柔和鼠标视差目标值与当前阻尼值（±6px）
+    let targetPx = 0;
+    let targetPy = 0;
+    let currentPx = 0;
+    let currentPy = 0;
 
     const mql =
       typeof window.matchMedia === 'function'
@@ -122,56 +141,56 @@ export function AmbientParticles({ variant = 'hero', className }: AmbientParticl
       if (!ctx || width <= 0 || height <= 0) return;
       ctx.clearRect(0, 0, width, height);
 
-      // 微连线：只连极短距离，避免形成抢眼的科技网格
-      ctx.lineWidth = 0.75;
-      for (let i = 0; i < particles.length; i++) {
-        const a = particles[i]!;
-        for (let j = i + 1; j < particles.length; j++) {
-          const b = particles[j]!;
-          const dx = a.x - b.x;
-          const dy = a.y - b.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < maxLinkDist) {
-            const lineAlpha = (1 - dist / maxLinkDist) * maxLinkAlpha;
-            ctx.strokeStyle = `rgba(${palette[0]}, ${lineAlpha.toFixed(4)})`;
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            ctx.stroke();
-          }
-        }
+      if (!reducedMotion) {
+        currentPx += (targetPx - currentPx) * 0.05;
+        currentPy += (targetPy - currentPy) * 0.05;
       }
 
-      // 粒子本体 + 极淡呼吸光晕
-      const t = timeMs * 0.0012;
-      for (const p of particles) {
-        const breathe = reducedMotion ? 1 : 0.78 + 0.22 * Math.sin(t + p.phase);
-        const rgb = palette[p.colorIdx];
-        const a = p.alpha * breathe;
+      const t = timeMs * 0.0009;
+      for (const m of motes) {
+        const depthFactor = m.depth === 0 ? 0.35 : m.depth === 1 ? 0.7 : 1.0;
+        const swayX = reducedMotion ? 0 : Math.sin(timeMs * m.swaySpeed + m.phase) * m.swayAmp;
+        const breathe = reducedMotion ? 1 : 0.78 + 0.22 * Math.sin(t + m.phase);
+        const drawX = m.x + swayX + currentPx * depthFactor;
+        const drawY = m.y + currentPy * depthFactor;
+        const rgb = palette[m.colorIdx];
+        const a = m.alpha * breathe;
 
-        ctx.fillStyle = `rgba(${rgb}, ${(a * 0.35).toFixed(4)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 2.1, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = `rgba(${rgb}, ${a.toFixed(4)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        if (m.depth === 2) {
+          // 近景微光点：核心亮、外晕极柔
+          const grad = ctx.createRadialGradient(drawX, drawY, 0, drawX, drawY, m.r * 2.4);
+          grad.addColorStop(0, `rgba(${rgb}, ${a.toFixed(4)})`);
+          grad.addColorStop(0.45, `rgba(${rgb}, ${(a * 0.38).toFixed(4)})`);
+          grad.addColorStop(1, `rgba(${rgb}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(drawX, drawY, m.r * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // 远/中景光学散景圆斑
+          const grad = ctx.createRadialGradient(drawX, drawY, 0, drawX, drawY, m.r);
+          grad.addColorStop(0, `rgba(${rgb}, ${(a * 0.9).toFixed(4)})`);
+          grad.addColorStop(0.55, `rgba(${rgb}, ${(a * 0.42).toFixed(4)})`);
+          grad.addColorStop(1, `rgba(${rgb}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(drawX, drawY, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     };
 
     const step = (timeMs: number) => {
       if (disposed || !running) return;
-      for (const p of particles) {
-        p.x += p.vx;
-        p.y += p.vy;
+      for (const m of motes) {
+        m.x += m.vx;
+        m.y += m.vy;
 
-        // 柔和边界回绕，避免粒子在边缘反复反弹产生闪烁感
-        if (p.x < -12) p.x = width + 12;
-        else if (p.x > width + 12) p.x = -12;
-        if (p.y < -12) p.y = height + 12;
-        else if (p.y > height + 12) p.y = -12;
+        const pad = m.r + 16;
+        if (m.x < -pad) m.x = width + pad;
+        else if (m.x > width + pad) m.x = -pad;
+        if (m.y < -pad) m.y = height + pad;
+        else if (m.y > height + pad) m.y = -pad;
       }
       drawFrame(timeMs);
       rafId = window.requestAnimationFrame(step);
@@ -204,12 +223,12 @@ export function AmbientParticles({ variant = 'hero', className }: AmbientParticl
       canvas.height = Math.floor(height * dpr);
       ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      if (particles.length === 0) {
-        particles = seedParticles(particleCount, width, height, variant);
+      if (motes.length === 0) {
+        motes = seedMotes(moteCount, width, height, variant);
       } else {
-        for (const p of particles) {
-          p.x = Math.min(Math.max(p.x, 0), width);
-          p.y = Math.min(Math.max(p.y, 0), height);
+        for (const m of motes) {
+          m.x = Math.min(Math.max(m.x, 0), width);
+          m.y = Math.min(Math.max(m.y, 0), height);
         }
       }
       drawFrame(0);
@@ -224,6 +243,15 @@ export function AmbientParticles({ variant = 'hero', className }: AmbientParticl
       ro.observe(canvas);
     }
 
+    const onPointerMove = (e: PointerEvent) => {
+      if (reducedMotion || (e.pointerType && e.pointerType !== 'mouse')) return;
+      const vw = window.innerWidth || 1;
+      const vh = window.innerHeight || 1;
+      targetPx = (e.clientX / vw - 0.5) * 12;
+      targetPy = (e.clientY / vh - 0.5) * 12;
+    };
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+
     const onVisibility = () => {
       if (document.hidden) stopLoop();
       else startLoop();
@@ -233,6 +261,10 @@ export function AmbientParticles({ variant = 'hero', className }: AmbientParticl
     const onMotionChange = (e: MediaQueryListEvent) => {
       reducedMotion = e.matches;
       if (reducedMotion) {
+        targetPx = 0;
+        targetPy = 0;
+        currentPx = 0;
+        currentPy = 0;
         stopLoop();
         drawFrame(0);
       } else {
@@ -241,7 +273,7 @@ export function AmbientParticles({ variant = 'hero', className }: AmbientParticl
     };
     mql?.addEventListener?.('change', onMotionChange);
 
-    // 浅/深色切换会改 <html> 上的 dark 类，即时重新读取 CSS 变量色板
+    // 浅/深色切换即时同步色板
     const mo =
       typeof MutationObserver !== 'undefined'
         ? new MutationObserver(() => {
@@ -256,6 +288,7 @@ export function AmbientParticles({ variant = 'hero', className }: AmbientParticl
       stopLoop();
       ro?.disconnect();
       mo?.disconnect();
+      window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('visibilitychange', onVisibility);
       mql?.removeEventListener?.('change', onMotionChange);
     };
@@ -265,7 +298,10 @@ export function AmbientParticles({ variant = 'hero', className }: AmbientParticl
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={cn('ambient-particles pointer-events-none absolute inset-0 h-full w-full no-print', className)}
+      className={cn(
+        'ambient-particles pointer-events-none absolute inset-0 h-full w-full no-print',
+        className,
+      )}
     />
   );
 }

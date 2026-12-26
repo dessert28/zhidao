@@ -17,6 +17,7 @@ import { Link } from 'react-router-dom';
 import Logo from '../ui/Logo';
 import { AmbientParticles } from '../ui/AmbientParticles';
 import { CheckIcon, LockIcon, ChatIcon, SheetIcon } from '../ui/icons';
+import { usePointerGlow } from '../../hooks/usePointerGlow';
 import type { AgreementLink } from '../../lib/auth/agreements';
 import { cn } from '../../lib/utils';
 import DemoDataBanner from '../home/DemoDataBanner';
@@ -112,14 +113,29 @@ function BrandTimelineArt() {
   );
 }
 
+function JourneyBentoCard({ step, title, desc }: { step: string; title: string; desc: string }) {
+  const glow = usePointerGlow<HTMLDivElement>();
+  return (
+    <div
+      ref={glow.ref}
+      {...glow.handlers}
+      className="apple-glass apple-spotlight overflow-hidden rounded-2xl border border-white/60 p-3.5 shadow-apple transition-[transform,border-color,box-shadow] duration-200 ease-spring hover:-translate-y-0.5 hover:border-brand-300/70 hover:shadow-apple-lg dark:border-white/10"
+    >
+      <div className="relative z-10 text-2xs font-bold tracking-widest text-accent">{step}</div>
+      <div className="relative z-10 mt-1 text-sm font-semibold text-gray-900">{title}</div>
+      <p className="relative z-10 mt-1 text-xs leading-relaxed text-gray-600">{desc}</p>
+    </div>
+  );
+}
+
 export default function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProps) {
   return (
     <div className="page-bg flex min-h-dvh flex-col">
       <DemoDataBanner />
       <div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-5 py-10 lg:grid-cols-[1.05fr_0.95fr] lg:py-14">
-        {/* 桌面左栏：品牌主张 + 三段旅程 + 隐私边界 */}
+        {/* 桌面左栏：Apple Intelligence 流体极光 + 景深散景 + 三段 Bento */}
         <section
-          className="relative hidden flex-col overflow-hidden rounded-3xl p-4 lg:flex lg:p-6"
+          className="apple-aurora relative hidden flex-col overflow-hidden rounded-3xl border border-white/50 p-4 shadow-apple lg:flex lg:p-6 dark:border-white/10"
           aria-label="智诊通产品介绍"
         >
           <AmbientParticles variant="auth" />
@@ -142,14 +158,7 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
 
           <div className="mt-8 grid grid-cols-3 gap-3">
             {JOURNEY.map((j) => (
-              <div
-                key={j.step}
-                className="rounded-2xl border border-gray-200/80 bg-surface/85 p-3.5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300/70 hover:shadow-lift"
-              >
-                <div className="text-2xs font-bold tracking-widest text-accent">{j.step}</div>
-                <div className="mt-1 text-sm font-semibold text-gray-900">{j.title}</div>
-                <p className="mt-1 text-xs leading-relaxed text-gray-600">{j.desc}</p>
-              </div>
+              <JourneyBentoCard key={j.step} step={j.step} title={j.title} desc={j.desc} />
             ))}
           </div>
 
@@ -179,7 +188,7 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
             <p className="mt-1.5 text-sm text-gray-600">让每一次就诊，都从容一点</p>
           </div>
 
-          <section className="animate-fade-up rounded-2xl border border-gray-100 bg-surface p-6 shadow-card">
+          <section className="apple-glass animate-fade-up rounded-3xl border border-white/60 p-6 shadow-apple-lg dark:border-white/10">
             <header className="mb-6">
               <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
               {subtitle ? <p className="mt-1 text-xs leading-relaxed text-gray-600">{subtitle}</p> : null}

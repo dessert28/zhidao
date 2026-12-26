@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Apple Intelligence 流光边框角度属性（必须置于顶层，不能嵌套在 @layer 内） */
+@property --ai-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes ai-rim-rotate {
+  from {
+    --ai-angle: 0deg;
+  }
+  to {
+    --ai-angle: 360deg;
+  }
+}
+
 /* ==================================================================
  * 调色板变量
  *
@@ -291,6 +307,12 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+
+    .apple-reveal {
+      opacity: 1 !important;
+      transform: none !important;
+      filter: none !important;
+    }
   }
 }
 
@@ -391,7 +413,222 @@
     }
   }
 
-  /* 多院病历汇聚 SVG 流光虚线 */
+  /* ------------------------------------------------------------------
+   * Apple 设计语言原语：Liquid Glass / Aurora / Intelligence Rim / Spotlight
+   * ------------------------------------------------------------------ */
+
+  /* 高饱和毛玻璃（顶部带细腻镜面高光线） */
+  .apple-glass {
+    background: rgb(var(--surface) / 0.74);
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.62);
+  }
+
+  .apple-glass-pill {
+    background: rgb(var(--surface) / 0.78);
+    backdrop-filter: blur(26px) saturate(195%);
+    -webkit-backdrop-filter: blur(26px) saturate(195%);
+    box-shadow:
+      0 2px 6px rgb(16 40 40 / 0.06),
+      0 18px 40px -14px rgb(16 40 40 / 0.24),
+      inset 0 1px 0 rgb(255 255 255 / 0.78),
+      inset 0 -1px 0 rgb(var(--brand-200) / 0.25);
+  }
+
+  @media screen {
+    html.dark .apple-glass {
+      background: rgb(var(--surface) / 0.7);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+    }
+
+    html.dark .apple-glass-pill {
+      background: rgb(var(--surface) / 0.74);
+      box-shadow:
+        0 4px 12px rgb(0 0 0 / 0.28),
+        0 20px 44px -16px rgb(0 0 0 / 0.5),
+        inset 0 1px 0 rgb(255 255 255 / 0.1),
+        inset 0 -1px 0 rgb(var(--brand-400) / 0.14);
+    }
+  }
+
+  /* Apple Intelligence 1.5px 流光虹彩边框 */
+  .apple-intelligence-rim {
+    position: relative;
+  }
+
+  .apple-intelligence-rim::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.5px;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--ai-angle, 0deg),
+      rgb(var(--brand-400) / 0.65),
+      rgb(var(--appt-solid) / 0.52),
+      rgb(var(--accent) / 0.58),
+      rgb(var(--brand-300) / 0.7),
+      rgb(var(--brand-500) / 0.55),
+      rgb(var(--brand-400) / 0.65)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0.72;
+    transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: ai-rim-rotate 6.5s linear infinite;
+  }
+
+  .apple-intelligence-rim-hover::before {
+    opacity: 0;
+  }
+
+  .apple-intelligence-rim-hover:hover::before,
+  .apple-intelligence-rim-hover:focus-within::before {
+    opacity: 0.85;
+  }
+
+  /* 迷你 Siri / Apple Intelligence 流体呼吸光球 */
+  .apple-orb {
+    position: relative;
+    border-radius: 9999px;
+    background: conic-gradient(
+      from 20deg,
+      rgb(var(--brand-500)),
+      rgb(var(--appt-solid)),
+      rgb(var(--accent)),
+      rgb(var(--brand-300)),
+      rgb(var(--brand-500))
+    );
+    box-shadow:
+      0 0 12px rgb(var(--brand-400) / 0.42),
+      inset 0 1px 2px rgb(255 255 255 / 0.7);
+    animation: orb-spin 4.5s ease-in-out infinite;
+  }
+
+  .apple-orb::after {
+    content: '';
+    position: absolute;
+    inset: 22%;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.92), transparent 68%);
+    pointer-events: none;
+  }
+
+  /* 双层流体极光色域（替代单团 hero-glow） */
+  .apple-aurora::before,
+  .apple-aurora::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    border-radius: 9999px;
+    filter: blur(42px);
+    will-change: transform, opacity;
+  }
+
+  .apple-aurora::before {
+    top: -32%;
+    right: -10%;
+    width: 390px;
+    height: 310px;
+    background: radial-gradient(
+      closest-side,
+      rgb(var(--brand-300) / 0.34) 0%,
+      rgb(var(--appt-solid) / 0.14) 50%,
+      transparent 82%
+    );
+    animation: aurora-drift-a 11s ease-in-out infinite alternate;
+  }
+
+  .apple-aurora::after {
+    bottom: -36%;
+    left: 16%;
+    width: 340px;
+    height: 260px;
+    background: radial-gradient(
+      closest-side,
+      rgb(var(--accent) / 0.15) 0%,
+      rgb(var(--brand-200) / 0.2) 52%,
+      transparent 82%
+    );
+    animation: aurora-drift-b 14s ease-in-out infinite alternate;
+  }
+
+  @keyframes aurora-drift-a {
+    0% {
+      transform: translate3d(0, 0, 0) scale(1);
+      opacity: 0.85;
+    }
+    100% {
+      transform: translate3d(-24px, 18px, 0) scale(1.12);
+      opacity: 1;
+    }
+  }
+
+  @keyframes aurora-drift-b {
+    0% {
+      transform: translate3d(0, 0, 0) scale(1.02);
+      opacity: 0.72;
+    }
+    100% {
+      transform: translate3d(26px, -16px, 0) scale(0.92);
+      opacity: 0.95;
+    }
+  }
+
+  /* Apple.com Bento 卡片随鼠标光学高光 */
+  .apple-spotlight {
+    position: relative;
+  }
+
+  .apple-spotlight::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      340px circle at var(--mx, 50%) var(--my, 50%),
+      rgb(var(--brand-300) / 0.18) 0%,
+      rgb(255 255 255 / 0.08) 38%,
+      transparent 72%
+    );
+    opacity: var(--glow-opacity, 0);
+    transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Apple.com 滚动平滑浮现 */
+  .apple-reveal {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.988);
+    filter: blur(2px);
+    transition:
+      opacity 520ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 520ms cubic-bezier(0.16, 1, 0.3, 1),
+      filter 520ms cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: opacity, transform, filter;
+  }
+
+  .apple-reveal[data-visible='true'] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+
+  /* Apple Pay 风格手绘 SVG 勾描边预设 */
+  .check-draw-path {
+    stroke-dasharray: 28;
+    stroke-dashoffset: 28;
+  }
+
+  /* 屏幕上才需要的多院流光虚线 */
   .flow-dash {
     stroke-dasharray: 8 10;
     animation: flow-dash 2.4s linear infinite;
@@ -507,6 +744,10 @@
   .no-print,
   .ambient-particles,
   .particle-burst,
+  .apple-intelligence-rim::before,
+  .apple-aurora::before,
+  .apple-aurora::after,
+  .apple-spotlight::after,
   header,
   footer,
   nav {

@@ -67,4 +67,30 @@ describe('WaitingIndicator', () => {
     expect(screen.getByText(/这次比平时慢一些/)).toBeTruthy();
     expect(screen.getByText('（10 秒）')).toBeTruthy();
   });
+
+  it('液态渐变进度轨随阶段推进宽度（33% -> 66% -> 100%）', () => {
+    const { container, rerender } = render(<WaitingIndicator events={[]} />);
+    expect((container.querySelector('[data-progress-step="0"]') as HTMLElement | null)?.style.width).toBe('33%');
+
+    rerender(
+      <WaitingIndicator
+        events={[{ type: 'plan', decision: 'triage', reason: '症状', agents: ['triage'] }]}
+      />,
+    );
+    expect((container.querySelector('[data-progress-step="1"]') as HTMLElement | null)?.style.width).toBe('66%');
+
+    rerender(
+      <WaitingIndicator
+        events={[
+          { type: 'plan', decision: 'triage', reason: '症状', agents: ['triage'] },
+          {
+            type: 'review_trace',
+            scores: { safety: 1, accuracy: 0.9, completeness: 0.9, groundedness: 0.9 },
+            action: 'pass',
+          },
+        ]}
+      />,
+    );
+    expect((container.querySelector('[data-progress-step="2"]') as HTMLElement | null)?.style.width).toBe('100%');
+  });
 });

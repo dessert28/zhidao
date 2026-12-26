@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
- * 等待提示 —— 让"慢"变得可以理解，并让五智能体编排可见
+ * 等待提示 —— Apple Intelligence 风格流光思考指示器
  *
  * ============ 为什么需要它 ============
  *
@@ -7,14 +7,16 @@
  * Supervisor → Triage → Reviewer 三个 Agent，正常情况就要 15–25 秒，
  * 模型慢的时候 40 秒以上。
  *
- * 原来只有一个静止小圆点和一行灰字。升级为三阶段脉动流水线：
- *   1. 意图规划   2. 分诊 / 检索   3. 安全自审
- * 根据真实收到的 SSE 事件推进节点与流光轨道 —— 不编造虚假百分比。
+ * 视觉上采用克制的 Apple Intelligence 语汇：
+ *   · 1.5px 柔和流光虹彩边框（.apple-intelligence-rim）
+ *   · 高饱和毛玻璃底面（.apple-glass）
+ *   · 16px 迷你流体呼吸光球（.apple-orb）
+ *   · 连续液态进度轨 + 三阶段节点（1. 意图规划 → 2. 分诊 / 检索 → 3. 安全自审）
+ * 严格根据真实收到的 SSE 事件推进节点，不编造虚假百分比。
  * ------------------------------------------------------------------ */
 
 import { useEffect, useState } from 'react';
 import type { StreamEvent } from '../hooks/useEventStream';
-import { CheckIcon } from './ui/icons';
 
 /** 根据已经收到的事件，推断当前走到哪一步 */
 function stageOf(events: readonly StreamEvent[]): string {
@@ -27,9 +29,7 @@ function stageOf(events: readonly StreamEvent[]): string {
       return '正在查号源…';
     }
   }
-  // 收到过 plan 说明调度已完，正在跑子 Agent
   if (events.some((e) => e.type === 'plan')) return '正在分析你的情况…';
-  // 还没有任何事件：多半卡在调度这一步（模型慢的时候常见）
   return '正在理解你的问题…';
 }
 
@@ -64,15 +64,27 @@ function activeStepOf(events: readonly StreamEvent[]): 0 | 1 | 2 {
 }
 
 const PIPELINE_STEPS = ['意图规划', '分诊 / 检索', '安全自审'] as const;
+const LIQUID_WIDTH = ['33%', '66%', '100%'] as const;
 
-/**
- * 等待超过这个秒数就补一句解释。
- *
- * <p>10 秒是个经验值：低于它的等待，用户通常不会怀疑；
- * 超过之后开始觉得"是不是没反应"。这时给一句"模型响应较慢"
- * 比让他自己猜要好 —— 猜的结果往往是去刷新。
- */
 const EXPLAIN_AFTER_SEC = 10;
+
+function DrawnCheck() {
+  return (
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 8.5 6.5 12 13 4.5" className="check-draw-path animate-check-draw" />
+    </svg>
+  );
+}
 
 export function WaitingIndicator({ events }: { events: readonly StreamEvent[] }) {
   const [elapsed, setElapsed] = useState(0);
@@ -87,32 +99,42 @@ export function WaitingIndicator({ events }: { events: readonly StreamEvent[] })
 
   const stage = stageOf(events);
   const activeStep = activeStepOf(events);
+  const progressWidth = LIQUID_WIDTH[activeStep];
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="animate-fade-up space-y-2.5 rounded-2xl border border-brand-200/70 bg-gradient-to-r from-brand-50/70 via-surface to-surface px-3.5 py-3 shadow-card"
+      className="apple-intelligence-rim apple-glass animate-fade-up space-y-3 rounded-2xl px-4 py-3.5 shadow-apple"
     >
-      {/* 顶行：双环雷达脉动 + 阶段文案 + 等宽计时 */}
-      <div className="flex items-center gap-2 text-xs">
-        <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-60 motion-reduce:hidden" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-brand-500" />
-        </span>
-        <span className="font-medium text-brand-800">{stage}</span>
+      {/* 顶行：Apple Intelligence 呼吸光球 + 当前阶段 + 等宽计时 */}
+      <div className="relative z-10 flex items-center gap-2.5 text-xs">
+        <span className="apple-orb h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="font-medium text-gray-900">{stage}</span>
         {elapsed > 0 ? (
           <span className="ml-auto shrink-0 tabular-nums text-gray-400">（{elapsed} 秒）</span>
         ) : null}
       </div>
 
-      {/* 中部：三阶段多智能体流水线 */}
-      <ol className="flex items-center gap-1.5" aria-label="AI 协同处理阶段">
+      {/* 连续液态渐变进度轨 */}
+      <div
+        className="relative z-10 h-1 w-full overflow-hidden rounded-full bg-gray-200/70"
+        aria-hidden="true"
+      >
+        <div
+          data-progress-step={activeStep}
+          style={{ width: progressWidth }}
+          className="h-full rounded-full bg-[linear-gradient(90deg,rgb(var(--brand-500))_0%,rgb(var(--appt-solid))_50%,rgb(var(--accent))_100%)] bg-[length:200%_100%] transition-[width] duration-700 ease-apple animate-pipeline-flow"
+        />
+      </div>
+
+      {/* 三阶段多智能体节点 */}
+      <ol className="relative z-10 flex items-center justify-between gap-2" aria-label="AI 协同处理阶段">
         {PIPELINE_STEPS.map((label, idx) => {
           const done = idx < activeStep;
           const active = idx === activeStep;
           return (
-            <li key={label} className="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none">
+            <li key={label} className="flex min-w-0 items-center gap-1.5">
               <div
                 aria-current={active ? 'step' : undefined}
                 data-state={done ? 'done' : active ? 'active' : 'pending'}
@@ -122,7 +144,7 @@ export function WaitingIndicator({ events }: { events: readonly StreamEvent[] })
                   {active ? (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-0 animate-ping rounded-full bg-brand-400/45 motion-reduce:hidden"
+                      className="absolute inset-0 animate-ping rounded-full bg-brand-400/40 motion-reduce:hidden"
                     />
                   ) : null}
                   <span
@@ -132,10 +154,10 @@ export function WaitingIndicator({ events }: { events: readonly StreamEvent[] })
                         ? 'bg-brand-600 text-white'
                         : active
                           ? 'border-2 border-brand-500 bg-surface text-brand-700'
-                          : 'border border-gray-300 bg-gray-50 text-gray-400')
+                          : 'border border-gray-300 bg-surface/70 text-gray-400')
                     }
                   >
-                    {done ? <CheckIcon size={10} strokeWidth={2.5} /> : idx + 1}
+                    {done ? <DrawnCheck /> : idx + 1}
                   </span>
                 </span>
                 <span
@@ -151,27 +173,13 @@ export function WaitingIndicator({ events }: { events: readonly StreamEvent[] })
                   {label}
                 </span>
               </div>
-
-              {idx < PIPELINE_STEPS.length - 1 ? (
-                <span
-                  aria-hidden="true"
-                  className={
-                    'h-0.5 min-w-[12px] flex-1 rounded-full transition-colors duration-300 ' +
-                    (done
-                      ? 'bg-brand-500'
-                      : active
-                        ? 'animate-pipeline-flow bg-[linear-gradient(90deg,rgb(var(--brand-200))_0%,rgb(var(--brand-500))_50%,rgb(var(--brand-200))_100%)] bg-[length:200%_100%]'
-                        : 'bg-gray-200')
-                  }
-                />
-              ) : null}
             </li>
           );
         })}
       </ol>
 
       {elapsed >= EXPLAIN_AFTER_SEC ? (
-        <p className="text-xs leading-relaxed text-gray-500">
+        <p className="relative z-10 text-xs leading-relaxed text-gray-500">
           这次比平时慢一些，模型还在处理。不用刷新，回答好了会直接出现。
         </p>
       ) : null}

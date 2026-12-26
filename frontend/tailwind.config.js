@@ -199,6 +199,10 @@ export default {
       boxShadow: {
         card: '0 1px 2px rgb(16 40 40 / 0.04), 0 6px 16px -12px rgb(16 40 40 / 0.18)',
         lift: '0 10px 30px -14px rgb(16 40 40 / 0.26), 0 1px 2px rgb(16 40 40 / 0.05)',
+        apple:
+          '0 1px 2px rgb(16 40 40 / 0.05), 0 8px 24px -10px rgb(16 40 40 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.65)',
+        'apple-lg':
+          '0 2px 6px rgb(16 40 40 / 0.06), 0 20px 44px -16px rgb(16 40 40 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.72)',
       },
 
       // 中文行高比拉丁文字需要更大，1.6 是中文正文的舒适区
@@ -239,10 +243,10 @@ export default {
           '0%': { opacity: '0', transform: 'translateY(-4px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
-        // 路由切换轻量入场
+        // 路由切换轻量入场（Apple 柔焦阻尼）
         'route-enter': {
-          '0%': { opacity: '0', transform: 'translateY(6px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
+          '0%': { opacity: '0', transform: 'translate3d(0, 8px, 0) scale(0.992)' },
+          '100%': { opacity: '1', transform: 'translate3d(0, 0, 0) scale(1)' },
         },
         // 打卡/确认微弹
         'check-pop': {
@@ -250,7 +254,28 @@ export default {
           '55%': { transform: 'scale(1.1)' },
           '100%': { transform: 'scale(1)' },
         },
-        // 语音输入律动声波
+        // Apple Pay 风格 SVG 路径手绘对勾
+        'check-draw': {
+          '0%': { strokeDashoffset: '28' },
+          '100%': { strokeDashoffset: '0' },
+        },
+        // Apple Watch 圆环闭环光波扩散
+        'ring-expand': {
+          '0%': { opacity: '0.65', transform: 'translate(-50%, -50%) scale(0.86)' },
+          '100%': { opacity: '0', transform: 'translate(-50%, -50%) scale(1.65)' },
+        },
+        // Apple Intelligence 呼吸光球旋转
+        'orb-spin': {
+          '0%': { transform: 'rotate(0deg) scale(1)' },
+          '50%': { transform: 'rotate(180deg) scale(1.08)' },
+          '100%': { transform: 'rotate(360deg) scale(1)' },
+        },
+        // Siri 正弦律动声波
+        'siri-wave': {
+          '0%, 100%': { transform: 'scaleY(0.28)', opacity: '0.55' },
+          '50%': { transform: 'scaleY(1)', opacity: '1' },
+        },
+        // 语音输入律动声波（保留兼容）
         'voice-wave': {
           '0%, 100%': { transform: 'scaleY(0.32)', opacity: '0.65' },
           '50%': { transform: 'scaleY(1)', opacity: '1' },
@@ -277,12 +302,16 @@ export default {
         },
       },
       animation: {
-        'fade-up': 'fade-up 220ms ease-out both',
+        'fade-up': 'fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'fade-in': 'fade-in 180ms ease-out both',
-        'scale-in': 'scale-in 160ms ease-out both',
-        'slide-down': 'slide-down 180ms ease-out both',
-        'route-enter': 'route-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both',
-        'check-pop': 'check-pop 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+        'scale-in': 'scale-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'slide-down': 'slide-down 200ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'route-enter': 'route-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'check-pop': 'check-pop 280ms cubic-bezier(0.34, 1.38, 0.64, 1)',
+        'check-draw': 'check-draw 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards',
+        'ring-expand': 'ring-expand 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards',
+        'orb-spin': 'orb-spin 4.5s ease-in-out infinite',
+        'siri-wave': 'siri-wave 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite',
         'voice-wave': 'voice-wave 900ms ease-in-out infinite',
         'emergency-pulse': 'emergency-pulse 2.2s ease-in-out infinite',
         'pipeline-flow': 'pipeline-flow 1.8s linear infinite',
@@ -291,6 +320,9 @@ export default {
       },
       transitionTimingFunction: {
         'out-soft': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        apple: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        spring: 'cubic-bezier(0.34, 1.38, 0.64, 1)',
+        glass: 'cubic-bezier(0.16, 1, 0.3, 1)',
       },
     },
   },

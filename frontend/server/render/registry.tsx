@@ -51,7 +51,7 @@ export function DepartmentCard({ departments }: DepartmentCardProps) {
 
   return createElement(
     'div',
-    { className: 'rounded-2xl border border-gray-200 bg-surface divide-y divide-gray-100 shadow-card' },
+    { className: 'rounded-2xl border border-gray-200 bg-surface divide-y divide-gray-100 shadow-apple' },
     ...departments.map((d, i) =>
       createElement(
         'div',
@@ -128,7 +128,7 @@ export function EmergencyCard({ redFlag }: EmergencyCardProps) {
 
   return createElement(
     'div',
-    { className: 'animate-emergency-pulse rounded-2xl border-2 border-red-500 bg-red-50 p-4 shadow-card motion-reduce:animate-none' },
+    { className: 'animate-emergency-pulse rounded-2xl border-2 border-red-500 bg-red-50 p-4 shadow-apple motion-reduce:animate-none' },
     createElement(
       'div',
       { className: 'flex items-center gap-2' },
@@ -211,7 +211,7 @@ export function TimelineCard({ tasks }: TimelineCardProps) {
 
   return createElement(
     'div',
-    { className: 'rounded-2xl border border-gray-200 bg-surface p-4 shadow-card' },
+    { className: 'rounded-2xl border border-gray-200 bg-surface p-4 shadow-apple' },
     createElement(
       'div',
       { className: 'mb-3 flex items-center gap-1' },

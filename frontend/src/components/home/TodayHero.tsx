@@ -30,7 +30,8 @@ import { Link } from 'react-router-dom';
 import { buttonClass } from '../ui/Button';
 import { AmbientParticles } from '../ui/AmbientParticles';
 import { ParticleBurst } from '../ui/ParticleBurst';
-import { ArrowRightIcon, CheckIcon } from '../ui/icons';
+import { ArrowRightIcon } from '../ui/icons';
+import { usePointerGlow } from '../../hooks/usePointerGlow';
 import { QuickActions } from './QuickActions';
 
 export interface TodayHeroProps {
@@ -76,6 +77,7 @@ export function TodayHero({
 }: TodayHeroProps) {
   const recorded = taken + skipped;
   const { month, day } = dateParts(now);
+  const glow = usePointerGlow<HTMLElement>();
 
   /*
    * 主行动只给一个。
@@ -108,7 +110,9 @@ export function TodayHero({
 
   return (
     <section
-      className="hero-glow relative animate-fade-up overflow-hidden rounded-3xl border border-brand-200/70 bg-surface p-5 shadow-card"
+      ref={glow.ref}
+      {...glow.handlers}
+      className="apple-aurora apple-spotlight relative animate-fade-up overflow-hidden rounded-3xl border border-brand-200/60 bg-surface p-5 shadow-apple"
       aria-label="今天的概况"
     >
       <AmbientParticles variant="hero" />
@@ -183,7 +187,7 @@ export function TodayHero({
             to={primary.to}
             className={buttonClass({
               size: 'md',
-              className: 'group shrink-0 rounded-full shadow-card',
+              className: 'group shrink-0 rounded-full shadow-apple transition-transform duration-200 ease-spring hover:-translate-y-0.5 active:scale-[0.97]',
             })}
           >
             {primary.label}
@@ -199,10 +203,10 @@ export function TodayHero({
 }
 
 /**
- * 进度环。
+ * Apple Watch Activity Ring 风格服药进度环。
  *
- * <p>中心写「1/4」而不是「25%」：老人家对"四档里记了一档"的理解
- * 比百分比具体，而且分数不依赖换算。
+ * 中心写「1/4」而不是「25%」：老人家对"四档里记了一档"的理解
+ * 比百分比具体，而且分数不依赖换算；满档时触发手绘 SVG 对勾与光环波纹。
  */
 function ProgressRing({
   taken,
@@ -217,41 +221,68 @@ function ProgressRing({
   const c = 2 * Math.PI * r;
   const ratio = total > 0 ? Math.min(taken / total, 1) : 0;
   const complete = total > 0 && taken >= total;
+  const gradId = 'zhidao-activity-ring-grad';
 
   return (
     <div
       className={
-        'relative h-[46px] w-[46px] shrink-0 rounded-full transition-shadow duration-500 ' +
-        (complete ? 'ring-4 ring-brand-100/80' : '')
+        'relative h-[48px] w-[48px] shrink-0 rounded-full transition-shadow duration-700 ease-apple ' +
+        (complete
+          ? 'ring-4 ring-done-line/90 shadow-[0_0_16px_rgb(var(--done-solid)/0.28)]'
+          : '')
       }
       role="img"
       aria-label={`今天 ${total} 档药，已记录 ${taken} 档`}
     >
       <ParticleBurst burstKey={celebrateKey} intensity="celebrate" />
-      <svg viewBox="0 0 46 46" className="h-[46px] w-[46px] -rotate-90" aria-hidden="true">
+      <svg
+        viewBox="0 0 46 46"
+        className="h-[48px] w-[48px] -rotate-90 drop-shadow-[0_0_5px_rgb(var(--brand-500)/0.28)]"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={complete ? 'rgb(var(--done-solid))' : 'rgb(var(--brand-400))'} />
+            <stop offset="100%" stopColor={complete ? 'rgb(var(--brand-500))' : 'rgb(var(--brand-600))'} />
+          </linearGradient>
+        </defs>
         <circle cx="23" cy="23" r={r} fill="none" strokeWidth="5" className="stroke-gray-100" />
         <circle
           cx="23"
           cy="23"
           r={r}
           fill="none"
+          stroke={`url(#${gradId})`}
           strokeWidth="5"
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - ratio)}
-          className={
-            'transition-[stroke-dashoffset,stroke] duration-500 ease-out-soft ' +
-            (complete ? 'stroke-done-solid' : 'stroke-brand-600')
-          }
+          className="transition-[stroke-dashoffset] duration-700 ease-apple"
         />
       </svg>
       <span
         className={
           'absolute inset-0 flex items-center justify-center text-xs font-bold tabular-nums ' +
-          (complete ? 'animate-check-pop text-done' : 'text-brand-700')
+          (complete ? 'text-done' : 'text-brand-700')
         }
       >
-        {complete ? <CheckIcon size={16} strokeWidth={2.4} /> : `${taken}/${total}`}
+        {complete ? (
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 8.5 6.5 12 13 4.5" className="check-draw-path animate-check-draw" />
+          </svg>
+        ) : (
+          `${taken}/${total}`
+        )}
       </span>
     </div>
   );

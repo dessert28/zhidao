@@ -10,6 +10,7 @@ import { usePatientFacts } from '../hooks/usePatientFacts';
 import { useRedaction } from '../hooks/useRedaction';
 import { TurnView } from '../components/EventRenderer';
 import { RedactionPreview } from '../components/RedactionPreview';
+import { usePointerGlow } from '../hooks/usePointerGlow';
 import { prepareOutbound } from '../lib/privacy/outbound';
 import { needsHealthContext } from '../lib/health/context-relevance';
 
@@ -184,21 +185,16 @@ export default function ChatPage() {
             </p>
           ) : null}
 
-          {/* 错峰入场：每张卡比上一张晚 45ms，与 .stagger-1 的节奏一致 */}
+          {/* 错峰入场：每张卡比上一张晚 45ms，Apple Bento 随鼠标光学微光 */}
           <div className="mt-6 grid gap-2 sm:grid-cols-2">
             {EXAMPLES.map((e, idx) => (
-              <button
+              <ExampleCard
                 key={e.label}
-                type="button"
-                onClick={() => void submit(e.text)}
-                style={{ animationDelay: `${idx * 45}ms` }}
-                className="group animate-fade-up rounded-xl border border-gray-200 bg-surface p-3 text-left transition-all duration-150 hover:-translate-y-px hover:border-brand-300 hover:shadow-sm"
-              >
-                <div className="text-2xs font-medium uppercase tracking-wider text-brand-700">
-                  {e.label}
-                </div>
-                <div className="mt-1 text-sm leading-relaxed text-gray-700">{e.text}</div>
-              </button>
+                label={e.label}
+                text={e.text}
+                delayMs={idx * 45}
+                onSelect={() => void submit(e.text)}
+              />
             ))}
           </div>
 
@@ -223,25 +219,32 @@ export default function ChatPage() {
         </div>
       )}
 
-      {/* 输入区：固定在底部，移动端不遮挡 */}
-      <div className="sticky bottom-0 -mx-4 mt-4 border-t border-gray-100 bg-gray-50/95 px-4 py-3 backdrop-blur">
+      {/* 输入区：Apple Liquid Glass 悬浮底座，聆听态亮起 Apple Intelligence 流光框 */}
+      <div
+        className={
+          'apple-glass sticky bottom-0 -mx-4 mt-4 rounded-t-3xl border-t border-gray-200/70 px-4 py-3 transition-shadow duration-300 ease-apple ' +
+          'focus-within:shadow-[0_-4px_24px_-8px_rgb(var(--brand-400)/0.25)]'
+        }
+      >
         {input.trim() ? (
           <div className="mb-2">
             <RedactionPreview raw={input} hits={view.hits} model={view.model} />
           </div>
         ) : null}
 
-        {/* 语音状态：正在听 / 出错。两种都要给可见反馈，否则用户以为按钮坏了 */}
+        {/* 语音聆听态：Dynamic Island 风格胶囊 + 7 根对称 Siri 律动声波 */}
         {speech.listening ? (
-          <div className="mb-2 flex animate-slide-down items-center gap-2.5 rounded-xl border border-brand-200/70 bg-brand-50 px-3 py-2">
-            <span className="flex h-4 items-center gap-[3px]" aria-hidden="true">
-              <span className="h-2.5 w-0.5 origin-center animate-voice-wave rounded-full bg-action" />
-              <span className="h-4 w-0.5 origin-center animate-voice-wave rounded-full bg-action [animation-delay:140ms]" />
-              <span className="h-3.5 w-0.5 origin-center animate-voice-wave rounded-full bg-action [animation-delay:280ms]" />
-              <span className="h-4 w-0.5 origin-center animate-voice-wave rounded-full bg-action [animation-delay:420ms]" />
-              <span className="h-2.5 w-0.5 origin-center animate-voice-wave rounded-full bg-action [animation-delay:560ms]" />
+          <div className="apple-intelligence-rim mb-2 flex animate-scale-in items-center gap-3 rounded-full bg-gray-900/92 px-4 py-2 text-white shadow-apple-lg dark:bg-brand-900/90">
+            <span className="relative z-10 flex h-5 items-center gap-[3px]" aria-hidden="true">
+              <span className="h-2 w-[3px] origin-center animate-siri-wave rounded-full bg-gradient-to-t from-brand-400 to-brand-300" />
+              <span className="h-3.5 w-[3px] origin-center animate-siri-wave rounded-full bg-gradient-to-t from-brand-400 to-sky-300 [animation-delay:110ms]" />
+              <span className="h-4 w-[3px] origin-center animate-siri-wave rounded-full bg-gradient-to-t from-brand-300 to-sky-300 [animation-delay:220ms]" />
+              <span className="h-5 w-[3px] origin-center animate-siri-wave rounded-full bg-gradient-to-t from-brand-400 via-sky-300 to-amber-300 [animation-delay:330ms]" />
+              <span className="h-4 w-[3px] origin-center animate-siri-wave rounded-full bg-gradient-to-t from-sky-300 to-amber-300 [animation-delay:440ms]" />
+              <span className="h-3.5 w-[3px] origin-center animate-siri-wave rounded-full bg-gradient-to-t from-brand-400 to-sky-300 [animation-delay:550ms]" />
+              <span className="h-2 w-[3px] origin-center animate-siri-wave rounded-full bg-gradient-to-t from-brand-400 to-brand-300 [animation-delay:660ms]" />
             </span>
-            <span className="text-xs font-medium text-brand-800">
+            <span className="relative z-10 min-w-0 flex-1 truncate text-xs font-medium text-white/95">
               {speech.interim ? `正在听：${speech.interim}` : '正在听，请说话…'}
             </span>
           </div>
@@ -315,7 +318,12 @@ export default function ChatPage() {
           </div>
         ) : null}
 
-        <div className="flex items-end gap-2">
+        <div
+          className={
+            'apple-intelligence-rim apple-intelligence-rim-hover flex items-end gap-2 rounded-2xl p-1 transition-shadow duration-200 ' +
+            (speech.listening ? 'shadow-[0_0_0_3px_rgb(var(--brand-400)/0.28)]' : '')
+          }
+        >
           {/*
             语音按钮放在发送左侧、拇指热区（docs/04 §7.4）。
             不支持时**不禁用**：禁用只会让人以为是 bug，
@@ -395,6 +403,35 @@ export default function ChatPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function ExampleCard({
+  label,
+  text,
+  delayMs,
+  onSelect,
+}: {
+  label: string;
+  text: string;
+  delayMs: number;
+  onSelect: () => void;
+}) {
+  const glow = usePointerGlow<HTMLButtonElement>();
+  return (
+    <button
+      ref={glow.ref}
+      {...glow.handlers}
+      type="button"
+      onClick={onSelect}
+      style={{ animationDelay: `${delayMs}ms` }}
+      className="apple-spotlight group animate-fade-up overflow-hidden rounded-2xl border border-gray-200/80 bg-surface/90 p-3.5 text-left shadow-card transition-[transform,border-color,box-shadow] duration-200 ease-spring hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-apple active:scale-[0.985]"
+    >
+      <div className="relative z-10 text-2xs font-semibold tracking-wider text-brand-700">
+        {label}
+      </div>
+      <div className="relative z-10 mt-1 text-sm leading-relaxed text-gray-700">{text}</div>
+    </button>
   );
 }
 

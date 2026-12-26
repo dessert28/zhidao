@@ -106,7 +106,7 @@ export function BookingPreviewCard({ preorder }: { preorder: BookingPreview }) {
   const to = `/booking?${params.toString()}`;
 
   return (
-    <div className="animate-fade-up overflow-hidden rounded-2xl border border-brand-200 bg-surface shadow-card">
+    <div className="animate-fade-up overflow-hidden rounded-2xl border border-brand-200 bg-surface shadow-apple">
       <div className="border-b border-brand-100 bg-brand-50/60 px-4 py-2.5">
         <span className="text-xs font-medium text-brand-700">可预约号源</span>
       </div>
@@ -153,7 +153,7 @@ function BookingAlternativesCard({
   options: BookingAlternative[];
 }) {
   return (
-    <div className="animate-fade-up overflow-hidden rounded-2xl border border-amber-200 bg-surface shadow-card">
+    <div className="animate-fade-up overflow-hidden rounded-2xl border border-amber-200 bg-surface shadow-apple">
       <div className="border-b border-amber-100 bg-amber-50/60 px-4 py-2.5">
         <span className="text-xs font-medium text-amber-800">AI 备选方案</span>
       </div>
@@ -367,7 +367,7 @@ export function EventRenderer({
     /* 追问：文字说明 + 可点击快捷选项 */
     case 'clarify':
       return (
-        <div className="animate-fade-up rounded-2xl border border-brand-200 bg-brand-50 p-4 shadow-card">
+        <div className="animate-fade-up rounded-2xl border border-brand-200 bg-brand-50 p-4 shadow-apple">
           <div className="mb-1 text-xs font-medium text-brand-700">需要补充</div>
           <p className="whitespace-pre-line text-sm text-gray-800">{event.question}</p>
           {event.options && event.options.length > 0 ? (
@@ -380,7 +380,7 @@ export function EventRenderer({
                   onClick={() => {
                     if (!quickReplyDisabled) onQuickReply?.(opt);
                   }}
-                  className="rounded-full border border-brand-200 bg-surface px-3 py-1 text-xs font-medium text-brand-700 transition-colors hover:border-brand-400 hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-full border border-brand-200 bg-surface px-3 py-1 text-xs font-medium text-brand-700 shadow-sm transition-[transform,background-color,border-color] duration-150 ease-spring hover:border-brand-400 hover:bg-brand-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {opt}
                 </button>
@@ -436,7 +436,7 @@ export function FallbackBookingEntry({ departments }: { departments: string[] })
     'inline-flex h-9 shrink-0 items-center rounded-lg bg-action px-4 text-sm font-medium text-white transition-colors hover:bg-action-hover';
 
   return (
-    <div className="animate-fade-up flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-surface px-4 py-3 shadow-card">
+    <div className="animate-fade-up flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-surface px-4 py-3 shadow-apple">
       <div className="text-sm text-gray-700">
         前往挂号页查看「<span className="font-medium text-gray-900">{primary}</span>」最新院区与可用时段
       </div>

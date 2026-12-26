@@ -6,6 +6,7 @@
 
 import { Link } from 'react-router-dom';
 import { ArrowRightIcon } from '../ui/icons';
+import { usePointerGlow } from '../../hooks/usePointerGlow';
 
 export interface AiDailyBriefProps {
   recordsCount: number;
@@ -24,6 +25,8 @@ export function AiDailyBrief({
   dueReminderCount,
   medsToAskCount,
 }: AiDailyBriefProps) {
+  const glow = usePointerGlow<HTMLElement>();
+
   const findings = [
     duplicateCount > 0 ? `发现 ${duplicateCount} 项重复检查` : '',
     dueReminderCount > 0 ? `${dueReminderCount} 项复查已到期` : '',
@@ -32,8 +35,10 @@ export function AiDailyBrief({
 
   return (
     <section
+      ref={glow.ref}
+      {...glow.handlers}
       aria-label="今日健康简报"
-      className="rounded-2xl border border-accent/25 border-l-4 border-l-accent bg-surface p-4 shadow-card transition-all duration-200 hover:border-accent/45"
+      className="apple-spotlight overflow-hidden rounded-2xl border border-accent/25 border-l-4 border-l-accent bg-surface/95 p-4 shadow-apple transition-all duration-200 ease-apple hover:border-accent/45"
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-2xs font-bold tracking-wide text-accent">今日健康简报</span>
