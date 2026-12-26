@@ -628,6 +628,160 @@
     stroke-dashoffset: 28;
   }
 
+  /* ------------------------------------------------------------------
+   * 首页图标进场动效（紧扣 /logo-mark.svg：圆角十字新芽 + 三段渐变色）
+   * 色值与真实 Logo 严格对齐：#1a9aba（晴海蓝）→ #409c88（翡翠青）→ #e3d144（晨光暖黄）
+   * ------------------------------------------------------------------ */
+
+  .intro-aurora {
+    background:
+      radial-gradient(closest-side at 28% 46%, rgb(26 154 186 / 0.34), transparent 72%),
+      radial-gradient(closest-side at 52% 48%, rgb(64 156 136 / 0.28), transparent 74%),
+      radial-gradient(closest-side at 74% 54%, rgb(227 209 68 / 0.26), transparent 72%);
+    filter: blur(46px);
+    animation: intro-aurora-bloom 950ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes intro-aurora-bloom {
+    0% {
+      opacity: 0;
+      transform: scale(0.68);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+  }
+
+  .intro-medallion {
+    animation: intro-medallion-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes intro-medallion-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.76) translate3d(0, 8px, 0);
+      filter: blur(8px);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1) translate3d(0, 0, 0);
+      filter: blur(0);
+    }
+  }
+
+  .intro-stroke-path {
+    stroke-dasharray: 420;
+    stroke-dashoffset: 420;
+    animation: intro-stroke-draw 760ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
+  }
+
+  @keyframes intro-stroke-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .intro-sheen::after {
+    content: '';
+    position: absolute;
+    inset: -35%;
+    width: 48%;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(255 255 255 / 0.55) 50%,
+      transparent 100%
+    );
+    transform: translateX(-160%) rotate(25deg);
+    animation: intro-sheen-sweep 760ms cubic-bezier(0.22, 1, 0.36, 1) 320ms forwards;
+  }
+
+  @keyframes intro-sheen-sweep {
+    0% {
+      transform: translateX(-160%) rotate(25deg);
+      opacity: 0;
+    }
+    25% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateX(260%) rotate(25deg);
+      opacity: 0;
+    }
+  }
+
+  .intro-halo {
+    animation: intro-halo-pulse 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  @keyframes intro-halo-pulse {
+    0% {
+      opacity: 0;
+      transform: scale(0.82);
+    }
+    22% {
+      opacity: 0.72;
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.75);
+    }
+  }
+
+  .intro-mote {
+    animation: intro-mote-drift 1050ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  @keyframes intro-mote-drift {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(0.35);
+    }
+    20% {
+      opacity: 0.95;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -50%) translate3d(var(--mx, 0px), var(--my, -48px), 0) scale(1);
+    }
+  }
+
+  .intro-wordmark {
+    animation: intro-wordmark-in 560ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+  }
+
+  @keyframes intro-wordmark-in {
+    0% {
+      opacity: 0;
+      letter-spacing: 0.24em;
+      transform: translate3d(0, 10px, 0);
+      filter: blur(4px);
+    }
+    100% {
+      opacity: 1;
+      letter-spacing: 0.1em;
+      transform: translate3d(0, 0, 0);
+      filter: blur(0);
+    }
+  }
+
+  .intro-page-settle {
+    animation: intro-page-settle 620ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+  }
+
+  @keyframes intro-page-settle {
+    0% {
+      transform: scale(0.988);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
   /* 屏幕上才需要的多院流光虚线 */
   .flow-dash {
     stroke-dasharray: 8 10;
@@ -744,6 +898,7 @@
   .no-print,
   .ambient-particles,
   .particle-burst,
+  .home-intro-overlay,
   .apple-intelligence-rim::before,
   .apple-aurora::before,
   .apple-aurora::after,
