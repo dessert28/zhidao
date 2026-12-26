@@ -931,6 +931,16 @@ export function checkInBooking(orderId: number) {
   return request<BookingOrder>(`/api/bookings/${orderId}/checkin`, { method: 'POST' });
 }
 
+/**
+ * 撤销自助签到（"我还没到院" / 点错了）。
+ *
+ * <p>只清掉本地记录的到院时间，不改预约状态；
+ * 已在自助机或分诊台正式报到的，院方排队不受影响。
+ */
+export function undoCheckInBooking(orderId: number) {
+  return request<BookingOrder>(`/api/bookings/${orderId}/checkin`, { method: 'DELETE' });
+}
+
 /* ============================ 流程进度 ============================ */
 
 /** 某一步的状态：患者标记的 DONE / SKIPPED，或路线原生的 CURRENT / UPCOMING */
