@@ -626,6 +626,105 @@
   }
 
   /* ------------------------------------------------------------------
+   * 二级核心业务页 Apple 动效原语（趋势曲线 / 隐私扫描 / 导航流线 / 二维码对焦）
+   * ------------------------------------------------------------------ */
+
+  /* 健康管家指标趋势折线：一笔顺滑绘出 */
+  .sparkline-draw {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    animation: sparkline-draw 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes sparkline-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* 趋势折线下方渐变面积淡入 */
+  .sparkline-area {
+    opacity: 0;
+    animation: sparkline-area-in 520ms ease-out 180ms forwards;
+  }
+
+  @keyframes sparkline-area-in {
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* 病历上传端侧脱敏/OCR 扫描光束（上下柔和往返） */
+  .privacy-laser-beam {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(var(--brand-400) / 0.85) 35%,
+      rgb(var(--brand-500)) 50%,
+      rgb(var(--brand-400) / 0.85) 65%,
+      transparent 100%
+    );
+    box-shadow: 0 0 12px 2px rgb(var(--brand-400) / 0.45);
+    animation: privacy-laser-sweep 1.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+  }
+
+  @keyframes privacy-laser-sweep {
+    0% {
+      top: 10%;
+      opacity: 0.65;
+    }
+    50% {
+      opacity: 1;
+    }
+    100% {
+      top: 86%;
+      opacity: 0.65;
+    }
+  }
+
+  /* 院内导航纵向流动引导线 */
+  .nav-flow-track {
+    background-image: linear-gradient(
+      180deg,
+      rgb(var(--brand-500) / 0.22) 0%,
+      rgb(var(--brand-500) / 0.9) 50%,
+      rgb(var(--brand-500) / 0.22) 100%
+    );
+    background-size: 100% 200%;
+    animation: nav-flow-down 1.8s linear infinite;
+  }
+
+  @keyframes nav-flow-down {
+    0% {
+      background-position: 0 -200%;
+    }
+    100% {
+      background-position: 0 200%;
+    }
+  }
+
+  /* 就诊摘要二维码四角取景对焦动画 */
+  .qr-viewfinder-corner {
+    animation: qr-viewfinder-focus 380ms cubic-bezier(0.34, 1.38, 0.64, 1) both;
+  }
+
+  @keyframes qr-viewfinder-focus {
+    0% {
+      opacity: 0;
+      transform: scale(1.14);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* ------------------------------------------------------------------
    * 首页图标进场动效（紧扣 /logo-mark.svg：圆角十字新芽 + 三段渐变色）
    * 色值与真实 Logo 严格对齐：#1a9aba（晴海蓝）→ #409c88（翡翠青）→ #e3d144（晨光暖黄）
    * ------------------------------------------------------------------ */
@@ -988,6 +1087,8 @@
   .ambient-particles,
   .particle-burst,
   .home-intro-overlay,
+  .privacy-laser-beam,
+  .apple-copy-toast,
   .apple-intelligence-rim::before,
   .apple-aurora::before,
   .apple-aurora::after,

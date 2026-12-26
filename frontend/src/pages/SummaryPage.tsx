@@ -502,9 +502,42 @@ export default function SummaryPage() {
   }
 
   const p = state.profile;
+  const copyToastText =
+    copied === 'ok'
+      ? '已复制完整就诊摘要'
+      : copiedCompact === 'ok'
+        ? '已复制 5 行速览'
+        : share.phase === 'ready' && share.copiedLink === 'ok'
+          ? '已复制一次性摘要链接'
+          : null;
 
   return (
     <div>
+      {copyToastText ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="apple-copy-toast apple-glass-pill no-print pointer-events-none fixed left-1/2 top-16 z-40 flex -translate-x-1/2 animate-slide-down items-center gap-2 rounded-full border border-white/70 px-4 py-2 text-xs font-medium text-gray-900 dark:border-white/15"
+        >
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-done-solid text-white">
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 8.5 6.5 12 13 4.5" className="check-draw-path animate-check-draw" />
+            </svg>
+          </span>
+          <span>{copyToastText}</span>
+        </div>
+      ) : null}
+
       {/* 屏幕上的操作条：打印与复制。打印时整条隐藏 */}
       <div className="no-print">
         <SubPageHeader
@@ -593,16 +626,38 @@ export default function SummaryPage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                 {shareQr.qr ? (
                   <div className="flex shrink-0 flex-col items-center gap-1.5 sm:w-32">
-                    <svg
-                      viewBox={`0 0 ${shareQr.qr.size} ${shareQr.qr.size}`}
-                      shapeRendering="crispEdges"
-                      className="h-28 w-28 shrink-0 rounded border border-gray-200 bg-white p-1"
-                      role="img"
-                      aria-label="医生一次性摘要二维码"
+                    <div
+                      key={share.id}
+                      className="intro-sheen relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-2 shadow-apple"
                     >
-                      <rect width={shareQr.qr.size} height={shareQr.qr.size} fill="#ffffff" />
-                      <path d={shareQr.qr.path} fill="#111827" />
-                    </svg>
+                      {/* 四角取景对焦框 */}
+                      <span
+                        aria-hidden="true"
+                        className="qr-viewfinder-corner pointer-events-none absolute left-1 top-1 h-3 w-3 rounded-tl-md border-l-2 border-t-2 border-brand-500"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="qr-viewfinder-corner pointer-events-none absolute right-1 top-1 h-3 w-3 rounded-tr-md border-r-2 border-t-2 border-brand-500"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="qr-viewfinder-corner pointer-events-none absolute bottom-1 left-1 h-3 w-3 rounded-bl-md border-b-2 border-l-2 border-brand-500"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="qr-viewfinder-corner pointer-events-none absolute bottom-1 right-1 h-3 w-3 rounded-br-md border-b-2 border-r-2 border-brand-500"
+                      />
+                      <svg
+                        viewBox={`0 0 ${shareQr.qr.size} ${shareQr.qr.size}`}
+                        shapeRendering="crispEdges"
+                        className="relative z-10 h-28 w-28 shrink-0"
+                        role="img"
+                        aria-label="医生一次性摘要二维码"
+                      >
+                        <rect width={shareQr.qr.size} height={shareQr.qr.size} fill="#ffffff" />
+                        <path d={shareQr.qr.path} fill="#111827" />
+                      </svg>
+                    </div>
                     <span className="text-center text-3xs leading-snug text-gray-500">
                       医生手机扫码直达脱敏摘要（仅一次有效）
                     </span>
