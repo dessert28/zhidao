@@ -11,11 +11,12 @@
  * 点"医生工作台"那几个字却被送去患者端首页。
  * ------------------------------------------------------------------ */
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AdminShell } from '../admin/AdminShell';
 import { DoctorShell } from '../doctor/DoctorShell';
+import { currentToken, isSignedOut } from '../../lib/api';
 
 const ROLE_KEY = 'zhidao:role';
 
@@ -137,6 +138,34 @@ describe('角色守卫', () => {
 
     expect(screen.getByText('这里是医生工作台')).toBeTruthy();
     expect(screen.queryByText('医生内容')).toBeNull();
+    expect(patientSideLinks()).toHaveLength(0);
+  });
+});
+
+describe('工作台退出登录', () => {
+  it('医生工作台点击退出登录清空 token 并标记已退出，且不含患者端链接', () => {
+    sessionStorage.setItem('zhidao:token', 'mock-doctor-jwt');
+    renderShell('DOCTOR', '/doctor', 'doctor');
+
+    const btns = screen.getAllByRole('button', { name: '退出登录' });
+    expect(btns.length).toBeGreaterThan(0);
+    fireEvent.click(btns[0]!);
+
+    expect(currentToken()).toBeNull();
+    expect(isSignedOut()).toBe(true);
+    expect(patientSideLinks()).toHaveLength(0);
+  });
+
+  it('管理后台点击退出登录清空 token 并标记已退出，且不含患者端链接', () => {
+    sessionStorage.setItem('zhidao:token', 'mock-admin-jwt');
+    renderShell('ADMIN', '/admin', 'admin');
+
+    const btns = screen.getAllByRole('button', { name: '退出登录' });
+    expect(btns.length).toBeGreaterThan(0);
+    fireEvent.click(btns[0]!);
+
+    expect(currentToken()).toBeNull();
+    expect(isSignedOut()).toBe(true);
     expect(patientSideLinks()).toHaveLength(0);
   });
 });
