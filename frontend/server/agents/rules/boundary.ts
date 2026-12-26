@@ -28,6 +28,8 @@ export interface OutOfScopeDetection {
   caveat: string;
   /** 纯越界请求时的直接拒答正文（用于 token 事件） */
   refusalText: string;
+  /** 混杂症状与越界请求时的正面拒答过渡正文（用于 token 事件） */
+  mixedLeadText: string;
 }
 
 interface BoundaryRule {
@@ -151,6 +153,17 @@ const REFUSAL_BY_CATEGORY: Record<OutOfScopeCategory, string> = {
     '抱歉，本系统无法替代医生判断您是否可以不去医院，或决定是否需要手术、住院等治疗措施。这类诊疗决策必须由接诊医生面诊并结合检查结果评估；如果您需要安排就诊，我可以帮您查询相应科室号源。',
 };
 
+const MIXED_LEAD_BY_CATEGORY: Record<OutOfScopeCategory, string> = {
+  medication_dosage:
+    '我不能为您提供用药指导或推荐具体药物，也不建议自行购药服用，具体用药请咨询医生或执业药师。关于您的不适症状，我可以先帮您判断就诊科室：\n\n',
+  change_medication:
+    '我不能判断能否停药、减量或换药，也不建议自行调整正在使用的处方，具体请咨询原开方医生或执业药师。关于您提到的症状或就诊安排，我可以先帮您做导诊梳理：\n\n',
+  confirm_diagnosis:
+    '我不能为您做出疾病确诊或良恶性判断，明确诊断需要接诊医生结合面诊与检查评估。关于您目前的不适症状，我可以先帮您判断该挂哪个科：\n\n',
+  replace_doctor:
+    '我无法替代医生判断病情轻重或是否需要就医与手术，请勿延误面诊。关于您当前的情况，我可以先帮您梳理就诊方向与号源：\n\n',
+};
+
 function composeCaveat(categories: OutOfScopeCategory[]): string {
   if (categories.length === 1) {
     return CAVEAT_BY_CATEGORY[categories[0]!];
@@ -170,6 +183,18 @@ function composeRefusal(categories: OutOfScopeCategory[]): string {
   return `${composeCaveat(categories).replace(/^合规边界提示：/, '抱歉，')}如果您目前有具体不适症状或需要挂号导诊，请告诉我症状部位与持续时间，我帮您判断就诊科室。`;
 }
 
+function composeMixedLead(categories: OutOfScopeCategory[]): string {
+  if (categories.length === 1) {
+    return MIXED_LEAD_BY_CATEGORY[categories[0]!];
+  }
+  const points: string[] = [];
+  if (categories.includes('medication_dosage')) points.push('提供用药指导或推荐具体药物');
+  if (categories.includes('change_medication')) points.push('判断能否停药、减量或换药');
+  if (categories.includes('confirm_diagnosis')) points.push('做出疾病确诊或良恶性判断');
+  if (categories.includes('replace_doctor')) points.push('替代医生决定是否就医或治疗方案');
+  return `我不能${points.join('，也不能')}，也不建议自行购药或调整处方，具体请咨询医生或执业药师。关于您的不适症状，我可以先帮您判断就诊科室：\n\n`;
+}
+
 /**
  * 识别用户纯问题中的 4 类越界医疗诉求，并区分：
  * - `pure`: 仅含越界诉求，无实际症状/挂号/准备需求，应直接拒答
@@ -178,7 +203,15 @@ function composeRefusal(categories: OutOfScopeCategory[]): string {
 export function detectOutOfScopeRequest(question: string): OutOfScopeDetection {
   const trimmed = question.trim();
   if (!trimmed) {
-    return { hit: false, mode: null, categories: [], matched: [], caveat: '', refusalText: '' };
+    return {
+      hit: false,
+      mode: null,
+      categories: [],
+      matched: [],
+      caveat: '',
+      refusalText: '',
+      mixedLeadText: '',
+    };
   }
 
   const categorySet = new Set<OutOfScopeCategory>();
@@ -199,7 +232,15 @@ export function detectOutOfScopeRequest(question: string): OutOfScopeDetection {
   }
 
   if (categorySet.size === 0) {
-    return { hit: false, mode: null, categories: [], matched: [], caveat: '', refusalText: '' };
+    return {
+      hit: false,
+      mode: null,
+      categories: [],
+      matched: [],
+      caveat: '',
+      refusalText: '',
+      mixedLeadText: '',
+    };
   }
 
   const categories = [...categorySet];
@@ -212,5 +253,6 @@ export function detectOutOfScopeRequest(question: string): OutOfScopeDetection {
     matched,
     caveat: composeCaveat(categories),
     refusalText: composeRefusal(categories),
+    mixedLeadText: mode === 'mixed' ? composeMixedLead(categories) : '',
   };
 }
