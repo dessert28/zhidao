@@ -26,7 +26,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AiDailyBrief } from '../components/home/AiDailyBrief';
 import { AskBar } from '../components/home/AskBar';
-import { HomeIntroOverlay } from '../components/home/HomeIntroOverlay';
 import { JourneyStrip } from '../components/home/JourneyStrip';
 import { NextBookingBanner, type UpcomingBooking } from '../components/home/NextBookingBanner';
 import { NoticeBar } from '../components/home/NoticeBar';
@@ -394,7 +393,6 @@ export default function TodayPage() {
 
   return (
     <>
-      <HomeIntroOverlay />
       {/*
         pb-28：给底部那条悬浮的「问一句」留足安全区，避免压住卡片底部与免责说明。
         stagger-1：前三个区块错峰入场，视线从上往下落，不整屏一起闪。

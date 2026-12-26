@@ -27,6 +27,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Logo from './components/ui/Logo';
 import { currentRole, isSignedOut } from './lib/api';
 import DemoGuide from './components/DemoGuide';
+import { HomeIntroOverlay } from './components/home/HomeIntroOverlay';
 import MemberSwitcher from './components/MemberSwitcher';
 import { GearIcon, GuideIcon, MoonIcon, SunIcon, TypeIcon } from './components/ui/icons';
 import { TEXT_SCALE_OPTIONS } from './hooks/useTextScale';
@@ -84,6 +85,7 @@ function AppShell() {
   /** 评审模式（?judge=1）才展示演示导览与模型设置，日常患者界面不暴露开发工具 */
   const judge = useJudgeMode();
   const [guideOpen, setGuideOpen] = useState(false);
+  const [introReplay, setIntroReplay] = useState(0);
 
   /* iOS / macOS 滑动毛玻璃导航胶囊 */
   const navRef = useRef<HTMLElement>(null);
@@ -188,12 +190,16 @@ function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      {pathname === '/' ? <HomeIntroOverlay replaySignal={introReplay} /> : null}
       <DemoDataBanner />
       <OfflineBanner />
       <header className="apple-glass sticky top-0 z-20 border-b border-gray-200/70 transition-colors">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2.5 px-4">
           <Link
             to="/"
+            onClick={() => {
+              if (pathname === '/') setIntroReplay((n) => n + 1);
+            }}
             aria-label="智诊通 · 回到首页"
             className="group flex h-14 shrink-0 items-center gap-2 whitespace-nowrap"
           >

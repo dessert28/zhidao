@@ -224,10 +224,10 @@ export default {
       },
 
       keyframes: {
-        // 位移从 6px 降到 4px：大卡片整体上浮 6px 会显得"跳"
+        // 位移从 6px 降到 4px：动画结束归零 transform: none，避免残留包含块劫持 fixed 定位
         'fade-up': {
           '0%': { opacity: '0', transform: 'translateY(4px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
+          '100%': { opacity: '1', transform: 'none' },
         },
         'fade-in': {
           '0%': { opacity: '0' },
@@ -236,17 +236,17 @@ export default {
         // 折叠面板/卡片展开：从 98% 放大到 100%，幅度小才不"跳"
         'scale-in': {
           '0%': { opacity: '0', transform: 'scale(0.98)' },
-          '100%': { opacity: '1', transform: 'scale(1)' },
+          '100%': { opacity: '1', transform: 'none' },
         },
         // 吸顶条/折叠内容下落
         'slide-down': {
           '0%': { opacity: '0', transform: 'translateY(-4px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
+          '100%': { opacity: '1', transform: 'none' },
         },
-        // 路由切换轻量入场（Apple 柔焦阻尼）
+        // 路由切换轻量入场（结束释放 transform，保证页面内 fixed 悬浮条始终贴视口）
         'route-enter': {
           '0%': { opacity: '0', transform: 'translate3d(0, 8px, 0) scale(0.992)' },
-          '100%': { opacity: '1', transform: 'translate3d(0, 0, 0) scale(1)' },
+          '100%': { opacity: '1', transform: 'none' },
         },
         // 打卡/确认微弹
         'check-pop': {
