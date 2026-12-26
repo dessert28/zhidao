@@ -1136,11 +1136,11 @@ function DuplicateExamSection({ findings }: { findings: DuplicateFinding[] }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-sm font-medium text-amber-900">{f.item}</span>
-                    {/* 两次检查压成一行：用户仍能自己核对出处，卡片不再被长院名撑开 */}
+                    {/* 两次检查完整展示院区名并配轻底胶囊，一眼看出「跨院」对比 */}
                     {first && second ? (
-                      <span className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-amber-800">
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-amber-800">
                         <span
-                          className="max-w-[8.5rem] truncate"
+                          className="rounded border border-amber-200/80 bg-surface/80 px-1.5 py-0.5 font-medium"
                           title={hospitalName(first.hospitalCode)}
                         >
                           {hospitalName(first.hospitalCode)}
@@ -1148,7 +1148,7 @@ function DuplicateExamSection({ findings }: { findings: DuplicateFinding[] }) {
                         <span className="tabular-nums">{monthDay(first.visitDate)}</span>
                         <span aria-hidden="true">→</span>
                         <span
-                          className="max-w-[8.5rem] truncate"
+                          className="rounded border border-amber-200/80 bg-surface/80 px-1.5 py-0.5 font-medium"
                           title={hospitalName(second.hospitalCode)}
                         >
                           {hospitalName(second.hospitalCode)}
@@ -1514,7 +1514,7 @@ function HospitalChip({ code }: { code: string }) {
     <span
       title={name}
       className={
-        'inline-block max-w-[11rem] truncate rounded border px-1.5 py-0.5 align-middle text-xs ' +
+        'inline-block max-w-full break-words rounded border px-1.5 py-0.5 align-middle text-xs ' +
         tone.badge
       }
     >

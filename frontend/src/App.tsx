@@ -128,7 +128,9 @@ function AppShell() {
         <Suspense
           fallback={<div className="py-20 text-center text-sm text-gray-400">载入中…</div>}
         >
-          <Outlet />
+          <div key={pathname} className="flex flex-1 flex-col animate-route-enter">
+            <Outlet />
+          </div>
         </Suspense>
       </>
     );
@@ -154,9 +156,11 @@ function AppShell() {
           <Link
             to="/"
             aria-label="智诊通 · 回到首页"
-            className="flex h-14 shrink-0 items-center gap-2 whitespace-nowrap"
+            className="group flex h-14 shrink-0 items-center gap-2 whitespace-nowrap"
           >
-            <Logo size={36} />
+            <span className="transition-transform duration-200 group-hover:scale-105">
+              <Logo size={36} />
+            </span>
             <span className="hidden text-sm font-semibold tracking-wide text-gray-900 sm:inline">
               智诊通
             </span>
@@ -179,9 +183,9 @@ function AppShell() {
                   key={n.to}
                   to={n.to}
                   className={
-                    'shrink-0 rounded-full px-2.5 py-1.5 text-sm transition-colors ' +
+                    'shrink-0 rounded-full px-2.5 py-1.5 text-sm transition-[background-color,color,box-shadow] duration-200 ' +
                     (active
-                      ? 'bg-brand-50 font-semibold text-brand-700'
+                      ? 'bg-brand-50 font-semibold text-brand-700 shadow-sm ring-1 ring-brand-200/60'
                       : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900')
                   }
                   aria-current={active ? 'page' : undefined}
@@ -283,7 +287,9 @@ function AppShell() {
         <Suspense
           fallback={<div className="py-20 text-center text-sm text-gray-400">载入中…</div>}
         >
-          <Outlet />
+          <div key={pathname} className="flex flex-1 flex-col animate-route-enter">
+            <Outlet />
+          </div>
         </Suspense>
       </main>
 

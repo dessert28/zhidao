@@ -233,13 +233,15 @@ export default function ChatPage() {
 
         {/* 语音状态：正在听 / 出错。两种都要给可见反馈，否则用户以为按钮坏了 */}
         {speech.listening ? (
-          <div className="mb-2 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2">
-            <span className="flex gap-0.5" aria-hidden="true">
-              <span className="h-3 w-0.5 animate-pulse bg-action" />
-              <span className="h-3 w-0.5 animate-pulse bg-action [animation-delay:150ms]" />
-              <span className="h-3 w-0.5 animate-pulse bg-action [animation-delay:300ms]" />
+          <div className="mb-2 flex animate-slide-down items-center gap-2.5 rounded-xl border border-brand-200/70 bg-brand-50 px-3 py-2">
+            <span className="flex h-4 items-center gap-[3px]" aria-hidden="true">
+              <span className="h-2.5 w-0.5 origin-center animate-voice-wave rounded-full bg-action" />
+              <span className="h-4 w-0.5 origin-center animate-voice-wave rounded-full bg-action [animation-delay:140ms]" />
+              <span className="h-3.5 w-0.5 origin-center animate-voice-wave rounded-full bg-action [animation-delay:280ms]" />
+              <span className="h-4 w-0.5 origin-center animate-voice-wave rounded-full bg-action [animation-delay:420ms]" />
+              <span className="h-2.5 w-0.5 origin-center animate-voice-wave rounded-full bg-action [animation-delay:560ms]" />
             </span>
-            <span className="text-xs text-brand-800">
+            <span className="text-xs font-medium text-brand-800">
               {speech.interim ? `正在听：${speech.interim}` : '正在听，请说话…'}
             </span>
           </div>
@@ -330,12 +332,18 @@ export default function ChatPage() {
                 : '语音输入（Chrome / Edge）。声音会交给浏览器的识别服务，识别后的文字仍在本机脱敏'
             }
             className={
-              'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ' +
+              'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ' +
               (speech.listening
-                ? 'border-action bg-action text-white'
+                ? 'border-action bg-action text-white ring-4 ring-brand-200/70'
                 : 'border-gray-200 bg-surface text-gray-500 hover:border-brand-300 hover:text-brand-700')
             }
           >
+            {speech.listening ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 animate-ping rounded-xl bg-brand-400/35 motion-reduce:hidden"
+              />
+            ) : null}
             <MicIcon />
           </button>
 

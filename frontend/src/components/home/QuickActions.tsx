@@ -85,7 +85,7 @@ export function QuickActions() {
               >
                 <span
                   className={
-                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ' +
+                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105 ' +
                     (primary
                       ? 'bg-accent text-white'
                       : 'bg-brand-50 text-brand-700 group-hover:bg-brand-100')
@@ -96,7 +96,7 @@ export function QuickActions() {
                 <span className="min-w-0 leading-snug">{label}</span>
                 <ChevronRightIcon
                   size={12}
-                  className="ml-auto hidden shrink-0 text-brand-500 opacity-0 transition-opacity group-hover:opacity-100 sm:block"
+                  className="ml-auto hidden shrink-0 text-brand-500 opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 sm:block"
                 />
               </Link>
             ))}

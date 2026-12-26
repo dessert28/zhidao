@@ -28,7 +28,9 @@
 
 import { Link } from 'react-router-dom';
 import { buttonClass } from '../ui/Button';
-import { ArrowRightIcon } from '../ui/icons';
+import { AmbientParticles } from '../ui/AmbientParticles';
+import { ParticleBurst } from '../ui/ParticleBurst';
+import { ArrowRightIcon, CheckIcon } from '../ui/icons';
 import { QuickActions } from './QuickActions';
 
 export interface TodayHeroProps {
@@ -50,6 +52,8 @@ export interface TodayHeroProps {
   hasVisitToday: boolean;
   /** 有没有未来的预约 */
   hasUpcomingBooking: boolean;
+  /** 全天服药记录完成时递增，触发进度环粒子庆祝 */
+  celebrateKey?: number;
 }
 
 /** 月份 / 日拆开渲染：月小日大，一眼认出今天几号 */
@@ -68,6 +72,7 @@ export function TodayHero({
   hasRecords,
   hasVisitToday,
   hasUpcomingBooking,
+  celebrateKey = 0,
 }: TodayHeroProps) {
   const recorded = taken + skipped;
   const { month, day } = dateParts(now);
@@ -106,7 +111,8 @@ export function TodayHero({
       className="hero-glow relative animate-fade-up overflow-hidden rounded-3xl border border-brand-200/70 bg-surface p-5 shadow-card"
       aria-label="今天的概况"
     >
-      <div className="relative">
+      <AmbientParticles variant="hero" />
+      <div className="relative z-10">
         {/* 身份徽标：第一眼说明这是"患者端 + 跨院健康档案"，不是又一个挂号 App */}
         <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2 py-0.5 text-2xs font-semibold tracking-wide text-brand-700 ring-1 ring-brand-200">
@@ -145,7 +151,9 @@ export function TodayHero({
         {/* 卡底：核心数字 + 主行动。两者都在拇指热区。
             窄屏/特大档一行放不下时主行动换到下一行，不挤断文案 */}
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-gray-200/80 pt-3.5">
-          {slotsTotal > 0 ? <ProgressRing taken={recorded} total={slotsTotal} /> : null}
+          {slotsTotal > 0 ? (
+            <ProgressRing taken={recorded} total={slotsTotal} celebrateKey={celebrateKey} />
+          ) : null}
 
           <p className="min-w-[10rem] flex-1 text-xs leading-relaxed text-gray-600">
             {slotsTotal === 0 ? (
@@ -175,11 +183,14 @@ export function TodayHero({
             to={primary.to}
             className={buttonClass({
               size: 'md',
-              className: 'shrink-0 rounded-full shadow-card',
+              className: 'group shrink-0 rounded-full shadow-card',
             })}
           >
             {primary.label}
-            <ArrowRightIcon size={14} />
+            <ArrowRightIcon
+              size={14}
+              className="transition-transform duration-150 group-hover:translate-x-0.5"
+            />
           </Link>
         </div>
       </div>
@@ -193,17 +204,30 @@ export function TodayHero({
  * <p>中心写「1/4」而不是「25%」：老人家对"四档里记了一档"的理解
  * 比百分比具体，而且分数不依赖换算。
  */
-function ProgressRing({ taken, total }: { taken: number; total: number }) {
+function ProgressRing({
+  taken,
+  total,
+  celebrateKey = 0,
+}: {
+  taken: number;
+  total: number;
+  celebrateKey?: number;
+}) {
   const r = 19;
   const c = 2 * Math.PI * r;
   const ratio = total > 0 ? Math.min(taken / total, 1) : 0;
+  const complete = total > 0 && taken >= total;
 
   return (
     <div
-      className="relative h-[46px] w-[46px] shrink-0"
+      className={
+        'relative h-[46px] w-[46px] shrink-0 rounded-full transition-shadow duration-500 ' +
+        (complete ? 'ring-4 ring-brand-100/80' : '')
+      }
       role="img"
       aria-label={`今天 ${total} 档药，已记录 ${taken} 档`}
     >
+      <ParticleBurst burstKey={celebrateKey} intensity="celebrate" />
       <svg viewBox="0 0 46 46" className="h-[46px] w-[46px] -rotate-90" aria-hidden="true">
         <circle cx="23" cy="23" r={r} fill="none" strokeWidth="5" className="stroke-gray-100" />
         <circle
@@ -215,11 +239,19 @@ function ProgressRing({ taken, total }: { taken: number; total: number }) {
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - ratio)}
-          className="stroke-brand-600 transition-[stroke-dashoffset] duration-500 ease-out-soft"
+          className={
+            'transition-[stroke-dashoffset,stroke] duration-500 ease-out-soft ' +
+            (complete ? 'stroke-done-solid' : 'stroke-brand-600')
+          }
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-xs font-bold tabular-nums text-brand-700">
-        {taken}/{total}
+      <span
+        className={
+          'absolute inset-0 flex items-center justify-center text-xs font-bold tabular-nums ' +
+          (complete ? 'animate-check-pop text-done' : 'text-brand-700')
+        }
+      >
+        {complete ? <CheckIcon size={16} strokeWidth={2.4} /> : `${taken}/${total}`}
       </span>
     </div>
   );

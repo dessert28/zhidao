@@ -57,6 +57,14 @@ const EMPTY: State = { loading: true, failure: null, records: [], profile: null 
 type CopyStatus = 'idle' | 'ok' | 'error';
 
 /**
+ * 把后端返回的 ISO 纳秒时间戳格式化为「YYYY-MM-DD HH:mm」；非 ISO 字符串原样回退。
+ */
+function formatShareExpiry(iso: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(iso.trim());
+  return m ? `${m[1]} ${m[2]}` : iso;
+}
+
+/**
  * 复制文本到剪贴板：优先使用 Clipboard API，失败时降级到离屏 textarea + execCommand('copy')。
  */
 async function copyToClipboard(text: string): Promise<boolean> {
@@ -610,7 +618,7 @@ export default function SummaryPage() {
                   </div>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-2xs tabular-nums text-gray-500">
-                      有效期至：{share.expiresAt}
+                      有效期至：{formatShareExpiry(share.expiresAt)}
                     </span>
                     <div className="flex items-center gap-2">
                       <button

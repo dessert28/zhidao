@@ -33,7 +33,7 @@ export function AiDailyBrief({
   return (
     <section
       aria-label="今日健康简报"
-      className="rounded-2xl border border-accent/25 border-l-4 border-l-accent bg-surface p-4 shadow-card"
+      className="rounded-2xl border border-accent/25 border-l-4 border-l-accent bg-surface p-4 shadow-card transition-all duration-200 hover:border-accent/45"
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-2xs font-bold tracking-wide text-accent">今日健康简报</span>
@@ -68,17 +68,23 @@ export function AiDailyBrief({
       <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium">
         <Link
           to="/records"
-          className="inline-flex items-center gap-1 rounded-lg border border-accent/30 bg-accent-soft px-2.5 py-1.5 text-accent-strong hover:border-accent"
+          className="group inline-flex items-center gap-1 rounded-lg border border-accent/30 bg-accent-soft px-2.5 py-1.5 text-accent-strong transition-colors hover:border-accent"
         >
           查看依据
-          <ArrowRightIcon size={12} />
+          <ArrowRightIcon
+            size={12}
+            className="transition-transform duration-150 group-hover:translate-x-0.5"
+          />
         </Link>
         <Link
           to="/summary"
-          className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-surface px-2.5 py-1.5 text-gray-700 hover:border-brand-300 hover:text-brand-700"
+          className="group inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-surface px-2.5 py-1.5 text-gray-700 transition-colors hover:border-brand-300 hover:text-brand-700"
         >
           加入就诊摘要
-          <ArrowRightIcon size={12} />
+          <ArrowRightIcon
+            size={12}
+            className="transition-transform duration-150 group-hover:translate-x-0.5"
+          />
         </Link>
       </div>
     </section>

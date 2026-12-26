@@ -33,6 +33,7 @@ import { TodayHero } from '../components/home/TodayHero';
 import { TrustStrip } from '../components/home/TrustStrip';
 import { Card } from '../components/ui/Card';
 import { Callout } from '../components/ui/Callout';
+import { ParticleBurst } from '../components/ui/ParticleBurst';
 import { SectionTitle } from '../components/ui/SectionTitle';
 import {
   ensureLogin,
@@ -90,6 +91,8 @@ export default function TodayPage() {
    * 后端挂了也该照常显示（患者最需要它的时刻，往往正是别的都不响的时刻）。
    */
   const [doseLog, setDoseLog] = useState<DoseLog>(() => readDoseLog());
+  const [burstBySlot, setBurstBySlot] = useState<Record<string, number>>({});
+  const [celebrateKey, setCelebrateKey] = useState(0);
   const { show: showIntro } = useIntroVisibility();
 
   const load = useCallback(async () => {
@@ -186,13 +189,27 @@ export default function TodayPage() {
    */
   const markSlot = useCallback(
     (slotId: string, next: DoseStatus | null) => {
+      const slotIds = plan.slots.map((s) => s.id);
+      const todayKey = todayStr(new Date());
       setDoseLog((prev) => {
-        const updated = setDoseStatus(prev, todayStr(new Date()), slotId, next);
+        const updated = setDoseStatus(prev, todayKey, slotId, next);
         writeDoseLog(updated);
+        if (next === 'taken') {
+          const prevProg = summarizeProgress(slotIds, getDayStatus(prev, todayKey));
+          const nextProg = summarizeProgress(slotIds, getDayStatus(updated, todayKey));
+          const prevRecorded = prevProg.taken + prevProg.skipped;
+          const nextRecorded = nextProg.taken + nextProg.skipped;
+          if (slotIds.length > 0 && nextRecorded >= slotIds.length && prevRecorded < slotIds.length) {
+            setCelebrateKey((k) => k + 1);
+          }
+        }
         return updated;
       });
+      if (next === 'taken') {
+        setBurstBySlot((prev) => ({ ...prev, [slotId]: (prev[slotId] ?? 0) + 1 }));
+      }
     },
-    [],
+    [plan.slots],
   );
 
   /** 今天与明天要处理的事项 */
@@ -376,13 +393,11 @@ export default function TodayPage() {
   return (
     <>
       {/*
-        pb-20：给底部那条悬浮的「问一句」留位置。
-        不留的话，最后一行说明会被它压住 —— 而那行字恰好是免责说明，
-        是这个产品最不能含糊的一句话。
+        pb-28：给底部那条悬浮的「问一句」留足安全区，避免压住卡片底部与免责说明。
         stagger-1：前三个区块错峰入场，视线从上往下落，不整屏一起闪。
         桌面端两列：左列是定位、AI 简报与叙事，右列是今天的药与待办。
       */}
-      <div className="stagger-1 space-y-5 pb-20">
+      <div className="stagger-1 space-y-5 pb-28">
         {/* 公告放在英雄区之前：院方停诊/时间调整这类信息，先于"今天吃什么药" */}
         <NoticeBar />
 
@@ -401,6 +416,7 @@ export default function TodayPage() {
               hasRecords={hasRecords}
               hasVisitToday={nextBooking?.today ?? false}
               hasUpcomingBooking={nextBooking != null}
+              celebrateKey={celebrateKey}
             />
 
             {/*
@@ -440,6 +456,7 @@ export default function TodayPage() {
                 status={todayStatus}
                 onMark={markSlot}
                 progressText={progress.text}
+                burstBySlot={burstBySlot}
               />
             ) : null}
 
@@ -553,12 +570,14 @@ function DoseSection({
   status,
   onMark,
   progressText,
+  burstBySlot,
 }: {
   slots: DoseSlot[];
   now: Date;
   status: Record<string, DoseStatus>;
   onMark: (slotId: string, next: DoseStatus | null) => void;
   progressText: string;
+  burstBySlot: Record<string, number>;
 }) {
   const tips = doseTips(slots);
 
@@ -689,23 +708,26 @@ function DoseSection({
                       按时间显隐按钮的话，"早上忘了点、晚上想起来"就再也补记不了 ——
                       而补记恰恰是最常见的真实情况。
                     */}
-                    <button
-                      type="button"
-                      onClick={() => onMark(slot.id, state === 'taken' ? null : 'taken')}
-                      aria-pressed={state === 'taken'}
-                      className={`rounded-lg border px-2 py-0.5 text-xs ${
-                        state === 'taken'
-                          ? 'border-action bg-action text-white'
-                          : 'border-gray-300 bg-surface text-gray-600 hover:border-brand-400 hover:text-brand-700'
-                      }`}
-                    >
-                      已服用
-                    </button>
+                    <span className="relative inline-flex">
+                      <ParticleBurst burstKey={burstBySlot[slot.id] ?? 0} intensity="soft" />
+                      <button
+                        type="button"
+                        onClick={() => onMark(slot.id, state === 'taken' ? null : 'taken')}
+                        aria-pressed={state === 'taken'}
+                        className={`rounded-lg border px-2 py-0.5 text-xs transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${
+                          state === 'taken'
+                            ? 'animate-check-pop border-action bg-action text-white'
+                            : 'border-gray-300 bg-surface text-gray-600 hover:border-brand-400 hover:text-brand-700'
+                        }`}
+                      >
+                        已服用
+                      </button>
+                    </span>
                     <button
                       type="button"
                       onClick={() => onMark(slot.id, state === 'skipped' ? null : 'skipped')}
                       aria-pressed={state === 'skipped'}
-                      className={`rounded-lg border px-2 py-0.5 text-xs ${
+                      className={`rounded-lg border px-2 py-0.5 text-xs transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${
                         state === 'skipped'
                           ? 'border-gray-400 bg-gray-200 text-gray-700'
                           : 'border-gray-200 bg-surface text-gray-500 hover:border-gray-400'

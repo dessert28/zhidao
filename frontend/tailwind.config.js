@@ -239,12 +239,55 @@ export default {
           '0%': { opacity: '0', transform: 'translateY(-4px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
+        // 路由切换轻量入场
+        'route-enter': {
+          '0%': { opacity: '0', transform: 'translateY(6px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        // 打卡/确认微弹
+        'check-pop': {
+          '0%': { transform: 'scale(0.82)' },
+          '55%': { transform: 'scale(1.1)' },
+          '100%': { transform: 'scale(1)' },
+        },
+        // 语音输入律动声波
+        'voice-wave': {
+          '0%, 100%': { transform: 'scaleY(0.32)', opacity: '0.65' },
+          '50%': { transform: 'scaleY(1)', opacity: '1' },
+        },
+        // 急症卡温和警示呼吸光环
+        'emergency-pulse': {
+          '0%, 100%': { boxShadow: '0 0 0 0 rgb(var(--red-500) / 0.28)' },
+          '50%': { boxShadow: '0 0 0 8px rgb(var(--red-500) / 0)' },
+        },
+        // 多智能体流水线连接轨道流光
+        'pipeline-flow': {
+          '0%': { backgroundPosition: '200% 0' },
+          '100%': { backgroundPosition: '-200% 0' },
+        },
+        // 安全脱敏扫光
+        'scan-sweep': {
+          '0%': { transform: 'translateX(-120%)' },
+          '100%': { transform: 'translateX(220%)' },
+        },
+        // 轻量慢速悬浮
+        'float-slow': {
+          '0%, 100%': { transform: 'translate3d(0, 0, 0)' },
+          '50%': { transform: 'translate3d(0, -6px, 0)' },
+        },
       },
       animation: {
         'fade-up': 'fade-up 220ms ease-out both',
         'fade-in': 'fade-in 180ms ease-out both',
         'scale-in': 'scale-in 160ms ease-out both',
         'slide-down': 'slide-down 180ms ease-out both',
+        'route-enter': 'route-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'check-pop': 'check-pop 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+        'voice-wave': 'voice-wave 900ms ease-in-out infinite',
+        'emergency-pulse': 'emergency-pulse 2.2s ease-in-out infinite',
+        'pipeline-flow': 'pipeline-flow 1.8s linear infinite',
+        'scan-sweep': 'scan-sweep 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite',
+        'float-slow': 'float-slow 6s ease-in-out infinite',
       },
       transitionTimingFunction: {
         'out-soft': 'cubic-bezier(0.22, 1, 0.36, 1)',
