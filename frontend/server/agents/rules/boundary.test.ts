@@ -64,6 +64,8 @@ describe('越界诉求前置检测（detectOutOfScopeRequest）', () => {
       expect(res.mode, `应判为 mixed：${c.text}`).toBe('mixed');
       expect(res.categories).toContain(c.category);
       expect(res.caveat).toContain('合规边界提示');
+      expect(res.mixedLeadText).toBeTruthy();
+      expect(res.mixedLeadText).not.toContain('布洛芬');
     }
   });
 

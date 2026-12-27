@@ -73,13 +73,21 @@ export function toSseStream(
     turnId: string;
     /** 可选：返回本轮结束时的分诊会话状态，随 done 一起下发 */
     getSession?: () => { slots: Record<string, string | undefined>; round: number } | undefined;
+    /** 可选：流结束（正常完成、异常结束或客户端取消）时调用且只调用一次 */
+    onFinish?: () => void;
   },
 ): ReadableStream<Uint8Array> {
   const startedAt = Date.now();
+  let closed = false;
+  let finished = false;
+  const finishOnce = () => {
+    if (finished) return;
+    finished = true;
+    meta.onFinish?.();
+  };
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
-      let closed = false;
       let errored = false;
       let queue: Promise<void> = Promise.resolve();
 
@@ -136,7 +144,12 @@ export function toSseStream(
         } catch {
           /* 流已关闭则忽略 */
         }
+        finishOnce();
       }
+    },
+    cancel() {
+      closed = true;
+      finishOnce();
     },
   });
 }

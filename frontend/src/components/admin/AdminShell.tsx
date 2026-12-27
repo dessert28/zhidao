@@ -22,10 +22,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Card } from '../ui/Card';
 import { buttonClass } from '../ui/Button';
-import { currentRole, getAdminScope, type AdminScope } from '../../lib/api';
+import { currentRole, getAdminScope, logout, type AdminScope } from '../../lib/api';
 import { cn } from '../../lib/utils';
 import Logo from '../ui/Logo';
 import {
+  LogoutIcon,
   RecordsIcon,
   PinIcon,
   ReportIcon,
@@ -150,6 +151,11 @@ export function AdminShell({ title, subtitle, action, children }: AdminShellProp
 
   const here = currentLabel(pathname, title);
 
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
+
   return (
     <div className="flex min-h-dvh bg-gray-50/70">
       {/* ---------------- 桌面侧栏 ---------------- */}
@@ -196,7 +202,7 @@ export function AdminShell({ title, subtitle, action, children }: AdminShellProp
           ))}
         </nav>
 
-        <div className="mt-3 border-t border-gray-100 pt-3">
+        <div className="mt-3 space-y-2 border-t border-gray-100 pt-3">
           <div className="rounded-xl bg-gray-50/80 px-3 py-2.5 text-2xs leading-relaxed text-gray-500">
             <div className="font-medium text-gray-600">
               {scope && !scope.platform ? '院区管理员' : '院方管理员'}
@@ -207,6 +213,14 @@ export function AdminShell({ title, subtitle, action, children }: AdminShellProp
                 : '平台级角色 · 权限以后端为准'}
             </div>
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-surface px-3 py-2 text-xs font-medium text-gray-600 transition-[transform,background-color,border-color,color] duration-150 ease-spring hover:border-red-200 hover:bg-red-50 hover:text-red-700 active:scale-[0.98]"
+          >
+            <LogoutIcon size={14} />
+            退出登录
+          </button>
         </div>
       </aside>
 
@@ -218,7 +232,14 @@ export function AdminShell({ title, subtitle, action, children }: AdminShellProp
               <Logo size={22} />
               管理后台
             </Link>
-            <span className="ml-auto text-2xs text-gray-400">管理后台</span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-surface px-2.5 py-1 text-2xs font-medium text-gray-600 transition-[transform,background-color,border-color,color] duration-150 ease-spring hover:border-red-200 hover:bg-red-50 hover:text-red-700 active:scale-[0.97]"
+            >
+              <LogoutIcon size={12} />
+              退出登录
+            </button>
           </div>
           <nav
             aria-label="管理后台导航"

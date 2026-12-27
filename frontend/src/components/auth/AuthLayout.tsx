@@ -15,7 +15,9 @@
 import type { FormEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import Logo from '../ui/Logo';
+import { AmbientParticles } from '../ui/AmbientParticles';
 import { CheckIcon, LockIcon, ChatIcon, SheetIcon } from '../ui/icons';
+import { usePointerGlow } from '../../hooks/usePointerGlow';
 import type { AgreementLink } from '../../lib/auth/agreements';
 import { cn } from '../../lib/utils';
 import DemoDataBanner from '../home/DemoDataBanner';
@@ -51,17 +53,78 @@ function BrandTimelineArt() {
       role="img"
       aria-label="来自不同医院的病历汇成一条个人时间线"
     >
-      <path d="M12 34 C 110 34, 150 78, 248 78" fill="none" stroke="rgb(var(--brand-500))" strokeWidth="3" strokeLinecap="round" />
-      <path d="M12 78 C 110 78, 160 78, 248 78" fill="none" stroke="rgb(var(--appt))" strokeWidth="3" strokeLinecap="round" />
-      <path d="M12 122 C 110 122, 150 78, 248 78" fill="none" stroke="rgb(var(--accent))" strokeWidth="3" strokeLinecap="round" />
-      <path d="M248 78 H 408" fill="none" stroke="rgb(var(--brand-700))" strokeWidth="3" strokeLinecap="round" />
-      {[32, 78, 124].map((y) => (
+      <path d="M12 34 C 110 34, 150 78, 248 78" fill="none" stroke="rgb(var(--brand-500))" strokeWidth="3" strokeLinecap="round" opacity="0.28" />
+      <path d="M12 78 C 110 78, 160 78, 248 78" fill="none" stroke="rgb(var(--appt))" strokeWidth="3" strokeLinecap="round" opacity="0.28" />
+      <path d="M12 122 C 110 122, 150 78, 248 78" fill="none" stroke="rgb(var(--accent))" strokeWidth="3" strokeLinecap="round" opacity="0.28" />
+      <path d="M248 78 H 408" fill="none" stroke="rgb(var(--brand-700))" strokeWidth="3" strokeLinecap="round" opacity="0.45" />
+
+      {/* 叠加柔和流光虚线，表达多院病历汇合到患者个人时间线 */}
+      <path
+        d="M12 34 C 110 34, 150 78, 248 78"
+        fill="none"
+        stroke="rgb(var(--brand-500))"
+        strokeWidth="3"
+        strokeLinecap="round"
+        className="flow-dash"
+      />
+      <path
+        d="M12 78 C 110 78, 160 78, 248 78"
+        fill="none"
+        stroke="rgb(var(--appt))"
+        strokeWidth="3"
+        strokeLinecap="round"
+        className="flow-dash"
+        style={{ animationDelay: '0.45s' }}
+      />
+      <path
+        d="M12 122 C 110 122, 150 78, 248 78"
+        fill="none"
+        stroke="rgb(var(--accent))"
+        strokeWidth="3"
+        strokeLinecap="round"
+        className="flow-dash"
+        style={{ animationDelay: '0.9s' }}
+      />
+      <path
+        d="M248 78 H 408"
+        fill="none"
+        stroke="rgb(var(--brand-700))"
+        strokeWidth="3"
+        strokeLinecap="round"
+        className="flow-dash"
+        style={{ animationDelay: '1.2s' }}
+      />
+
+      {[34, 78, 122].map((y) => (
         <circle key={y} cx="12" cy={y} r="5" fill="rgb(var(--surface))" stroke="currentColor" strokeWidth="2" className="text-gray-400" />
       ))}
-      {[270, 316, 362, 404].map((x) => (
-        <circle key={x} cx={x} cy="78" r="5" fill="rgb(var(--accent))" />
+      {[270, 316, 362, 404].map((x, idx) => (
+        <circle
+          key={x}
+          cx={x}
+          cy="78"
+          r="5"
+          fill="rgb(var(--accent))"
+          className="animate-pulse motion-reduce:animate-none"
+          style={{ animationDelay: `${idx * 240}ms` }}
+        />
       ))}
     </svg>
+  );
+}
+
+function JourneyBentoCard({ step, title, desc }: { step: string; title: string; desc: string }) {
+  const glow = usePointerGlow<HTMLDivElement>();
+  return (
+    <div
+      ref={glow.ref}
+      {...glow.handlers}
+      className="apple-glass apple-spotlight overflow-hidden rounded-2xl border border-white/60 p-3.5 shadow-apple transition-[transform,border-color,box-shadow] duration-200 ease-spring hover:-translate-y-0.5 hover:border-brand-300/70 hover:shadow-apple-lg dark:border-white/10"
+    >
+      <div className="relative z-10 text-2xs font-bold tracking-widest text-accent">{step}</div>
+      <div className="relative z-10 mt-1 text-sm font-semibold text-gray-900">{title}</div>
+      <p className="relative z-10 mt-1 text-xs leading-relaxed text-gray-600">{desc}</p>
+    </div>
   );
 }
 
@@ -70,8 +133,13 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
     <div className="page-bg flex min-h-dvh flex-col">
       <DemoDataBanner />
       <div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-5 py-10 lg:grid-cols-[1.05fr_0.95fr] lg:py-14">
-        {/* 桌面左栏：品牌主张 + 三段旅程 + 隐私边界 */}
-        <section className="hidden flex-col lg:flex" aria-label="智诊通产品介绍">
+        {/* 桌面左栏：Apple Intelligence 流体极光 + 景深散景 + 三段 Bento */}
+        <section
+          className="apple-aurora relative hidden flex-col overflow-hidden rounded-3xl border border-white/50 p-4 shadow-apple lg:flex lg:p-6 dark:border-white/10"
+          aria-label="智诊通产品介绍"
+        >
+          <AmbientParticles variant="auth" />
+          <div className="relative z-10 flex flex-col">
           <div className="flex items-center gap-2.5">
             <Logo size={44} title="智诊通标识" />
             <div>
@@ -90,11 +158,7 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
 
           <div className="mt-8 grid grid-cols-3 gap-3">
             {JOURNEY.map((j) => (
-              <div key={j.step} className="rounded-2xl border border-gray-200/80 bg-surface/80 p-3.5 shadow-card">
-                <div className="text-2xs font-bold tracking-widest text-accent">{j.step}</div>
-                <div className="mt-1 text-sm font-semibold text-gray-900">{j.title}</div>
-                <p className="mt-1 text-xs leading-relaxed text-gray-600">{j.desc}</p>
-              </div>
+              <JourneyBentoCard key={j.step} step={j.step} title={j.title} desc={j.desc} />
             ))}
           </div>
 
@@ -113,6 +177,7 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
           <p className="mt-2 text-2xs leading-relaxed text-gray-500">
             文本病历原文默认留在本机；拍照与语音识别是例外，操作前会明确提示。
           </p>
+          </div>
         </section>
 
         {/* 右栏 / 手机端：品牌 + 表单卡片 */}
@@ -123,7 +188,7 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
             <p className="mt-1.5 text-sm text-gray-600">让每一次就诊，都从容一点</p>
           </div>
 
-          <section className="animate-fade-up rounded-2xl border border-gray-100 bg-surface p-6 shadow-card">
+          <section className="apple-glass animate-fade-up rounded-3xl border border-white/60 p-6 shadow-apple-lg dark:border-white/10">
             <header className="mb-6">
               <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
               {subtitle ? <p className="mt-1 text-xs leading-relaxed text-gray-600">{subtitle}</p> : null}

@@ -234,6 +234,7 @@ export function clearSignedOut(): void {
  */
 export function logout(): void {
   clearToken();
+  setSelectedMemberId('0');
   // 角色也要清掉：不清的话，管理员退出后用患者账号登录，
   // 顶栏仍按 ADMIN 渲染，点进去只会收获一串 403
   try {
@@ -928,6 +929,16 @@ export function rescheduleBooking(orderId: number, visitTime: string) {
  */
 export function checkInBooking(orderId: number) {
   return request<BookingOrder>(`/api/bookings/${orderId}/checkin`, { method: 'POST' });
+}
+
+/**
+ * 撤销自助签到（"我还没到院" / 点错了）。
+ *
+ * <p>只清掉本地记录的到院时间，不改预约状态；
+ * 已在自助机或分诊台正式报到的，院方排队不受影响。
+ */
+export function undoCheckInBooking(orderId: number) {
+  return request<BookingOrder>(`/api/bookings/${orderId}/checkin`, { method: 'DELETE' });
 }
 
 /* ============================ 流程进度 ============================ */

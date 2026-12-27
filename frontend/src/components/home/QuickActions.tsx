@@ -77,15 +77,15 @@ export function QuickActions() {
                 key={to}
                 to={to}
                 className={
-                  'group flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition-[transform,border-color,box-shadow,color] duration-150 hover:-translate-y-px hover:shadow-card ' +
+                  'group flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition-[transform,border-color,box-shadow,color] duration-200 ease-spring hover:-translate-y-0.5 hover:shadow-apple active:scale-[0.98] ' +
                   (primary
-                    ? 'border-accent/40 bg-accent-soft text-accent-strong hover:border-accent'
-                    : 'border-gray-200 bg-surface text-gray-800 hover:border-brand-300 hover:text-brand-700')
+                    ? 'border-accent/40 bg-accent-soft/90 text-accent-strong hover:border-accent'
+                    : 'border-gray-200/80 bg-surface/90 text-gray-800 hover:border-brand-300 hover:text-brand-700')
                 }
               >
                 <span
                   className={
-                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ' +
+                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105 ' +
                     (primary
                       ? 'bg-accent text-white'
                       : 'bg-brand-50 text-brand-700 group-hover:bg-brand-100')
@@ -96,7 +96,7 @@ export function QuickActions() {
                 <span className="min-w-0 leading-snug">{label}</span>
                 <ChevronRightIcon
                   size={12}
-                  className="ml-auto hidden shrink-0 text-brand-500 opacity-0 transition-opacity group-hover:opacity-100 sm:block"
+                  className="ml-auto hidden shrink-0 text-brand-500 opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 sm:block"
                 />
               </Link>
             ))}

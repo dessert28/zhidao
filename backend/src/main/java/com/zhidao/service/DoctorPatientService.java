@@ -233,6 +233,7 @@ public class DoctorPatientService {
         BookingOrder order = requireOwnedBooking(caller, bookingId);
         MedicalRecord record = new MedicalRecord();
         record.setUserId(order.getUserId());
+        record.setMemberId(order.getMemberId());
         record.setHospitalCode(order.getHospitalCode());
         record.setVisitDate(order.getVisitTime().toLocalDate());
         record.setDepartment(order.getDepartment());

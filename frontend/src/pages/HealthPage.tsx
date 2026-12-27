@@ -19,7 +19,7 @@
  *   · 我们看不到患者本人，也看不到完整病史
  * ------------------------------------------------------------------ */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   checkMedication,
@@ -1263,6 +1263,9 @@ function TrendSection({ trends, recordCount }: { trends: MarkerTrend[]; recordCo
 }
 
 function TrendCard({ trend }: { trend: MarkerTrend }) {
+  const gradId = `spark-area-${useId().replace(/:/g, '')}`;
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
   const last = trend.points[trend.points.length - 1]!;
   const abnormal = last.level !== 'normal';
   /* 只画最近 5 次：更早的数据交给病历和趋势文字，不再挤进一条小折线 */
@@ -1271,23 +1274,32 @@ function TrendCard({ trend }: { trend: MarkerTrend }) {
   const max = Math.max(...values);
   const min = Math.min(...values);
   const span = max - min || 1;
-  const W = 120;
-  const H = 36;
-  const PAD = 4;
+  const W = 136;
+  const H = 42;
+  const PAD = 5;
   const coords = recent.map((p, i) => ({
     ...p,
     x: PAD + (i * (W - PAD * 2)) / Math.max(recent.length - 1, 1),
     y: PAD + (1 - (p.value - min) / span) * (H - PAD * 2),
   }));
-  const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const linePath = coords
+    .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+    .join(' ');
+  const firstCoord = coords[0];
+  const lastCoord = coords[coords.length - 1];
+  const areaPath =
+    firstCoord && lastCoord
+      ? `${linePath} L ${lastCoord.x.toFixed(1)} ${(H - 1).toFixed(1)} L ${firstCoord.x.toFixed(1)} ${(H - 1).toFixed(1)} Z`
+      : '';
   const summary = `最近 ${recent.length} 次：${recent
     .map((p) => `${p.date.slice(5, 10)} ${p.value}${trend.unit}`)
     .join('，')}`;
+  const hovered = hoverIdx !== null ? coords[hoverIdx] ?? null : null;
 
   return (
     <div
-      className={`rounded-xl border p-3 ${
-        abnormal ? 'border-amber-300 bg-amber-50/60' : 'border-gray-200 bg-surface'
+      className={`rounded-2xl border p-3.5 shadow-apple transition-all duration-200 ease-apple hover:-translate-y-0.5 ${
+        abnormal ? 'border-amber-300 bg-amber-50/60' : 'border-gray-200/80 bg-surface'
       }`}
     >
       <div className="flex items-baseline gap-2">
@@ -1301,11 +1313,11 @@ function TrendCard({ trend }: { trend: MarkerTrend }) {
         </span>
         <span className="text-xs text-gray-500">{trend.unit}</span>
         {abnormal ? (
-          <span className="ml-auto rounded bg-alert-solid px-1.5 py-0.5 text-xs text-white">
+          <span className="ml-auto rounded-full bg-alert-solid px-2 py-0.5 text-xs text-white">
             {last.level === 'high' ? '偏高' : '偏低'}
           </span>
         ) : (
-          <span className="ml-auto rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-700">
+          <span className="ml-auto rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">
             参考范围内
           </span>
         )}
@@ -1313,41 +1325,100 @@ function TrendCard({ trend }: { trend: MarkerTrend }) {
 
       <p className="mt-1 text-xs leading-relaxed text-gray-600">{trend.trendText}</p>
 
-      {/* 折线 + 数据点：两个以上的点才有走势可看；正常点用品牌色，异常点用警示实心色 */}
+      {/* 动态折线 + 柔和渐变面积 + 最新点微呼吸 + 悬停数值高亮 */}
       {recent.length >= 2 ? (
-        <div className="mt-2 flex items-center gap-3">
+        <div className="mt-2.5 flex items-center gap-3">
           <svg
             role="img"
             aria-label={`${trend.name}${summary}`}
             viewBox={`0 0 ${W} ${H}`}
-            className="h-10 w-32 shrink-0 text-brand-700"
+            className="h-11 w-[136px] shrink-0 overflow-visible text-brand-700"
+            onMouseLeave={() => setHoverIdx(null)}
           >
             <title>{`${trend.name}${summary}`}</title>
-            <polyline
-              points={polyline}
+            <defs>
+              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                <stop
+                  offset="0%"
+                  stopColor={abnormal ? 'rgb(var(--alert-solid))' : 'rgb(var(--brand-500))'}
+                  stopOpacity="0.26"
+                />
+                <stop
+                  offset="100%"
+                  stopColor={abnormal ? 'rgb(var(--alert-solid))' : 'rgb(var(--brand-500))'}
+                  stopOpacity="0"
+                />
+              </linearGradient>
+            </defs>
+            {areaPath ? (
+              <path d={areaPath} fill={`url(#${gradId})`} className="sparkline-area" />
+            ) : null}
+            <path
+              d={linePath}
+              pathLength={100}
               fill="none"
-              stroke="currentColor"
+              stroke={abnormal ? 'rgb(var(--alert-solid))' : 'currentColor'}
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
+              className="sparkline-draw"
             />
-            {coords.map((c, i) => (
-              <circle
-                key={`${c.date}-${i}`}
-                cx={c.x}
-                cy={c.y}
-                r="2.5"
-                className={c.level === 'normal' ? 'fill-brand-700' : 'fill-alert-solid'}
-              >
-                <title>{`${c.date}: ${c.value}${trend.unit}`}</title>
-              </circle>
-            ))}
+            {coords.map((c, i) => {
+              const isLast = i === coords.length - 1;
+              const isHover = hoverIdx === i;
+              return (
+                <g
+                  key={`${c.date}-${i}`}
+                  onMouseEnter={() => setHoverIdx(i)}
+                  onFocus={() => setHoverIdx(i)}
+                  onBlur={() => setHoverIdx(null)}
+                >
+                  {isLast ? (
+                    <circle
+                      cx={c.x}
+                      cy={c.y}
+                      r="5.5"
+                      style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+                      className={
+                        'pointer-events-none animate-ping opacity-35 motion-reduce:hidden ' +
+                        (c.level === 'normal' ? 'fill-brand-500' : 'fill-alert-solid')
+                      }
+                    />
+                  ) : null}
+                  {/* 扩大悬停热区，鼠标无需精准戳中小点 */}
+                  <circle cx={c.x} cy={c.y} r="7" fill="transparent" className="cursor-pointer" />
+                  <circle
+                    cx={c.x}
+                    cy={c.y}
+                    r={isHover ? '4' : isLast ? '3.2' : '2.4'}
+                    className={
+                      'transition-[r] duration-150 ' +
+                      (c.level === 'normal' ? 'fill-brand-700' : 'fill-alert-solid')
+                    }
+                  >
+                    <title>{`${c.date}: ${c.value}${trend.unit}`}</title>
+                  </circle>
+                </g>
+              );
+            })}
           </svg>
           <div className="min-w-0 text-3xs text-gray-500">
-            <div>最近 {recent.length} 次</div>
-            <div className="tabular-nums">
-              {recent[0]!.date.slice(5, 10)} – {recent[recent.length - 1]!.date.slice(5, 10)}
-            </div>
+            {hovered ? (
+              <div className="animate-fade-in">
+                <div className="font-semibold tabular-nums text-gray-900">
+                  {hovered.value}
+                  {trend.unit}
+                </div>
+                <div className="tabular-nums text-gray-500">{hovered.date.slice(5, 10)}</div>
+              </div>
+            ) : (
+              <>
+                <div>最近 {recent.length} 次</div>
+                <div className="tabular-nums">
+                  {recent[0]!.date.slice(5, 10)} – {recent[recent.length - 1]!.date.slice(5, 10)}
+                </div>
+              </>
+            )}
           </div>
           <ul className="sr-only">
             {recent.map((p, i) => (

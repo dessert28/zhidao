@@ -41,6 +41,31 @@ type BriefViewState =
   | { phase: 'error'; status?: number; message: string };
 
 const autoFetchCache = new Map<string, Promise<BriefViewState>>();
+/**
+ * 把输入统一成 token：
+ * - 纯 token 原样返回
+ * - 完整分享链接（http(s)://…/doctor/brief?token=xxx、/doctor/brief?token=xxx、?token=xxx）
+ *   取出其中的 token 参数，避免把整条 URL 编码进后端路径触发代理 403
+ */
+export function extractBriefToken(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  if (
+    /^https?:\/\//i.test(value) ||
+    value.startsWith('/') ||
+    value.startsWith('?') ||
+    value.includes('?')
+  ) {
+    try {
+      const parsed = new URL(value, 'http://brief.local');
+      return (parsed.searchParams.get('token') ?? '').trim();
+    } catch {
+      return '';
+    }
+  }
+  return value;
+}
+
 
 async function fetchBrief(token: string): Promise<BriefViewState> {
   try {
@@ -88,7 +113,7 @@ function fetchBriefOnceForQuery(token: string): Promise<BriefViewState> {
 
 export default function DoctorBriefPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryToken = (searchParams.get('token') ?? '').trim();
+  const queryToken = extractBriefToken(searchParams.get('token') ?? '');
 
   const [inputToken, setInputToken] = useState(queryToken);
   const [state, setState] = useState<BriefViewState>(
@@ -112,8 +137,16 @@ export default function DoctorBriefPage() {
   }, [queryToken]);
 
   async function handleManualLookup() {
-    const value = inputToken.trim();
-    if (!value) return;
+    const trimmed = inputToken.trim();
+    if (!trimmed) return;
+    const value = extractBriefToken(trimmed);
+    if (!value) {
+      setState({
+        phase: 'error',
+        message: '未在输入的链接中找到 token 参数，请粘贴完整的一次性摘要链接或纯 token。',
+      });
+      return;
+    }
     autoBriefBypass(value);
     if (value !== queryToken) {
       setSearchParams({ token: value }, { replace: true });
@@ -145,7 +178,7 @@ export default function DoctorBriefPage() {
             type="text"
             value={inputToken}
             onChange={(e) => setInputToken(e.target.value)}
-            placeholder="粘贴患者分享的摘要 token"
+            placeholder="粘贴患者分享的一次性摘要链接或 token"
             aria-label="摘要 token"
             className="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 bg-surface px-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
           />

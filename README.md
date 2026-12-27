@@ -6,7 +6,7 @@
 >
 > 2026 全国高校 AI Web 开发挑战赛（传智杯）· AI WEB 网页开发 赛道 · 团队赛
 
-[![tests](https://img.shields.io/badge/frontend%20tests-1043%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-142%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors%20%7C%200%20warnings-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2030%20pages-0f766e)](docs/智诊通-技术文档.pdf)
+[![tests](https://img.shields.io/badge/frontend%20tests-1060%20passed-brightgreen)]() [![tests](https://img.shields.io/badge/backend%20tests-145%20passed-brightgreen)]() [![tsc](https://img.shields.io/badge/tsc-strict-blue)]() [![eslint](https://img.shields.io/badge/eslint-0%20errors%20%7C%200%20warnings-brightgreen)]() [![node](https://img.shields.io/badge/node-%E2%89%A522.22-informational)]() [![doc](https://img.shields.io/badge/tech%20doc-PDF%2029%20pages-0f766e)](docs/智诊通-技术文档.pdf)
 
 ---
 
@@ -21,8 +21,8 @@ cd frontend && pnpm verify:all   # lint → tsc → vitest → mvn test → e2e�
 ```
 
 - **证据页**：[国赛评委 2 分钟速览证据页](docs/evidence.html)（零外链离线 `file://` 可直开）
-- **跨院重复检查**：[真实截图](docs/assets/screens-20261118/records-duplicate.png)（命中两项，列出两家医院出处与依据）
-- **给医生的一页纸**：[就诊摘要真实截图](docs/assets/screens-20261118/summary.png)（两家医院十次记录压成一页）
+- **跨院重复检查**：[真实截图](docs/assets/screens-20261224/records-timeline-dup.png)（命中两项，列出两家医院出处与依据）
+- **给医生的一页纸**：[就诊摘要真实截图](docs/assets/screens-20261224/summary-brief.png)（一次性摘要链接 + 离线 SVG 二维码 + 医生 30 秒 5 行速览）
 
 > **⚠️ 环境硬下限：Node.js ≥ 22.22** —— 测试 DOM 环境 `jsdom` 31 要求 `^22.22.2 || ^24.15.0 || >=26.0.0`，Node 20 下其传递依赖 `undici` 8 加载即抛 `TypeError`。请使用已验证的 Node 22 环境，或按根目录 `.nvmrc` 执行 `nvm use`；容器化时选择官方 Node 22 镜像（仓库 `docker-compose.yml` 只提供 MySQL / pgvector）。
 
@@ -109,12 +109,12 @@ cd frontend && pnpm verify:all      # lint → tsc → vitest → mvn test → e
 
 ## 界面预览
 
-本地运行、种子数据复位后的真实截图（全部 13 张在 [`docs/assets/screens-20261118/`](docs/assets/screens-20261118/)，非示意图）。
+本地运行、种子数据复位后的真实截图（最新 2026-12-24 实机图与架构图在 [`docs/assets/screens-20261224/`](docs/assets/screens-20261224/)，历史存档在 [`docs/assets/screens-20261118/`](docs/assets/screens-20261118/)）。
 
 | | |
 | --- | --- |
-| <img src="docs/assets/screens-20261118/today.png" width="430" alt="首页：今日服药与待办"><br>**首页** —— 今天几个服药时间点、餐前还是餐后、处方原文怎么写的，一眼看完 | <img src="docs/assets/screens-20261118/records-duplicate.png" width="430" alt="跨院重复检查"><br>**跨院重复检查** —— 命中两项，各列出两家医院的出处、相隔天数与判断依据；只提示不判断 |
-| <img src="docs/assets/screens-20261118/chat-redact-band.png" width="430" alt="AI 导诊：发送前遮蔽手机号"><br>**AI 导诊** —— 手机号在离开设备之前就被遮蔽，"将遮蔽 1 处个人信息"是实时算的 | <img src="docs/assets/screens-20261118/summary.png" width="430" alt="就诊摘要：给医生的一页纸"><br>**给医生的一页纸（就诊摘要）** —— 两家医院十次记录压成一页，打印或复制，带去门诊给医生看 |
+| <img src="docs/assets/screens-20261224/today-home.png" width="430" alt="首页：今日健康简报与服药时段"><br>**首页** —— 今日健康简报、3 个服药时间点与处方原文提示，一眼看完 | <img src="docs/assets/screens-20261224/records-timeline-dup.png" width="430" alt="跨院时间轴与重复检查"><br>**跨院时间轴与重复检查** —— 命中空腹血糖与糖化血红蛋白两项，各列出两家医院出处、相隔天数与判断依据；只提示不判断 |
+| <img src="docs/assets/screens-20261224/chat-triage-redact.png" width="430" alt="AI 导诊：脱敏消息、科室推荐、号源与三段就诊时间线"><br>**AI 导诊** —— 手机号端侧脱敏为 `138****5678`，同屏给出科室卡、AI 自检结果、双院区可约号源与三段就诊时间线 | <img src="docs/assets/screens-20261224/summary-brief.png" width="430" alt="就诊摘要：给医生的一页纸与一次性二维码"><br>**给医生的一页纸（就诊摘要）** —— 一次性脱敏摘要链接、离线 SVG 二维码与医生 30 秒 5 行速览，打印或复制带去门诊 |
 
 ---
 
@@ -362,7 +362,7 @@ cd frontend && pnpm verify:all      # lint → tsc → vitest → mvn test → e
 | AI 候补/改约备选方案 | ✅ 已实现（2026-12-16） | Scheduler 在医院无此科/两周无号时调用工具层收集同科室其他院区与替代科室的可约时段，下发新的 `booking_alternatives` 生成式卡片（最多 4 条，附原因与“去挂号页确认”链接，不自动占号）；新增测试覆盖滨江无皮肤科时推荐解放路备选 |
 | 随访反馈与医生摘要 | ✅ 已实现（2026-12-16） | 新增 `follow_up_feedback` 表；患者可对随访计划回填症状变化/用药情况/是否复查/备注，提交时自动快照当前成员最近自测指标；后端提供患者提交与医生查看接口；BFF `POST /api/care/followup-summary` 有 LLM 时生成摘要并经 Reviewer 安全规则，无 Key/失败/被拦截时回退规则拼接；医生工作台展示摘要与最近反馈 |
 | MySQL profile | ✅ 建库脚本已补全 | `schema-mysql.sql` 覆盖全部业务表（含对话历史、到院进度、院方凭据、HIS 推送幂等、绑定/调阅审计、医生档案、摘要分享、管理员院区范围）；`data.sql` 的 `MERGE ... KEY` 已换成 H2/MySQL 通用的 `INSERT IGNORE`，种子可在 MySQL 8 执行。默认演示仍走 H2 内存库 |
-| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1190 个用例**（前端 70 文件 1043 通过 + 5 跳过、后端 17 类 142 用例；全量并发下 1 项超时重试用例单跑通过）；`typecheck` 0 errors、`lint` **0 errors, 0 warnings**；覆盖 7 类红线与子句阴性防误触（34 条）、中英文提示词与档案/记忆间接注入（18 条）、话题切换与追问逃逸（15 条）、四维自审与同族交叉过敏/倒装剂量拦截、低分闭环重试、LLM 降级、多轮滑窗与 `memory.summary`、MCP 握手、SW 离线注册与断网补发队列、适配器幂等/故障注入、医生端隐私收敛与 `DOCTOR_DENIED` 审计、院区管理员越权 403 与预约乐观锁、提醒引擎幂等、接口状态码。另有 E2E 三套脚本实测全绿（`e2e:prod` 13/13、`e2e:multiturn` 19/19、`e2e:regressions` 9/9） |
+| 单元测试覆盖率 | ⚠️ 不设门槛 | 共 **1210 个用例**（前端 71 文件 1060 通过 + 5 跳过、后端 18 类 145 通过，0 失败）；`typecheck` 0 errors、`lint` **0 errors, 0 warnings**；覆盖 7 类红线与子句阴性防误触（34 条）、中英文提示词与档案/记忆间接注入（18 条）、话题切换与追问逃逸（15 条）、四维自审与同族交叉过敏/倒装剂量拦截、低分闭环重试、LLM 降级、多轮滑窗与 `memory.summary`、MCP 握手、SW 离线注册与断网补发队列、SSE 并发槽全生命周期持有、代理路径白名单守卫、适配器幂等/故障注入、锁内编程式事务防并发超卖、多成员接诊隔离、医生端隐私收敛与 `DOCTOR_DENIED` 审计、院区管理员越权 403 与预约乐观锁、提醒引擎幂等、接口状态码。另有 E2E 三套脚本实测全绿（`e2e:prod` 13/13、`e2e:multiturn` 19/19、`e2e:regressions` 9/9） |
 
 > **逐项能力核对**（什么能用、什么不能用、按代码而非文档）见 [`HANDOFF.md` §二·五](HANDOFF.md)。
 
@@ -518,7 +518,7 @@ zhidao/
 - **前端**：React 18、Vite 6、TypeScript 5.7、React Router 6、Tailwind 3、Zustand 5、TanStack Query 5、Vercel AI SDK 4、Hono 4、idb 8、pdfjs-dist 6、zod 3
 - **端侧 AI**：`@huggingface/transformers` 4（ONNX NER 脱敏模型，权重按需下载且不入库）
 - **后端**：Spring Boot 3.2.5（web / security / validation / actuator）、MyBatis-Plus 3.5.6、JJWT 0.12.5、H2（默认）/ MySQL 8
-- **测试**：Vitest 2 + Testing Library + jsdom（前端 70 文件 1043 通过 + 5 跳过）、JUnit 5（后端 17 类 142 用例）
+- **测试**：Vitest 2 + Testing Library + jsdom（前端 71 文件 1060 通过 + 5 跳过）、JUnit 5（后端 18 类 145 用例）
 
 > **中文 Windows 注意**：`pom.xml` 已固化 UTF-8，四项设置缺一处就会有中文乱码且不报错，详见 `HANDOFF.md` §五。
 >
@@ -578,7 +578,7 @@ zhidao/
 
 ---
 
-> **提交前提醒（2026-12-27 国赛截止）**：演示视频尚未录制（需 5–8 分钟 1080p MP4）；公网在线演示明确不做（见 [`docs/01`](docs/01-比赛要求速查.md) §3.4）；`docs/assets/screens-20261118/` 截图需按最新页面重拍更新，不伪造。
+> **提交前提醒（2026-12-27 国赛截止）**：演示视频尚未录制（需 5–8 分钟 1080p MP4）；公网在线演示明确不做（见 [`docs/01`](docs/01-比赛要求速查.md) §3.4）。
 
 <div align="right">
 

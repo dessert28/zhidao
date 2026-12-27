@@ -143,11 +143,14 @@ export function HospitalNav({ hospitalCode, department, visitTime, needsFasting 
         </span>
       </SectionTitle>
 
-      {/* 现在该去哪 —— 单独摘出来放大，这是患者最需要的一行 */}
+      {/* 现在该去哪 —— Apple Maps 同款双环呼吸定位信标焦点卡 */}
       {current ? (
-        <div className="mb-3 rounded-xl border border-gray-200 border-l-4 border-l-brand-700 bg-surface p-4">
+        <div className="apple-glass mb-3 animate-fade-up rounded-2xl border border-brand-300/80 border-l-4 border-l-brand-600 p-4 shadow-apple">
           <div className="flex items-center gap-2 text-xs font-medium text-brand-700">
-            <span className="flex h-1.5 w-1.5 rounded-full bg-action" />
+            <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400/60 motion-reduce:hidden" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-action" />
+            </span>
             现在去这里
           </div>
           <div className="mt-1.5 text-base font-semibold text-gray-900">
@@ -160,20 +163,41 @@ export function HospitalNav({ hospitalCode, department, visitTime, needsFasting 
         </div>
       ) : null}
 
-      {/* 完整路线 */}
-      <ol className="space-y-2">
-        {route.steps.map((step) => {
+      {/* 完整路线（带纵向流向引导线） */}
+      <ol className="relative space-y-2">
+        {route.steps.map((step, idx) => {
           const meta = STATUS_META[step.status];
           const open = expanded === step.order;
+          const isLast = idx === route.steps.length - 1;
+          const nextStep = route.steps[idx + 1];
+          const flowLine =
+            step.status === 'DONE' && nextStep && (nextStep.status === 'CURRENT' || nextStep.status === 'DONE');
           return (
-            <li key={step.order}>
+            <li key={step.order} className="relative">
+              {!isLast ? (
+                <span
+                  aria-hidden="true"
+                  className={
+                    'pointer-events-none absolute bottom-[-0.75rem] left-[1.0625rem] top-7 w-0.5 rounded-full ' +
+                    (flowLine ? 'nav-flow-track' : 'bg-gray-200/80')
+                  }
+                />
+              ) : null}
               <button
                 type="button"
                 onClick={() => setExpanded(open ? null : step.order)}
-                className={`w-full rounded-xl border p-3 text-left transition-colors ${meta.ring}`}
+                className={`relative z-10 w-full rounded-2xl border p-3 text-left transition-[transform,background-color,border-color,box-shadow] duration-150 ease-apple active:scale-[0.99] ${meta.ring}`}
               >
                 <div className="flex items-start gap-2.5">
-                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
+                  <span className="relative mt-1.5 flex h-2.5 w-2.5 shrink-0 items-center justify-center">
+                    {step.status === 'CURRENT' ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 animate-ping rounded-full bg-brand-400/55 motion-reduce:hidden"
+                      />
+                    ) : null}
+                    <span className={`relative h-2 w-2 rounded-full ${meta.dot}`} />
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       <span className={`text-sm font-medium ${meta.text}`}>
@@ -183,7 +207,7 @@ export function HospitalNav({ hospitalCode, department, visitTime, needsFasting 
                         {step.place.building} {step.place.floor}
                       </span>
                       {step.status === 'CURRENT' ? (
-                        <span className="ml-auto rounded bg-action px-1.5 py-0.5 text-xs text-white">
+                        <span className="ml-auto rounded-full bg-action px-2 py-0.5 text-xs text-white shadow-sm">
                           现在去
                         </span>
                       ) : step.status === 'DONE' ? (
@@ -197,7 +221,7 @@ export function HospitalNav({ hospitalCode, department, visitTime, needsFasting 
 
                     {/* 折叠时只显示地点，展开才显示走法与注意事项 */}
                     {open ? (
-                      <>
+                      <div className="animate-slide-down">
                         <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
                           {step.place.directions}
                         </p>
@@ -205,7 +229,7 @@ export function HospitalNav({ hospitalCode, department, visitTime, needsFasting 
                           <p className="mt-1 text-xs text-gray-400">开放时间：{step.place.openHours}</p>
                         ) : null}
                         {step.note ? (
-                          <p className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-xs leading-relaxed text-amber-800">
+                          <p className="mt-1.5 rounded-lg bg-amber-50 px-2 py-1 text-xs leading-relaxed text-amber-800">
                             {step.note}
                           </p>
                         ) : null}
@@ -214,7 +238,7 @@ export function HospitalNav({ hospitalCode, department, visitTime, needsFasting 
                             预计耗时约 {step.place.estMinutes} 分钟
                           </p>
                         ) : null}
-                      </>
+                      </div>
                     ) : (
                       <p className="mt-0.5 truncate text-xs text-gray-400">{step.place.directions}</p>
                     )}

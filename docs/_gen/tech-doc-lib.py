@@ -59,8 +59,8 @@ def set_run_font(run, name=CN_FONT, size=None, bold=None, color=None):
         run.font.color.rgb = color
 
 
-def add_par(doc, text="", size=10.2, bold=False, color=None, align=None,
-            space_before=0, space_after=3, indent=None, line=1.24, font=CN_FONT):
+def add_par(doc, text="", size=9.9, bold=False, color=None, align=None,
+            space_before=0, space_after=2.0, indent=None, line=1.17, font=CN_FONT):
     p = doc.add_paragraph()
     pf = p.paragraph_format
     pf.space_before = Pt(space_before)
@@ -102,15 +102,15 @@ def add_heading(doc, text, level=1):
         p.paragraph_format.keep_with_next = True
         return p
     if level == 2:
-        p = add_par(doc, "", space_before=9, space_after=4)
+        p = add_par(doc, "", space_before=7, space_after=2.5)
         run = p.add_run(text)
         set_run_font(run, CN_FONT, 12, True, DARK)
         # 标题不能孤零零落在页底，必须与后文同页
         p.paragraph_format.keep_with_next = True
         return p
-    p = add_par(doc, "", space_before=5, space_after=2)
+    p = add_par(doc, "", space_before=3.5, space_after=1.5)
     run = p.add_run(text)
-    set_run_font(run, CN_FONT, 10.5, True, GRAY)
+    set_run_font(run, CN_FONT, 10.3, True, GRAY)
     p.paragraph_format.keep_with_next = True
     return p
 
@@ -120,8 +120,8 @@ def add_bullet(doc, text, size=10.5, indent=0.55):
     pf = p.paragraph_format
     pf.left_indent = Cm(indent)
     pf.space_before = Pt(0)
-    pf.space_after = Pt(2)
-    pf.line_spacing = 1.32
+    pf.space_after = Pt(1.5)
+    pf.line_spacing = 1.22
     run = p.add_run("· ")
     set_run_font(run, CN_FONT, size, False, BRAND)
     # 支持 **加粗** 片段
@@ -165,11 +165,11 @@ def add_code_block(doc, code, size=8.3):
         pf = p.paragraph_format
         pf.space_before = Pt(0)
         pf.space_after = Pt(0)
-        pf.line_spacing = 1.18
+        pf.line_spacing = 1.13
         run = p.add_run(line if line else " ")
         set_run_font(run, MONO_FONT, size, False, RGBColor(0x37, 0x41, 0x51))
     # 单元格内边距
-    set_cell_margins(cell, 80, 120)
+    set_cell_margins(cell, 52, 110)
 
 
 def shade(cell, hex_color):
@@ -194,7 +194,7 @@ def set_cell_borders(cell, hex_color="D1D5DB", sz="4"):
     tcPr.append(borders)
 
 
-def set_cell_margins(cell, top=22, left=82):
+def set_cell_margins(cell, top=16, left=76):
     tcPr = cell._tc.get_or_add_tcPr()
     mar = OxmlElement("w:tcMar")
     for k, v in (("top", top), ("bottom", top), ("left", left), ("right", left)):
@@ -216,6 +216,143 @@ def _no_split_row(row):
     cant = OxmlElement("w:cantSplit")
     cant.set(qn("w:val"), "true")
     trPr.append(cant)
+
+
+def _set_cell_width_cm(cell, width_cm):
+    """同时设置 cell.width 与 XML w:tcW（dxa），确保 Word 严格按宽度渲染。"""
+    cell.width = Cm(width_cm)
+    tcPr = cell._tc.get_or_add_tcPr()
+    old = tcPr.find(qn("w:tcW"))
+    if old is not None:
+        tcPr.remove(old)
+    tcW = OxmlElement("w:tcW")
+    tcW.set(qn("w:w"), str(int(round(width_cm * 566.929))))
+    tcW.set(qn("w:type"), "dxa")
+    tcPr.append(tcW)
+
+
+def _set_table_fixed_cm(tbl, col_widths_cm):
+    """锁定表格为 fixed layout 并写入总宽度与网格列宽。"""
+    tbl.autofit = False
+    tblPr = tbl._tbl.tblPr
+    total_dxa = int(round(sum(col_widths_cm) * 566.929))
+
+    for tag in ("w:tblW", "w:tblLayout", "w:tblBorders"):
+        old = tblPr.find(qn(tag))
+        if old is not None:
+            tblPr.remove(old)
+
+    tblW = OxmlElement("w:tblW")
+    tblW.set(qn("w:w"), str(total_dxa))
+    tblW.set(qn("w:type"), "dxa")
+    tblPr.append(tblW)
+
+    tblLayout = OxmlElement("w:tblLayout")
+    tblLayout.set(qn("w:type"), "fixed")
+    tblPr.append(tblLayout)
+
+    tblBorders = OxmlElement("w:tblBorders")
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        el = OxmlElement(f"w:{edge}")
+        el.set(qn("w:val"), "none")
+        tblBorders.append(el)
+    tblPr.append(tblBorders)
+
+    tblGrid = tbl._tbl.find(qn("w:tblGrid"))
+    if tblGrid is not None:
+        tbl._tbl.remove(tblGrid)
+    tblGrid = OxmlElement("w:tblGrid")
+    for w in col_widths_cm:
+        gc = OxmlElement("w:gridCol")
+        gc.set(qn("w:w"), str(int(round(w * 566.929))))
+        tblGrid.append(gc)
+    tbl._tbl.insert(1, tblGrid)
+
+
+def _clear_cell_borders(cell):
+    tcPr = cell._tc.get_or_add_tcPr()
+    old = tcPr.find(qn("w:tcBorders"))
+    if old is not None:
+        tcPr.remove(old)
+    borders = OxmlElement("w:tcBorders")
+    for edge in ("top", "left", "bottom", "right"):
+        el = OxmlElement(f"w:{edge}")
+        el.set(qn("w:val"), "none")
+        borders.append(el)
+    tcPr.append(borders)
+
+
+def _fill_figure_cell(cell, img_path, caption, img_width_cm, border_hex="E5E7EB"):
+    shade(cell, "FFFFFF")
+    set_cell_borders(cell, border_hex, "4")
+    set_cell_margins(cell, top=80, left=80)
+    cell.text = ""
+
+    p_img = cell.paragraphs[0]
+    p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_img.paragraph_format.space_before = Pt(0)
+    p_img.paragraph_format.space_after = Pt(3)
+    p_img.paragraph_format.line_spacing = 1.0
+    run_img = p_img.add_run()
+    run_img.add_picture(img_path, width=Cm(img_width_cm))
+
+    p_cap = cell.add_paragraph()
+    p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_cap.paragraph_format.space_before = Pt(0)
+    p_cap.paragraph_format.space_after = Pt(0)
+    p_cap.paragraph_format.line_spacing = 1.15
+    run_cap = p_cap.add_run(caption)
+    set_run_font(run_cap, CN_FONT, 8.6, False, GRAY)
+
+
+def add_figure(doc, img_path, caption, width_cm=14.8):
+    """单格浅灰细边框白底居中嵌图 + 下方居中图注，防跨页断裂。"""
+    card_w = width_cm + 0.4
+    tbl = doc.add_table(rows=1, cols=1)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_fixed_cm(tbl, [card_w])
+    row = tbl.rows[0]
+    _no_split_row(row)
+    cell = row.cells[0]
+    _set_cell_width_cm(cell, card_w)
+    _fill_figure_cell(cell, img_path, caption, width_cm)
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(2)
+    p.paragraph_format.line_spacing = Pt(3)
+    return tbl
+
+
+def add_figure_pair(doc, left_path, left_caption, right_path, right_caption, col_width_cm=7.6):
+    """两列并排展示两张截图与各自居中图注，浅灰细边框、防跨页断裂。"""
+    cell_w = col_width_cm + 0.34
+    gap_w = 0.34
+    tbl = doc.add_table(rows=1, cols=3)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_fixed_cm(tbl, [cell_w, gap_w, cell_w])
+    row = tbl.rows[0]
+    _no_split_row(row)
+
+    c_left, c_gap, c_right = row.cells[0], row.cells[1], row.cells[2]
+    _set_cell_width_cm(c_left, cell_w)
+    _set_cell_width_cm(c_gap, gap_w)
+    _set_cell_width_cm(c_right, cell_w)
+
+    _fill_figure_cell(c_left, left_path, left_caption, col_width_cm)
+    _fill_figure_cell(c_right, right_path, right_caption, col_width_cm)
+
+    c_gap.text = ""
+    _clear_cell_borders(c_gap)
+    set_cell_margins(c_gap, top=0, left=0)
+    p_gap = c_gap.paragraphs[0]
+    p_gap.paragraph_format.space_before = Pt(0)
+    p_gap.paragraph_format.space_after = Pt(0)
+
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(2)
+    p.paragraph_format.line_spacing = Pt(3)
+    return tbl
 
 
 def _repeat_header(row):
@@ -243,6 +380,7 @@ def add_table(doc, headers, rows, widths=None, size=8.6, header_bg="0F766E"):
         p = cell.paragraphs[0]
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.keep_with_next = True
         run = p.add_run(h)
         set_run_font(run, CN_FONT, size, True, RGBColor(0xFF, 0xFF, 0xFF))
 
@@ -259,7 +397,7 @@ def add_table(doc, headers, rows, widths=None, size=8.6, header_bg="0F766E"):
             p = cell.paragraphs[0]
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.line_spacing = 1.16
+            p.paragraph_format.line_spacing = 1.12
             _add_rich(p, str(val), size)
 
     if widths:
@@ -276,7 +414,7 @@ def add_callout(doc, title, body, bg="F0FDFA", border="99F6E4", title_color=BRAN
     cell = tbl.cell(0, 0)
     shade(cell, bg)
     set_cell_borders(cell, border, "8")
-    set_cell_margins(cell, 80, 120)
+    set_cell_margins(cell, 52, 110)
     cell.text = ""
     p = cell.paragraphs[0]
     p.paragraph_format.space_before = Pt(0)
