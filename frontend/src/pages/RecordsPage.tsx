@@ -45,7 +45,7 @@ import {
 import { SubPageHeader } from '../components/ui/SubPageHeader';
 import { SectionTitle } from '../components/ui/SectionTitle';
 import { Clamp, Fold } from '../components/ui/Fold';
-import { ChevronRightIcon, PlusIcon } from '../components/ui/icons';
+import { ChevronRightIcon, LockIcon, PlusIcon } from '../components/ui/icons';
 import { QueueEstimateCard } from '../components/QueueEstimateCard';
 import { CancelBookingButton } from '../components/CancelBookingButton';
 import { ReportSection } from '../components/ReportSection';
@@ -636,6 +636,33 @@ function UploadSection({
           </button>
         </div>
 
+        {busy && !draft ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="relative mt-3 animate-fade-up overflow-hidden rounded-2xl border border-brand-200 bg-brand-50/55 px-3.5 py-3 shadow-card"
+          >
+            <span aria-hidden="true" className="privacy-laser-beam" />
+            <div className="relative z-10 flex items-center gap-2.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface text-brand-700 shadow-sm">
+                <LockIcon size={14} className="animate-pulse" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-brand-800">
+                  {file && file.type.startsWith('image/')
+                    ? '正在识别图文并执行出关口脱敏…'
+                    : '正在本机提取并执行端侧隐私脱敏…'}
+                </div>
+                <p className="mt-0.5 text-2xs text-gray-600">
+                  {file && file.type.startsWith('image/')
+                    ? '识别出的文本字段将在服务端出关口再次脱敏后回显校对。'
+                    : '原文留在本机浏览器中，不会上传到服务器。'}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
         {draft ? (
           <div className="mt-3 space-y-2">
             {metaConflict ? (
@@ -1136,11 +1163,11 @@ function DuplicateExamSection({ findings }: { findings: DuplicateFinding[] }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-sm font-medium text-amber-900">{f.item}</span>
-                    {/* 两次检查压成一行：用户仍能自己核对出处，卡片不再被长院名撑开 */}
+                    {/* 两次检查完整展示院区名并配轻底胶囊，一眼看出「跨院」对比 */}
                     {first && second ? (
-                      <span className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-amber-800">
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-amber-800">
                         <span
-                          className="max-w-[8.5rem] truncate"
+                          className="rounded border border-amber-200/80 bg-surface/80 px-1.5 py-0.5 font-medium"
                           title={hospitalName(first.hospitalCode)}
                         >
                           {hospitalName(first.hospitalCode)}
@@ -1148,7 +1175,7 @@ function DuplicateExamSection({ findings }: { findings: DuplicateFinding[] }) {
                         <span className="tabular-nums">{monthDay(first.visitDate)}</span>
                         <span aria-hidden="true">→</span>
                         <span
-                          className="max-w-[8.5rem] truncate"
+                          className="rounded border border-amber-200/80 bg-surface/80 px-1.5 py-0.5 font-medium"
                           title={hospitalName(second.hospitalCode)}
                         >
                           {hospitalName(second.hospitalCode)}
@@ -1361,12 +1388,20 @@ function TimelineSection({
           </div>
         </div>
       ) : view === 'timeline' ? (
-        <ol className="space-y-3">
+        <ol key={`${view}-${hospital}-${department}`} className="space-y-3">
           {sorted.map((r, i) => {
             const brief = conciseBrief(r.diagnosisBrief, r.ocrText);
             const tone = HOSPITAL_TONE[r.hospitalCode] ?? TONE_FALLBACK;
             return (
-              <li key={r.id} className="relative flex gap-3">
+              <li
+                key={r.id}
+                style={
+                  i < 6 ? { animationDelay: `${Math.min(i, 5) * 35}ms` } : undefined
+                }
+                className={
+                  'relative flex gap-3 ' + (i < 6 ? 'animate-fade-up' : '')
+                }
+              >
                 <div className="relative flex w-3 shrink-0 justify-center" aria-hidden="true">
                   {i < sorted.length - 1 ? (
                     <span className="absolute top-4 bottom-[-0.75rem] w-px bg-gray-200" />
@@ -1378,7 +1413,7 @@ function TimelineSection({
                     }
                   />
                 </div>
-                <article className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-surface p-3.5">
+                <article className="min-w-0 flex-1 rounded-2xl border border-gray-200/80 bg-surface p-3.5 shadow-card transition-shadow duration-200 hover:shadow-apple">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <time dateTime={r.visitDate} className="text-xs tabular-nums text-gray-500">
                       {shortDate(r.visitDate)}
@@ -1514,7 +1549,7 @@ function HospitalChip({ code }: { code: string }) {
     <span
       title={name}
       className={
-        'inline-block max-w-[11rem] truncate rounded border px-1.5 py-0.5 align-middle text-xs ' +
+        'inline-block max-w-full break-words rounded border px-1.5 py-0.5 align-middle text-xs ' +
         tone.badge
       }
     >

@@ -213,6 +213,18 @@ public class BookingController {
         return ApiResult.ok(bookingService.checkIn(CurrentUser.id(), id));
     }
 
+    /**
+     * 撤销自助签到（"我还没到院" / 点错了）。
+     *
+     * <p>只清掉我们本地记的 checkinAt，不改预约状态，也不影响院方系统。
+     * 患者在自助机或分诊台已经正式报到的话，院方排队不受影响 ——
+     * 界面上必须写明这一点，否则会让人以为撤销了就等于没去过医院。
+     */
+    @DeleteMapping("/{id}/checkin")
+    public ApiResult<BookingOrder> undoCheckin(@PathVariable long id) {
+        return ApiResult.ok(bookingService.undoCheckIn(CurrentUser.id(), id));
+    }
+
     /** 改约：同院区同科室换就诊时间 */
     @PostMapping("/{id}/reschedule")
     public ApiResult<BookingOrder> reschedule(@PathVariable long id,

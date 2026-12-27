@@ -1074,6 +1074,7 @@ describe('/api/chat 路由级会话复位与安全审查', () => {
     const clarifyIdx = mixedClarify.events.findIndex((e) => e.type === 'clarify');
     expect(boundaryCaveatIdx).toBeGreaterThanOrEqual(0);
     expect(boundaryCaveatIdx).toBeLessThan(clarifyIdx);
+    expect(mixedClarify.tokens.join('')).toContain('不建议自行购药服用');
     expect(mixedClarify.tokens.join('')).not.toContain('布洛芬');
 
     // 2. 症状完整（ok 态）时边界 caveat 只发一次，不重复

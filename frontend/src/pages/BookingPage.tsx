@@ -32,6 +32,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ParticleBurst } from '../components/ui/ParticleBurst';
 import { SectionTitle } from '../components/ui/SectionTitle';
 import { ChevronLeftIcon, ChevronRightIcon } from '../components/ui/icons';
 import {
@@ -42,6 +43,7 @@ import {
   getSlots,
   loadHospitalCatalog,
   type BackendFailure,
+  type BookingOrder,
   type DoctorOption,
   type HospitalCatalogEntry,
   type SlotItem,
@@ -117,7 +119,10 @@ export default function BookingPage() {
 
   const [selected, setSelected] = useState<SlotItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string; order?: BookingOrder } | null>(
+    null,
+  );
+  const [passBurstKey, setPassBurstKey] = useState(0);
 
   const [bootError, setBootError] = useState<BackendFailure | null>(null);
   /** 目录加载完（成功或失败）都置 true，用来区分"还在加载"和"确实没有可约院区" */
@@ -343,8 +348,10 @@ export default function BookingPage() {
     setSubmitting(false);
 
     if (r.ok) {
+      setPassBurstKey((k) => k + 1);
       setResult({
         ok: true,
+        order: r.data,
         text: `已挂上 ${shortDateAndWeek(date).md} ${selected.visitTime.slice(11, 16)} 的号，可以在「我的病历」或「到院」查看。`,
       });
       // 重新拉一次号源：这个时段余量可能刚好变成 0。
@@ -576,9 +583,9 @@ export default function BookingPage() {
                   onClick={() => setDate(d)}
                   aria-label={`${md} ${rel}`}
                   className={
-                    'flex min-w-[62px] shrink-0 flex-col items-center rounded-xl border px-2 py-1.5 text-xs transition-all duration-150 ' +
+                    'flex min-w-[62px] shrink-0 flex-col items-center rounded-xl border px-2 py-1.5 text-xs transition-[transform,background-color,border-color,box-shadow] duration-150 ease-spring active:scale-[0.96] ' +
                     (active
-                      ? 'border-brand-500 bg-action text-white shadow-card'
+                      ? 'border-brand-500 bg-action text-white shadow-apple'
                       : 'border-gray-200 bg-surface text-gray-600 hover:-translate-y-px hover:border-brand-300 hover:shadow-card')
                   }
                 >
@@ -638,12 +645,12 @@ export default function BookingPage() {
                   disabled={full}
                   onClick={() => setSelected(active ? null : s)}
                   className={
-                    'rounded-lg border px-2 py-2 text-center transition-colors ' +
+                    'rounded-xl border px-2 py-2 text-center transition-[transform,background-color,border-color,box-shadow] duration-150 ease-spring active:scale-[0.97] ' +
                     (full
                       ? 'cursor-not-allowed border-gray-100 bg-gray-50 text-gray-300'
                       : active
-                        ? 'border-brand-500 bg-action text-white'
-                        : 'border-gray-200 bg-surface text-gray-700 hover:border-brand-300')
+                        ? 'border-brand-500 bg-action text-white shadow-apple'
+                        : 'border-gray-200 bg-surface text-gray-700 hover:-translate-y-px hover:border-brand-300 hover:shadow-card')
                   }
                 >
                   <div className="text-sm font-medium tabular-nums">{s.visitTime.slice(11, 16)}</div>
@@ -662,53 +669,121 @@ export default function BookingPage() {
         )}
       </Section>
 
-      {/* ---------- 确认 ---------- */}
+      {/* ---------- 确认 / Apple Wallet 预约凭证 ---------- */}
       {selected ? (
-        <section className="rounded-xl border border-brand-200 bg-surface p-4">
-          <h2 className="text-sm font-medium text-gray-700">确认挂号信息</h2>
-          <dl className="mt-2 space-y-1.5 text-sm">
-            <Row label="院区" value={current?.name ?? hospitalCode} />
-            <Row label="科室" value={department} />
-            <Row
-              label="时间"
-              value={`${shortDateAndWeek(date).md} ${shortDateAndWeek(date).week} ${selected.visitTime.slice(11, 16)}`}
-            />
-            <Row label="医生" value={selected.doctorName} />
-          </dl>
-
-          {result ? (
-            <p
-              className={
-                'mt-3 rounded-lg px-3 py-2 text-xs leading-relaxed ' +
-                (result.ok ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-800')
-              }
-            >
-              {result.text}
-            </p>
-          ) : null}
-
-          {result?.ok ? (
-            <div className="mt-3 flex gap-2">
-              <Link
-                to="/visit"
-                className="rounded-lg bg-action px-3 py-1.5 text-xs font-medium text-white"
-              >
-                到院后看怎么走 →
-              </Link>
-              <Link
-                to="/records"
-                className="rounded-lg border border-gray-200 bg-surface px-3 py-1.5 text-xs text-gray-700"
-              >
-                我的预约
-              </Link>
+        result?.ok ? (
+          <section
+            aria-label="预约凭证"
+            className="relative animate-scale-in overflow-hidden rounded-2xl border border-brand-200/90 bg-gradient-to-br from-brand-50/90 via-surface to-surface shadow-apple-lg"
+          >
+            {/* 顶部凭证头 + 扩散光波庆祝 */}
+            <div className="relative flex items-center justify-between gap-2 px-4 pb-3 pt-4">
+              <div className="flex items-center gap-2.5">
+                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-done-solid text-white shadow-sm">
+                  <ParticleBurst burstKey={passBurstKey} intensity="celebrate" />
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 8.5 6.5 12 13 4.5" className="check-draw-path animate-check-draw" />
+                  </svg>
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-gray-900">预约凭证 · 已锁定号源</h2>
+                  <p className="text-2xs text-brand-700">Apple Wallet 票据预览</p>
+                </div>
+              </div>
+              {result.order ? (
+                <span className="rounded-lg border border-brand-200 bg-surface px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-brand-800 shadow-sm">
+                  {result.order.externalOrderNo
+                    ? `单号 ${result.order.externalOrderNo}`
+                    : `#${result.order.id}`}
+                </span>
+              ) : null}
             </div>
-          ) : (
+
+            {/* 票据齿孔分割线 */}
+            <div className="relative flex items-center" aria-hidden="true">
+              <span className="-ml-2 h-4 w-4 shrink-0 rounded-full border border-brand-200/80 bg-gray-50" />
+              <span className="mx-1 h-px flex-1 border-t border-dashed border-brand-200" />
+              <span className="-mr-2 h-4 w-4 shrink-0 rounded-full border border-brand-200/80 bg-gray-50" />
+            </div>
+
+            <div className="px-4 pb-4 pt-3">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                <div>
+                  <dt className="text-2xs text-gray-400">院区</dt>
+                  <dd className="font-medium text-gray-900">{current?.name ?? hospitalCode}</dd>
+                </div>
+                <div>
+                  <dt className="text-2xs text-gray-400">科室</dt>
+                  <dd className="font-medium text-gray-900">{department}</dd>
+                </div>
+                <div>
+                  <dt className="text-2xs text-gray-400">时间</dt>
+                  <dd className="font-medium tabular-nums text-gray-900">
+                    {shortDateAndWeek(date).md} {shortDateAndWeek(date).week}{' '}
+                    {selected.visitTime.slice(11, 16)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-2xs text-gray-400">医生</dt>
+                  <dd className="font-medium text-gray-900">{selected.doctorName}</dd>
+                </div>
+              </dl>
+
+              <p className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-xs leading-relaxed text-green-700">
+                {result.text}
+              </p>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link
+                  to="/visit"
+                  className="inline-flex h-9 items-center rounded-xl bg-action px-3.5 text-xs font-medium text-white transition-[transform,background-color] duration-150 ease-spring hover:bg-action-hover active:scale-[0.97]"
+                >
+                  到院后看怎么走 →
+                </Link>
+                <Link
+                  to="/records"
+                  className="inline-flex h-9 items-center rounded-xl border border-gray-200 bg-surface px-3.5 text-xs text-gray-700 transition-[transform,border-color] duration-150 ease-spring hover:border-brand-300 active:scale-[0.97]"
+                >
+                  我的预约
+                </Link>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <section className="animate-fade-up rounded-2xl border border-brand-200 bg-surface p-4 shadow-apple">
+            <h2 className="text-sm font-medium text-gray-700">确认挂号信息</h2>
+            <dl className="mt-2 space-y-1.5 text-sm">
+              <Row label="院区" value={current?.name ?? hospitalCode} />
+              <Row label="科室" value={department} />
+              <Row
+                label="时间"
+                value={`${shortDateAndWeek(date).md} ${shortDateAndWeek(date).week} ${selected.visitTime.slice(11, 16)}`}
+              />
+              <Row label="医生" value={selected.doctorName} />
+            </dl>
+
+            {result ? (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+                {result.text}
+              </p>
+            ) : null}
+
             <div className="mt-3 flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => void confirm()}
                 disabled={submitting}
-                className="h-9 rounded-lg bg-action px-4 text-sm font-medium text-white disabled:cursor-not-allowed disabled:bg-gray-300"
+                className="h-9 rounded-xl bg-action px-4 text-sm font-medium text-white transition-[transform,background-color] duration-150 ease-spring hover:bg-action-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-gray-300"
               >
                 {submitting ? '正在挂号…' : '确认挂号'}
               </button>
@@ -716,8 +791,8 @@ export default function BookingPage() {
                 确认后会占用该号源，请确定时间合适再点
               </span>
             </div>
-          )}
-        </section>
+          </section>
+        )
       ) : null}
 
       <p className="text-xs leading-relaxed text-gray-400">

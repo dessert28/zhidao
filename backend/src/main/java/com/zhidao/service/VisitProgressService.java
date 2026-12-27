@@ -93,11 +93,14 @@ public class VisitProgressService {
             throw new BizException(40000, "状态只能是 DONE 或 SKIPPED");
         }
 
-        VisitStepProgress existing = mapper.selectOne(new LambdaQueryWrapper<VisitStepProgress>()
-                .eq(VisitStepProgress::getUserId, userId)
-                .eq(VisitStepProgress::getBookingId, bookingId)
-                .eq(VisitStepProgress::getNavKey, navKey)
-                .last("limit 1"));
+        /*
+         * 必须连逻辑删除的行一起查：撤销标记是软删除，唯一索引
+         * (user_id, booking_id, nav_key) 又不含 deleted。只查活跃行的话，
+         * 「撤销后再标记」会走 insert 并撞唯一索引 → 500，
+         * 患者看到的是点了没反应。
+         */
+        VisitStepProgress existing = mapper.selectAny(userId, bookingId, navKey);
+        LocalDateTime now = LocalDateTime.now();
 
         if (existing == null) {
             VisitStepProgress row = new VisitStepProgress();
@@ -105,12 +108,10 @@ public class VisitProgressService {
             row.setBookingId(bookingId);
             row.setNavKey(navKey);
             row.setState(normalized);
-            row.setDoneAt(LocalDateTime.now());
+            row.setDoneAt(now);
             mapper.insert(row);
         } else {
-            existing.setState(normalized);
-            existing.setDoneAt(LocalDateTime.now());
-            mapper.updateById(existing);
+            mapper.restore(existing.getId(), normalized, now, now);
         }
 
         log.info("流程进度标记 booking={} key={} state={}", bookingId, navKey, normalized);

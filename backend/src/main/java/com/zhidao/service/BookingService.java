@@ -1,6 +1,7 @@
 package com.zhidao.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhidao.adapter.HospitalAdapter;
 import com.zhidao.adapter.HospitalAdapterRegistry;
 import com.zhidao.common.BizException;
@@ -613,6 +614,48 @@ public class BookingService {
             throw new BizException(40905, "这张预约单已被其他操作修改，请刷新后重试。");
         }
         log.info("患者自助签到 order={} hospital={}", id, order.getHospitalCode());
+        return order;
+    }
+
+    /**
+     * 撤销自助签到：把本地记录的 checkinAt 清回 NULL。
+     *
+     * <p>和 {@link #checkIn} 一样幂等：本来就没签到直接返回原单。
+     * 已取消/已完成的单不允许再改签到记录：已完成的就诊记录不该被
+     * 撤销到院时间抹掉。
+     *
+     * <p>为什么用 LambdaUpdateWrapper 显式 {@code set(checkinAt, null)}：
+     * MyBatis-Plus 的 updateById 默认忽略 null 字段，直接把实体字段清空
+     * 再 updateById 并不会写库，接口看着成功、刷新后又回来了。
+     */
+    @Transactional
+    public BookingOrder undoCheckIn(long userId, long id) {
+        BookingOrder order = get(userId, id);
+
+        if (BookingOrder.STATUS_COMPLETED.equals(order.getStatus())
+                || BookingOrder.STATUS_CANCELLED.equals(order.getStatus())) {
+            throw new BizException(40904, "这个预约已结束，不能再撤销到院记录。");
+        }
+        if (order.getCheckinAt() == null) {
+            return order;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        int updated = bookingMapper.update(null, new LambdaUpdateWrapper<BookingOrder>()
+                .eq(BookingOrder::getId, id)
+                .eq(BookingOrder::getUserId, userId)
+                .eq(BookingOrder::getVersion, order.getVersion())
+                .set(BookingOrder::getCheckinAt, null)
+                .set(BookingOrder::getVersion, order.getVersion() + 1)
+                .set(BookingOrder::getUpdatedAt, now));
+        if (updated == 0) {
+            throw new BizException(40905, "这张预约单已被其他操作修改，请刷新后重试。");
+        }
+
+        order.setCheckinAt(null);
+        order.setVersion(order.getVersion() + 1);
+        order.setUpdatedAt(now);
+        log.info("患者撤销自助签到 order={} hospital={}", id, order.getHospitalCode());
         return order;
     }
 

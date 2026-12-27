@@ -907,6 +907,9 @@ async function handleChat(
       let boundaryCaveatEmitted = false;
       if (boundary.hit && boundary.mode === 'mixed' && !boundaryCaveatEmitted) {
         boundaryCaveatEmitted = true;
+        if (boundary.mixedLeadText) {
+          emit({ type: 'token', text: boundary.mixedLeadText });
+        }
         emit({ type: 'caveat', text: boundary.caveat });
       }
 

@@ -24,10 +24,10 @@ import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Card } from '../ui/Card';
 import { buttonClass } from '../ui/Button';
-import { currentRole, roleLabel } from '../../lib/api';
+import { currentRole, logout, roleLabel } from '../../lib/api';
 import { cn } from '../../lib/utils';
 import Logo from '../ui/Logo';
-import { HeartIcon, RecordsIcon, LockIcon } from '../ui/icons';
+import { HeartIcon, LockIcon, LogoutIcon, RecordsIcon } from '../ui/icons';
 
 const NAV = [
   { to: '/doctor', label: '患者工作台', icon: <HeartIcon size={16} />, exact: true },
@@ -78,6 +78,11 @@ export function DoctorShell({ title, subtitle, action, children }: DoctorShellPr
   const currentLabel =
     NAV.find((n) => isActive(pathname, n.to, n.exact))?.label ?? title;
 
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
+
   return (
     <div className="flex min-h-dvh bg-gray-50/70">
       {/* ---------------- 桌面侧栏 ---------------- */}
@@ -114,11 +119,19 @@ export function DoctorShell({ title, subtitle, action, children }: DoctorShellPr
           })}
         </nav>
 
-        <div className="mt-3 border-t border-gray-100 pt-3">
+        <div className="mt-3 space-y-2 border-t border-gray-100 pt-3">
           <div className="rounded-xl bg-gray-50/80 px-3 py-2.5 text-2xs leading-relaxed text-gray-500">
             <div className="font-medium text-gray-600">医生工作台</div>
             <div className="mt-0.5">接诊记录由医生填写；系统不提供 AI 诊断/用药建议</div>
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-surface px-3 py-2 text-xs font-medium text-gray-600 transition-[transform,background-color,border-color,color] duration-150 ease-spring hover:border-red-200 hover:bg-red-50 hover:text-red-700 active:scale-[0.98]"
+          >
+            <LogoutIcon size={14} />
+            退出登录
+          </button>
         </div>
       </aside>
 
@@ -130,7 +143,14 @@ export function DoctorShell({ title, subtitle, action, children }: DoctorShellPr
               <Logo size={22} />
               医生工作台
             </Link>
-            <span className="ml-auto text-2xs text-gray-400">医生工作台</span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-surface px-2.5 py-1 text-2xs font-medium text-gray-600 transition-[transform,background-color,border-color,color] duration-150 ease-spring hover:border-red-200 hover:bg-red-50 hover:text-red-700 active:scale-[0.97]"
+            >
+              <LogoutIcon size={12} />
+              退出登录
+            </button>
           </div>
           <nav
             aria-label="医生工作台导航"

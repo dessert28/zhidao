@@ -31,6 +31,7 @@ import { SectionTitle } from '../components/ui/SectionTitle';
 import {
   clearToken,
   ensureLogin,
+  failureMessage,
   getBookings,
   getNavRoute,
   getQueueEstimate,
@@ -55,6 +56,28 @@ interface VisitState {
   failure: BackendFailure | null;
   /** 当前该关注的那一单。null = 没有进行中的预约 */
   order: BookingOrder | null;
+}
+
+/**
+ * 挑"最该关注"的那一单。
+ *
+ * <p>排序规则刻意用「就诊时间最早且还没过」而不是「最近创建」：
+ * 患者可能同时有下周复查和今天看诊两单，进来该看到的是今天的那单。
+ * 已取消的、已经过去很久的不算。
+ *
+ * <p><b>必须排除 COMPLETED。</b>种子里有一条「刚刚完成的复诊记录」
+ * （visit_time = 启动时刻，status = COMPLETED，见 data.sql 的
+ * Z2-JFL-RECENT）。它比真正的下次预约时间更早，如果参与排序就会
+ * 一直霸占这一页：页面显示一条已完成的历史单，导航按时间推算又把
+ * 前几步算成已过、直接落到第 4 步「收费窗口」。
+ * 只有未结束的预约（CREATED / CONFIRMED）才需要院内导航。
+ */
+export function pickCurrentOrder(orders: BookingOrder[], nowMs: number = Date.now()): BookingOrder | null {
+  const active = orders
+    .filter((o) => o.status === 'CREATED' || o.status === 'CONFIRMED')
+    .filter((o) => new Date(o.visitTime).getTime() > nowMs - 12 * 3600_000)
+    .sort((a, b) => a.visitTime.localeCompare(b.visitTime));
+  return active[0] ?? null;
 }
 
 export default function VisitPage() {
@@ -85,20 +108,7 @@ export default function VisitPage() {
        */
       await loadHospitalCatalog();
       if (cancelled) return;
-      /*
-       * 挑"最该关注"的那一单。
-       *
-       * 排序规则刻意用「就诊时间最早且还没过」而不是「最近创建」：
-       * 患者可能同时有下周复查和今天看诊两单，进来该看到的是今天的那单。
-       * 已取消的、已经过去很久的不算。
-       */
-      const now = Date.now();
-      const active = r.data
-        .filter((o) => o.status !== 'CANCELLED')
-        .filter((o) => new Date(o.visitTime).getTime() > now - 12 * 3600_000)
-        .sort((a, b) => a.visitTime.localeCompare(b.visitTime));
-
-      setState({ loading: false, failure: null, order: active[0] ?? null });
+      setState({ loading: false, failure: null, order: pickCurrentOrder(r.data) });
     })();
     return () => {
       cancelled = true;
@@ -219,6 +229,8 @@ function VisitDetail({ order: initialOrder }: { order: BookingOrder }) {
   const [marks, setMarks] = useState<Record<string, StepState>>({});
   /** 正在提交的 navKey，用于禁用按钮防连点 */
   const [marking, setMarking] = useState<string | null>(null);
+  /** 标记失败时给患者看的原因；成功或下次点击时清掉 */
+  const [markError, setMarkError] = useState<string | null>(null);
 
   /**
    * 患者上传的检查单（如果有）。
@@ -301,6 +313,7 @@ function VisitDetail({ order: initialOrder }: { order: BookingOrder }) {
   const handleMark = useCallback(
     async (navKey: string, state: StepState | '') => {
       setMarking(navKey);
+      setMarkError(null);
       /*
        * 记住滚动位置。
        *
@@ -322,6 +335,9 @@ function VisitDetail({ order: initialOrder }: { order: BookingOrder }) {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => window.scrollTo({ top: scrollY }));
         });
+      } else {
+        // 以前这里静默吞掉失败：按钮点了没反应，患者只能以为页面卡死
+        setMarkError(failureMessage(r.failure));
       }
       setMarking(null);
     },
@@ -384,6 +400,13 @@ function VisitDetail({ order: initialOrder }: { order: BookingOrder }) {
       */}
       <CheckInCard order={order} onCheckedIn={setOrder} />
 
+      <p className="text-xs leading-relaxed text-gray-500">
+        这次来不了？
+        <Link to="/records" className="ml-1 text-brand-700 underline underline-offset-2">
+          去「我的病历」改约或退号 →
+        </Link>
+      </p>
+
       {/*
         检查单紧跟在签到卡之后。
         患者看完"现在去哪"和签到，下一个问题就是"医生让我做哪些检查"，
@@ -398,7 +421,13 @@ function VisitDetail({ order: initialOrder }: { order: BookingOrder }) {
       {queue ? <QueueBlock queue={queue} /> : null}
 
       {route && route.steps.length > 0 ? (
-        <StepsBlock route={route} marks={marks} onMark={handleMark} marking={marking} />
+        <StepsBlock
+          route={route}
+          marks={marks}
+          onMark={handleMark}
+          marking={marking}
+          error={markError}
+        />
       ) : !navError ? (
         <div className="rounded-xl border border-gray-200 bg-surface p-4 text-sm text-gray-400">
           这个院区还没有配置院内导航，可以到一楼服务台问路。
@@ -569,12 +598,15 @@ function StepsBlock({
   marks,
   onMark,
   marking,
+  error,
 }: {
   route: NavRoute;
   marks: Record<string, StepState>;
   onMark: (navKey: string, state: StepState | '') => void;
   /** 正在提交的 navKey，用来禁用重复点击 */
   marking: string | null;
+  /** 标记失败的原因；null 表示没有错误 */
+  error: string | null;
 }) {
   return (
     <section>
@@ -592,6 +624,15 @@ function StepsBlock({
       >
         到院怎么走
       </SectionTitle>
+
+      {error ? (
+        <p
+          role="alert"
+          className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-700"
+        >
+          标记没有保存：{error}
+        </p>
+      ) : null}
 
       <ol className="space-y-2">
         {route.steps.map((s, i) => {
@@ -647,41 +688,48 @@ function StepsBlock({
                 <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{s.note}</p>
               ) : null}
 
-              {/* 操作区：已结算的只给"撤销"，未结算的给"完成 / 跳过" */}
-              <div className="mt-2 flex items-center gap-3">
-                {settled ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onMark(key, '')}
-                    className="text-xs text-gray-500 underline underline-offset-2 hover:text-gray-800 disabled:opacity-50"
-                  >
-                    {busy ? '处理中…' : '撤销标记'}
-                  </button>
-                ) : (
-                  <>
+              {/*
+                操作区：已结算的只给"撤销"，未结算的给"完成 / 跳过"。
+                但按时间推算出来的 DONE 没有手动标记可撤 —— 点了也是
+                回到同一个推算结果。对它渲染"撤销标记"只会让患者
+                反复点一个永远不生效的按钮，所以只在手动标记过时给撤销。
+              */}
+              {!settled || marks[key] ? (
+                <div className="mt-2 flex items-center gap-3">
+                  {settled ? (
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => onMark(key, 'DONE')}
-                      className={
-                        'rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ' +
-                        (isCurrent ? 'bg-action text-white' : 'bg-gray-100 text-gray-700')
-                      }
+                      onClick={() => onMark(key, '')}
+                      className="text-xs text-gray-500 underline underline-offset-2 hover:text-gray-800 disabled:opacity-50"
                     >
-                      {busy ? '处理中…' : '做完了'}
+                      {busy ? '处理中…' : '撤销标记'}
                     </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => onMark(key, 'SKIPPED')}
-                      className="text-xs text-gray-400 underline underline-offset-2 hover:text-gray-600 disabled:opacity-50"
-                    >
-                      这项不用做
-                    </button>
-                  </>
-                )}
-              </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onMark(key, 'DONE')}
+                        className={
+                          'rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ' +
+                          (isCurrent ? 'bg-action text-white' : 'bg-gray-100 text-gray-700')
+                        }
+                      >
+                        {busy ? '处理中…' : '做完了'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onMark(key, 'SKIPPED')}
+                        className="text-xs text-gray-400 underline underline-offset-2 hover:text-gray-600 disabled:opacity-50"
+                      >
+                        这项不用做
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : null}
             </li>
           );
         })}
