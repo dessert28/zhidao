@@ -20,7 +20,7 @@
  *    不该被一个附属接口拖垮。
  * ------------------------------------------------------------------ */
 
-const BASE = '/api/backend';
+import { apiUrl } from './server-url';
 
 /* ============================ 类型 ============================ */
 
@@ -267,7 +267,7 @@ async function request<T>(
 
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, { ...init, headers });
+    res = await fetch(apiUrl(`/api/backend${path}`), { ...init, headers });
   } catch {
     // 连 BFF 都失败，说明 dev server 自己挂了
     return { ok: false, failure: { kind: 'unreachable', message: '前端服务未响应。' } };
@@ -544,7 +544,7 @@ export async function checkMedication(input: {
     sources: [],
   };
   try {
-    const res = await fetch('/api/health/medication-check', {
+    const res = await fetch(apiUrl('/api/health/medication-check'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -1669,7 +1669,7 @@ export async function summarizeFollowUpFeedbacks(
     disclaimer: '随访摘要服务暂不可用，请直接查看下方反馈记录。',
   };
   try {
-    const res = await fetch('/api/care/followup-summary', {
+    const res = await fetch(apiUrl('/api/care/followup-summary'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ feedbacks }),

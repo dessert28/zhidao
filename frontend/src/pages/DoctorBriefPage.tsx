@@ -10,6 +10,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { currentRole } from '../lib/api';
+import { apiUrl } from '../lib/server-url';
 import { DoctorShell } from '../components/doctor/DoctorShell';
 import { Button } from '../components/ui/Button';
 import { Callout } from '../components/ui/Callout';
@@ -69,7 +70,7 @@ export function extractBriefToken(raw: string): string {
 
 async function fetchBrief(token: string): Promise<BriefViewState> {
   try {
-    const res = await fetch(`/api/backend/api/doctor/brief/${encodeURIComponent(token)}`, {
+    const res = await fetch(apiUrl(`/api/backend/api/doctor/brief/${encodeURIComponent(token)}`), {
       headers: { Accept: 'application/json' },
     });
     const text = await res.text();

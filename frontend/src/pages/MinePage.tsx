@@ -39,6 +39,7 @@ import {
 import { TEXT_SCALE_OPTIONS } from '../hooks/useTextScale';
 import { THEME_OPTIONS } from '../hooks/useTheme';
 import { genderLabel } from '../lib/health/summary-text';
+import { isNativeApp } from '../lib/native-platform';
 import { useUiPrefs } from '../hooks/ui-prefs';
 import { useJudgeMode } from '../hooks/useJudgeMode';
 import {
@@ -350,6 +351,17 @@ export default function MinePage() {
               />
             </RowControl>
           </Group>
+
+          {isNativeApp() ? (
+            <Group title="服务器">
+              <RowLink
+                to="/server"
+                Icon={SlidersIcon}
+                title="服务器地址"
+                sub="配置安卓版连接的智诊通 BFF"
+              />
+            </Group>
+          ) : null}
 
           <Group title={judge ? '评审与数据' : '数据与隐私'}>
             {judge ? (

@@ -35,6 +35,8 @@ import { UiPrefsProvider, useUiPrefs } from './hooks/ui-prefs';
 import OfflineBanner from './components/OfflineBanner';
 import DemoDataBanner from './components/home/DemoDataBanner';
 import { useJudgeMode } from './hooks/useJudgeMode';
+import { useAndroidBackButton } from './hooks/useAndroidBackButton';
+import { isNativeApp } from './lib/native-platform';
 
 /**
  * 五个一级入口。
@@ -80,6 +82,7 @@ export default function App() {
 
 function AppShell() {
   const { pathname } = useLocation();
+  useAndroidBackButton();
   const { scale, setScale, resolvedTheme: resolved, themeMode: mode, toggleTheme: toggle } =
     useUiPrefs();
   /** 评审模式（?judge=1）才展示演示导览与模型设置，日常患者界面不暴露开发工具 */

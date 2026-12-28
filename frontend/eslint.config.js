@@ -28,6 +28,8 @@ export default tseslint.config(
     ignores: [
       'dist*/**',
       'build/**',
+      // Capacitor 原生工程及其复制的 Web 产物（android/app/src/main/assets/public）
+      'android/**',
       'node_modules/**',
       '.cache/**',
       'coverage/**',

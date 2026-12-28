@@ -26,6 +26,7 @@ import { Callout } from '../../components/ui/Callout';
 import { Card } from '../../components/ui/Card';
 import { SectionTitle } from '../../components/ui/SectionTitle';
 import { currentToken } from '../../lib/api';
+import { apiUrl } from '../../lib/server-url';
 
 const ENDPOINTS = [
   {
@@ -119,7 +120,7 @@ export default function AdminKnowledgePage() {
           if (trimmedQ) params.set('q', trimmedQ);
           if (kbDepartment) params.set('department', kbDepartment);
           const qs = params.toString();
-          const res = await fetch(qs ? `/api/kb?${qs}` : '/api/kb', {
+          const res = await fetch(apiUrl(qs ? `/api/kb?${qs}` : '/api/kb'), {
             signal: controller.signal,
             headers: { Accept: 'application/json' },
           });
@@ -157,7 +158,7 @@ export default function AdminKnowledgePage() {
 
     const token = currentToken();
     try {
-      const res = await fetch('/api/backend/api/admin/knowledge/documents', {
+      const res = await fetch(apiUrl('/api/backend/api/admin/knowledge/documents'), {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const text = await res.text();

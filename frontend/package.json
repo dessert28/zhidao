@@ -25,12 +25,16 @@
     "e2e:multiturn": "tsx scripts/e2e-multiturn.ts",
     "e2e:regressions": "tsx scripts/e2e-regressions.ts",
     "e2e:prod": "tsx scripts/e2e-prod.ts",
+    "cap:sync": "pnpm build && cap sync android",
     "verify:all": "tsx scripts/verify-all.ts",
     "lint": "eslint . --ext .ts,.tsx",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"server/**/*.ts\""
   },
   "dependencies": {
     "@ai-sdk/openai": "^1.0.0",
+    "@capacitor/android": "6.2.4",
+    "@capacitor/app": "6.0.3",
+    "@capacitor/core": "6.2.4",
     "@huggingface/transformers": "^4.3.2",
     "@tanstack/react-query": "^5.62.0",
     "ai": "^4.0.0",
@@ -48,6 +52,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@capacitor/cli": "6.2.4",
     "@eslint/js": "^9.39.5",
     "@hono/node-server": "^1.13.7",
     "@testing-library/dom": "^10.4.2",

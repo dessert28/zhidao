@@ -9,6 +9,7 @@ import { RouterProvider } from 'react-router-dom';
 import { router } from './router';
 import { replaySavedLlmConfig } from './lib/llm-config-sync';
 import { registerServiceWorker } from './lib/offline/register-sw';
+import { isNativeApp } from './lib/native-platform';
 import './index.css';
 
 /*
@@ -21,7 +22,7 @@ import './index.css';
  * 不 await：同步失败不该阻塞首屏（规则模式本身可用）。
  */
 void replaySavedLlmConfig();
-void registerServiceWorker();
+if (!isNativeApp()) void registerServiceWorker();
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -26,6 +26,7 @@ import { THEME_OPTIONS } from '../hooks/useTheme';
 import { useUiPrefs } from '../hooks/ui-prefs';
 import { buildBackup, parseBackup } from '../lib/db/backup';
 import { importRecords } from '../lib/db/records';
+import { apiUrl } from '../lib/server-url';
 
 const STORAGE_KEY = 'zhidao:llm-config';
 
@@ -107,7 +108,7 @@ export default function SettingsPage() {
   /* 读一次服务端当前状态，让用户知道"现在到底在用哪个模型" */
   const refreshServer = useCallback(async () => {
     try {
-      const r = await fetch('/api/llm-config');
+      const r = await fetch(apiUrl('/api/llm-config'));
       if (!r.ok) return;
       setServerState(await r.json());
     } catch {
@@ -167,7 +168,7 @@ export default function SettingsPage() {
     }
 
     try {
-      const r = await fetch('/api/llm-config', {
+      const r = await fetch(apiUrl('/api/llm-config'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ provider, baseURL, model, apiKey: apiKey.trim() }),
@@ -189,7 +190,7 @@ export default function SettingsPage() {
   const runTest = async () => {
     setTest({ phase: 'testing' });
     try {
-      const r = await fetch('/api/llm-config/test', { method: 'POST' });
+      const r = await fetch(apiUrl('/api/llm-config/test'), { method: 'POST' });
       const body = (await r.json()) as { ok: boolean; message: string; detail?: string };
       setTest(
         body.ok
@@ -211,7 +212,7 @@ export default function SettingsPage() {
     setModelState('loading');
     setModelHint('');
     try {
-      const r = await fetch('/api/llm-config/models');
+      const r = await fetch(apiUrl('/api/llm-config/models'));
       const body = (await r.json()) as {
         ok: boolean;
         models?: string[];
@@ -246,7 +247,7 @@ export default function SettingsPage() {
       /* ignore */
     }
     setApiKey('');
-    await fetch('/api/llm-config', {
+    await fetch(apiUrl('/api/llm-config'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ apiKey: '' }),

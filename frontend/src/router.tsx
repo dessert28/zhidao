@@ -189,6 +189,13 @@ export const router = createBrowserRouter([
         },
       },
       {
+        path: 'server',
+        lazy: async () => {
+          const { default: ServerSettingsPage } = await import('./pages/ServerSettingsPage');
+          return { Component: ServerSettingsPage };
+        },
+      },
+      {
         /*
          * 管理后台。
          *

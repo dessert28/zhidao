@@ -27,15 +27,54 @@ import { careRoutes } from './routes/care.js';
 loadEnv();
 
 export interface AppOptions {
-  /** dev 期允许的源；prod 同源可留空 */
+  /** 额外允许的源（逗号分隔）；默认来源之外追加 */
   allowOrigin?: string;
 }
+
+/** Web dev 与 Capacitor 壳（Android/iOS）本地 origin 默认始终允许 */
+const DEFAULT_ALLOWED_ORIGINS = [
+  'http://localhost:5173',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+];
 
 export function createApp(opts: AppOptions = {}) {
   const app = new Hono();
 
-  // 仅 dev 需要；prod 由一个进程同时托管静态与 API，同源无 CORS
-  app.use('*', cors({ origin: opts.allowOrigin ?? 'http://localhost:5173' }));
+  /*
+   * 安卓壳从 https://localhost / capacitor://localhost 加载本地资源并跨源访问 BFF，
+   * 所以默认来源必须允许；ALLOW_ORIGIN 里配置的来源按逗号追加。
+   * 不在白名单里的源不会拿到 Access-Control-Allow-Origin。
+   */
+  const allowedOrigins = [
+    ...DEFAULT_ALLOWED_ORIGINS,
+    ...(opts.allowOrigin ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  ];
+
+  app.use(
+    '*',
+    cors({
+      origin: allowedOrigins,
+      allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+      allowHeaders: [
+        'Authorization',
+        'Content-Type',
+        'Accept',
+        'X-Member-Id',
+        'X-App-Key',
+        'X-Timestamp',
+        'X-Nonce',
+        'X-Signature',
+        'X-Request-Id',
+      ],
+      exposeHeaders: ['Content-Type'],
+      maxAge: 600,
+    }),
+  );
 
   app.route('/api/health', healthRoutes);
   app.route('/api/chat', chatRoutes);

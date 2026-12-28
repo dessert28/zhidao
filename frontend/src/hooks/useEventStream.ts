@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentEvent } from '@shared/types/events';
 import { composeRequestText } from '../lib/privacy/context';
+import { apiUrl } from '../lib/server-url';
 import {
   clearChatHistory,
   currentToken,
@@ -407,7 +408,7 @@ export function useEventStream() {
       const memberId = getSelectedMemberId();
       if (memberId && memberId !== '0') headers['X-Member-Id'] = memberId;
 
-      const res = await fetch('/api/chat', {
+      const res = await fetch(apiUrl('/api/chat'), {
         method: 'POST',
         headers,
         body: JSON.stringify({

@@ -44,6 +44,7 @@ import { buildCompactSummaryText, buildSummaryText, genderLabel } from '../lib/h
 import { SubPageHeader } from '../components/ui/SubPageHeader';
 import { Clamp } from '../components/ui/Fold';
 import { encodeQrMatrix, qrToSvgPath } from '../lib/qr';
+import { apiUrl, publicBaseUrl } from '../lib/server-url';
 
 interface State {
   loading: boolean;
@@ -341,10 +342,7 @@ export default function SummaryPage() {
 
   const shareQr = useMemo(() => {
     if (share.phase !== 'ready') return null;
-    const shareUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${share.sharePath}`
-        : share.sharePath;
+    const shareUrl = `${publicBaseUrl()}${share.sharePath}`;
     try {
       const qr = qrToSvgPath(encodeQrMatrix(shareUrl));
       return { shareUrl, qr };
@@ -399,7 +397,7 @@ export default function SummaryPage() {
         Authorization: `Bearer ${token}`,
       };
       if (memberId && memberId !== '0') headers['X-Member-Id'] = memberId;
-      const res = await fetch('/api/backend/api/patient/brief-shares', {
+      const res = await fetch(apiUrl('/api/backend/api/patient/brief-shares'), {
         method: 'POST',
         headers,
         body: JSON.stringify({}),
@@ -432,8 +430,7 @@ export default function SummaryPage() {
 
   const copyShareUrl = async () => {
     if (share.phase !== 'ready') return;
-    const url =
-      typeof window !== 'undefined' ? `${window.location.origin}${share.sharePath}` : share.sharePath;
+    const url = `${publicBaseUrl()}${share.sharePath}`;
     const ok = await copyToClipboard(url);
     if (shareCopyTimerRef.current) window.clearTimeout(shareCopyTimerRef.current);
     setShare((prev) => (prev.phase === 'ready' ? { ...prev, copiedLink: ok ? 'ok' : 'error' } : prev));
@@ -455,7 +452,7 @@ export default function SummaryPage() {
         Authorization: `Bearer ${token}`,
       };
       if (memberId && memberId !== '0') headers['X-Member-Id'] = memberId;
-      const res = await fetch(`/api/backend/api/patient/brief-shares/${targetId}`, {
+      const res = await fetch(apiUrl(`/api/backend/api/patient/brief-shares/${targetId}`), {
         method: 'DELETE',
         headers,
       });
